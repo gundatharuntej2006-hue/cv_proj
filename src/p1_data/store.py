@@ -54,7 +54,9 @@ C04_DRAFT_SCHEMA: dict[str, tuple[str, bool, str]] = {
     "path_img512": ("string", True,
                     "if ok: data/processed/v0/<dataset>/img512/<image_id>.png; '' if unreadable"),
     "sha256_img512": ("string", True, "if ok: 64 lowercase hex of the PNG bytes; '' if unreadable"),
-    "store_version": ("string", True, "'v0'"),
+    # Pipeline provenance (which store/preprocessing build wrote the pixels), NOT the
+    # schema version: the C04 draft schema itself carries no version field yet.
+    "store_version": ("string", True, "'v0' (only allowed value); identical in every row"),
 }
 COLUMNS = list(C04_DRAFT_SCHEMA)
 
@@ -176,6 +178,9 @@ def validate_store(manifest: pd.DataFrame, c01: pd.DataFrame, *, raw_root: str |
           manifest.dataset.isin(DATASETS).all() and manifest.split.isin(SPLITS).all()
           and manifest.src_format.isin(SRC_FORMATS).all() and manifest.decode_status.isin(DECODE_STATUSES).all()
           and manifest.store_version.eq(STORE_VERSION).all())
+
+    versions = sorted(manifest.store_version.astype(str).unique())
+    check("store_version identical across all rows", len(versions) == 1, versions if len(versions) > 1 else None)
 
     ok = manifest.decode_status.eq("ok")
     bad = manifest[~ok]

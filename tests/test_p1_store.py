@@ -104,6 +104,15 @@ def test_split_mismatch_detected(fixture):
     assert not _check(validate_store(manifest, c01, raw_root=raw, project_root=project), "split equals C01")
 
 
+def test_store_version_must_be_consistent_and_allowed(fixture):
+    raw, project, c01 = fixture
+    manifest = build_store(c01, raw_root=raw, project_root=project)
+    assert manifest.store_version.eq("v0").all()
+    manifest.loc[0, "store_version"] = "v1"
+    report = validate_store(manifest, c01, raw_root=raw, project_root=project)
+    assert not _check(report, "store_version identical") and not _check(report, "enumerations valid")
+
+
 def test_tampered_output_and_source_detected(fixture):
     raw, project, c01 = fixture
     manifest = build_store(c01, raw_root=raw, project_root=project)
