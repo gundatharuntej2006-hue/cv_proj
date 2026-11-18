@@ -44,6 +44,20 @@ def main(argv: list[str] | None = None) -> int:
         "source_categories": category_summary(metadata),
         "official_test_present": bool(metadata.official_split.eq("test").any()),
     })
+    n_test = int(metadata.official_split.eq("test").sum())
+    n_challenge = int(manifest.split.eq("challenge_test").sum())
+    report["coverage"] = {
+        "tbx11k_full_size": 11200,
+        "tbx11k_official_test_size": 2800,
+        "images_available": int(len(metadata)),
+        "official_test_images_available": n_test,
+        "challenge_test_rows": n_challenge,
+        "complete": n_test == 2800 and len(metadata) == 11200,
+        "limitation": None if n_test else (
+            f"Only {len(metadata)} TBX11K train+val images are available; the 2,800 official test "
+            "images are missing, so C01 v0 contains no challenge_test rows and does not cover the "
+            "full 11,200-image dataset. No challenge_test rows were fabricated."),
+    }
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps({k: report[k] for k in ("split_sizes", "split_tb", "all_pass", "sha256")}, indent=2))
