@@ -1,10 +1,12 @@
 PYTHON ?= python
-PIP ?= pip
-PYTEST ?= pytest
+PIP ?= $(PYTHON) -m pip
+PYTEST ?= $(PYTHON) -m pytest
 
 .PHONY: all help install-base install-p1 install-p2 install-p3 install-p4 install-all test test-contracts verify-ownership run-app clean
 
 all: help
+
+-include mk/p1.mk
 
 help:
 	@echo "Explainable TB Screening CAD System (cv_proj) - Build Commands"
@@ -50,7 +52,7 @@ verify-ownership:
 	$(PYTEST) tests/test_ownership.py
 
 run-app:
-	streamlit run src/p1_app/dashboard.py
+	$(PYTHON) -m streamlit run src/p1_app/dashboard.py
 
 clean:
 	find . -type d -name "__pycache__" -exec rm -rf {} +
