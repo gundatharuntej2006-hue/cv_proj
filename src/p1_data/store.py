@@ -69,6 +69,31 @@ def file_sha256(path: str | Path) -> str:
     return digest.hexdigest()
 
 
+def pixel_sha256(img512: np.ndarray) -> str:
+    """SHA-256 of the raw ``uint8[512,512]`` pixels; independent of PNG encoder/zlib version."""
+    array = np.ascontiguousarray(img512)
+    if array.shape != (SIZE, SIZE) or array.dtype != np.uint8:
+        raise ValueError("img512 must be uint8[512,512]")
+    return hashlib.sha256(b"uint8[512,512]:" + array.tobytes()).hexdigest()
+
+
+def pixel_digest(pixel_hashes: Mapping[str, str]) -> str:
+    """Order-independent aggregate of per-image pixel hashes (``image_id,hash`` lines, sorted)."""
+    lines = "".join(f"{image_id},{digest}\n" for image_id, digest in sorted(pixel_hashes.items()))
+    return hashlib.sha256(lines.encode("utf-8")).hexdigest()
+
+
+def store_pixel_hashes(manifest: pd.DataFrame, project_root: str | Path) -> dict[str, str]:
+    """Read-only: per-image pixel hashes of an existing store's decoded PNGs."""
+    project_root = Path(project_root).resolve()
+    hashes = {}
+    for image_id, status, rel in zip(manifest.image_id, manifest.decode_status, manifest.path_img512):
+        if status == "ok":
+            with Image.open(_contained(project_root, str(rel))) as image:
+                hashes[str(image_id)] = pixel_sha256(np.asarray(image))
+    return hashes
+
+
 def encode_png(img512: np.ndarray) -> bytes:
     """Deterministic, metadata-free PNG encoding of a ``uint8[512,512]`` array."""
     if img512.shape != (SIZE, SIZE) or img512.dtype != np.uint8:
@@ -101,8 +126,12 @@ def img512_rel_path(dataset: str, image_id: str) -> str:
 
 
 def build_store(c01: pd.DataFrame, *, raw_root: str | Path, project_root: str | Path,
-                dataset: str = "tbx11k") -> pd.DataFrame:
-    """Standardise every C01 row and write its PNG; return the C04 draft manifest."""
+                dataset: str = "tbx11k", pixel_hashes: dict[str, str] | None = None) -> pd.DataFrame:
+    """Standardise every C01 row and write its PNG; return the C04 draft manifest.
+
+    If ``pixel_hashes`` is given, it is filled with ``image_id -> pixel_sha256`` for
+    every decoded image (not stored in the manifest; the draft schema is unchanged).
+    """
     if dataset not in DATASETS:
         raise ValueError(f"unsupported dataset key: {dataset}")
     raw_root, project_root = Path(raw_root).resolve(), Path(project_root).resolve()
@@ -122,6 +151,8 @@ def build_store(c01: pd.DataFrame, *, raw_root: str | Path, project_root: str | 
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
             digest = hashlib.sha256(data).hexdigest()
+            if pixel_hashes is not None:
+                pixel_hashes[image_id] = pixel_sha256(decoded.img512)
         rows.append({
             "image_id": image_id, "dataset": dataset, "split": split,
             "src_rel_path": Path(rel_path).as_posix(),
@@ -151,8 +182,13 @@ def manifest_content_sha256(frame: pd.DataFrame) -> str:
 
 
 def validate_store(manifest: pd.DataFrame, c01: pd.DataFrame, *, raw_root: str | Path,
-                   project_root: str | Path, rerun: bool = False) -> dict[str, object]:
-    """Check the manifest against the draft schema, C01 and the files on disk."""
+                   project_root: str | Path, rerun: bool = False,
+                   expected_pixel_digest: str | None = None) -> dict[str, object]:
+    """Check the manifest against the draft schema, C01 and the files on disk.
+
+    With ``expected_pixel_digest``, the decoded PNG pixels are also hashed and their
+    aggregate must equal it (adds one check and a ``pixel_digest`` report field).
+    """
     raw_root, project_root = Path(raw_root).resolve(), Path(project_root).resolve()
     checks: list[dict[str, object]] = []
 
@@ -197,6 +233,7 @@ def validate_store(manifest: pd.DataFrame, c01: pd.DataFrame, *, raw_root: str |
     check("phi_tags_removed >= 0", (manifest.phi_tags_removed >= 0).all())
 
     src_mismatch, out_problems, chunk_problems, rerun_mismatch = [], [], [], []
+    decoded_pixels: dict[str, str] = {}
     for row in manifest.itertuples(index=False):
         source = _contained(raw_root, row.src_rel_path)
         if not source.is_file() or file_sha256(source) != row.src_sha256:
@@ -218,6 +255,8 @@ def validate_store(manifest: pd.DataFrame, c01: pd.DataFrame, *, raw_root: str |
             array = np.asarray(image)
         if array.dtype != np.uint8 or array.shape != (SIZE, SIZE):
             out_problems.append(row.image_id)
+        elif expected_pixel_digest is not None:
+            decoded_pixels[str(row.image_id)] = pixel_sha256(array)
         if set(png_chunk_types(data)) - ALLOWED_PNG_CHUNKS:
             chunk_problems.append(row.image_id)
         if rerun:
@@ -231,13 +270,21 @@ def validate_store(manifest: pd.DataFrame, c01: pd.DataFrame, *, raw_root: str |
     if rerun:
         check("deterministic rerun: re-standardised bytes hash identically", not rerun_mismatch,
               rerun_mismatch[:20] or None)
+    observed_pixel_digest = None
+    if expected_pixel_digest is not None:
+        observed_pixel_digest = pixel_digest(decoded_pixels)
+        check("decoded PNG pixels match standardised pixels (pixel digest)",
+              observed_pixel_digest == expected_pixel_digest and len(decoded_pixels) == int(ok.sum()))
 
     store_dirs = {project_root / f"data/processed/{STORE_VERSION}/{d}/img512" for d in manifest.dataset.unique()}
     on_disk = {p.relative_to(project_root).as_posix() for d in store_dirs if d.is_dir() for p in d.glob("*.png")}
     orphans = sorted(on_disk - set(manifest.path_img512[ok]))
     check("no orphan PNGs in the store directory", not orphans, orphans[:20] or None)
 
+    extra = {} if observed_pixel_digest is None else {
+        "pixel_digest": observed_pixel_digest, "pixel_hashed_images": len(decoded_pixels)}
     return {
+        **extra,
         "schema_status": SCHEMA_STATUS, "store_version": STORE_VERSION, "n_rows": int(len(manifest)),
         "rows_by_split": {k: int(v) for k, v in manifest.split.value_counts().items()},
         "decode_status": {k: int(v) for k, v in manifest.decode_status.value_counts().items()},

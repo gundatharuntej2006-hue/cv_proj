@@ -232,12 +232,16 @@ def test_cli_writes_manifest_and_report(tmp_path):
     out, report = tmp_path / "c01.csv", tmp_path / "report.json"
     code = make_splits_main(["--raw-root", str(root), "--seed", "7", "--unboxed-tb-policy", "exclude",
                              "--out", str(out), "--report", str(report)])
-    data = json.loads(report.read_text())
-    assert out.exists() and data["sha256"] and "proposed" in data["seed_status"]
+    assert code == 1  # tiny fixture cannot meet the 660/900 count criteria
+    # M5 (validation-first): a failing manifest is never published, and the report path is
+    # left alone; the failing report goes to <report>.FAILED.json instead.
+    assert not out.exists() and not report.exists()
+    data = json.loads((tmp_path / "report.FAILED.json").read_text())
+    assert data["sha256"] and "proposed" in data["seed_status"] and not data["all_pass"]
     assert data["excluded_ids"] == ["tb0003"]
     assert data["unboxed_tb_images"] == ["tb0003"]
-    assert b"\r\n" not in out.read_bytes()
-    assert code == 1  # tiny fixture cannot meet the 660/900 count criteria
+    assert data["publish"].startswith("not published")
+    assert not list(tmp_path.glob(".*.tmp"))
 
 
 # --------------------------------------------------------------------------- M3: active_tb_label
@@ -264,3 +268,55 @@ def test_c01_v0_labels_are_preserved_by_new_check():
     meta, manifest, _ = build()
     assert manifest.loc[manifest.image_id.eq("tb99999"), "active_tb_label"].isna().all()
     assert manifest.loc[manifest.category.eq("latent_tb"), "active_tb_label"].isna().all()
+
+
+# --------------------------------------------------------------------------- M4/M5: CLI publishing
+
+
+@pytest.fixture()
+def synthetic_cli(monkeypatch, tmp_path):
+    """Run the real CLI against synthetic metadata that meets the acceptance counts."""
+    import p1_data.make_splits as cli
+    monkeypatch.setattr(cli, "load_tbx11k_metadata", lambda root: synthetic_metadata())
+    out, report = tmp_path / "splits" / "c01.csv", tmp_path / "reports" / "c01.json"
+
+    def run(*extra: str) -> int:
+        return make_splits_main(["--raw-root", str(tmp_path), "--seed", str(SEED),
+                                 "--unboxed-tb-policy", "uncertain_withheld",
+                                 "--out", str(out), "--report", str(report), *extra])
+    return run, out, report
+
+
+def test_cli_publishes_after_validation_with_reproducibility(synthetic_cli):
+    run, out, report = synthetic_cli
+    assert run() == 0
+    data = json.loads(report.read_text())
+    assert data["all_pass"] and data["publish"] == "created"
+    import hashlib
+    assert hashlib.sha256(out.read_bytes()).hexdigest() == data["sha256"]
+    repro = data["reproducibility"]
+    assert repro["seed"] == SEED and "PCG64" in repro["rng"]
+    assert repro["packages"]["numpy"] and repro["packages"]["pandas"] and repro["python"]
+    assert not list(out.parent.glob(".*.tmp")) and not list(report.parent.glob(".*.tmp"))
+
+
+def test_cli_identical_rerun_leaves_file_untouched(synthetic_cli):
+    run, out, report = synthetic_cli
+    assert run() == 0
+    before = (out.read_bytes(), out.stat().st_mtime_ns)
+    assert run() == 0
+    assert (out.read_bytes(), out.stat().st_mtime_ns) == before
+    assert json.loads(report.read_text())["publish"] == "unchanged"
+
+
+def test_cli_refuses_to_overwrite_different_content_without_force(synthetic_cli):
+    run, out, report = synthetic_cli
+    assert run() == 0
+    original, original_report = out.read_bytes(), report.read_bytes()
+    out.write_bytes(original.replace(b",v0,", b",vX,", 1))  # simulate a different existing C01
+    tampered = out.read_bytes()
+    assert run() == 2
+    assert out.read_bytes() == tampered and report.read_bytes() == original_report
+    assert run("--force") == 0
+    assert out.read_bytes() == original
+    assert json.loads(report.read_text())["publish"] == "replaced"

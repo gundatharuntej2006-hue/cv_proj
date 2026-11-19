@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 from pathlib import Path
 
@@ -199,3 +200,160 @@ def test_processed_store_is_git_ignored():
     for path in ("data/processed/v0/manifest.parquet", "data/processed/v0/tbx11k/img512/h0.png"):
         result = subprocess.run(["git", "check-ignore", "-q", path], cwd=root)
         assert result.returncode == 0, path
+
+
+# --------------------------------------------------------------------------- M4: raw-pixel hashes
+
+
+def test_pixel_hashes_recorded_and_checked(fixture):
+    from p1_data.store import pixel_digest, pixel_sha256, store_pixel_hashes
+    raw, project, c01 = fixture
+    hashes: dict[str, str] = {}
+    manifest = build_store(c01, raw_root=raw, project_root=project, pixel_hashes=hashes)
+    assert set(hashes) == set(manifest.image_id) and all(len(h) == 64 for h in hashes.values())
+    assert list(manifest.columns) == COLUMNS  # draft schema unchanged: no pixel column added
+    assert store_pixel_hashes(manifest, project) == hashes
+    report = validate_store(manifest, c01, raw_root=raw, project_root=project,
+                            expected_pixel_digest=pixel_digest(hashes))
+    assert report["all_pass"] and report["pixel_digest"] == pixel_digest(hashes)
+    with pytest.raises(ValueError):
+        pixel_sha256(np.zeros((10, 10), np.uint8))
+
+
+def test_pixel_digest_independent_of_png_encoding(fixture):
+    from p1_data.store import pixel_digest, store_pixel_hashes
+    raw, project, c01 = fixture
+    manifest = build_store(c01, raw_root=raw, project_root=project)
+    before = pixel_digest(store_pixel_hashes(manifest, project))
+    target = project / manifest.path_img512[0]
+    old_bytes = target.read_bytes()
+    Image.open(target).save(target, format="PNG", optimize=True, compress_level=9)  # same pixels
+    assert target.read_bytes() != old_bytes
+    assert pixel_digest(store_pixel_hashes(manifest, project)) == before
+
+
+def test_pixel_digest_mismatch_detected(fixture):
+    from p1_data.store import file_sha256, pixel_digest
+    raw, project, c01 = fixture
+    hashes: dict[str, str] = {}
+    manifest = build_store(c01, raw_root=raw, project_root=project, pixel_hashes=hashes)
+    target = project / manifest.path_img512[0]
+    Image.fromarray(np.full((512, 512), 7, np.uint8)).save(target, format="PNG")
+    manifest.loc[0, "sha256_img512"] = file_sha256(target)  # file hash consistent, pixels wrong
+    report = validate_store(manifest, c01, raw_root=raw, project_root=project,
+                            expected_pixel_digest=pixel_digest(hashes))
+    assert not _check(report, "decoded PNG pixels match")
+
+
+def test_validate_without_pixel_digest_is_backward_compatible(fixture):
+    raw, project, c01 = fixture
+    manifest = build_store(c01, raw_root=raw, project_root=project)
+    # Same check set as before M4: 17 checks, 18 with the rerun check (as in the committed report).
+    report = validate_store(manifest, c01, raw_root=raw, project_root=project)
+    assert "pixel_digest" not in report and len(report["checks"]) == 17
+    report = validate_store(manifest, c01, raw_root=raw, project_root=project, rerun=True)
+    assert "pixel_digest" not in report and len(report["checks"]) == 18
+
+
+# --------------------------------------------------------------------------- M5: atomic CLI
+
+
+def _cli(raw, project, c01, tmp_path, *extra):
+    c01_path = tmp_path / "c01.csv"
+    c01.to_csv(c01_path, index=False)
+    report = tmp_path / "reports" / "c04.json"
+    code = make_store.main(["--raw-root", str(raw), "--c01", str(c01_path), "--project-root", str(project),
+                            "--report", str(report), *extra])
+    return code, report
+
+
+def _no_staging(project):
+    processed = project / "data" / "processed"
+    return not processed.exists() or not [p for p in processed.iterdir() if p.name.startswith(".")]
+
+
+def test_cli_created_then_unchanged_with_reproducibility(fixture, tmp_path):
+    raw, project, c01 = fixture
+    code, report = _cli(raw, project, c01, tmp_path, "--rerun-check")
+    data = json.loads(report.read_text(encoding="utf-8"))
+    assert code == 0 and data["publish"] == "created" and data["all_pass"]
+    assert data["pixel_digest"] and data["reproducibility"]["packages"]["pillow"]
+    assert "zlib_pillow" in data["reproducibility"]
+    assert _check(data, "persisted manifest re-reads") and _check(data, "decoded PNG pixels match")
+    png = project / "data/processed/v0/tbx11k/img512/h0000.png"
+    stamp = png.stat().st_mtime_ns
+    code, report = _cli(raw, project, c01, tmp_path)
+    assert code == 0 and json.loads(report.read_text(encoding="utf-8"))["publish"] == "unchanged"
+    assert png.stat().st_mtime_ns == stamp and _no_staging(project)
+
+
+def test_cli_validation_failure_touches_nothing(fixture, tmp_path):
+    raw, project, c01 = fixture
+    (raw / c01.rel_path[2]).write_bytes(b"not an image")
+    code, report = _cli(raw, project, c01, tmp_path)
+    assert code == 1 and not report.exists()
+    assert not (project / "data/processed/v0").exists() and _no_staging(project)
+    failed = json.loads((report.parent / "c04.FAILED.json").read_text(encoding="utf-8"))
+    assert not failed["all_pass"] and failed["publish"].startswith("not published")
+
+
+def test_cli_validation_failure_keeps_existing_store(fixture, tmp_path):
+    raw, project, c01 = fixture
+    assert _cli(raw, project, c01, tmp_path)[0] == 0
+    store_dir = project / "data/processed/v0"
+    snapshot = {p.relative_to(store_dir): p.read_bytes() for p in store_dir.rglob("*") if p.is_file()}
+    report_bytes = (tmp_path / "reports" / "c04.json").read_bytes()
+    (raw / c01.rel_path[2]).write_bytes(b"not an image")
+    assert _cli(raw, project, c01, tmp_path)[0] == 1
+    assert {p.relative_to(store_dir): p.read_bytes() for p in store_dir.rglob("*") if p.is_file()} == snapshot
+    assert (tmp_path / "reports" / "c04.json").read_bytes() == report_bytes and _no_staging(project)
+
+
+def test_cli_refuses_different_store_without_force(fixture, tmp_path):
+    raw, project, c01 = fixture
+    assert _cli(raw, project, c01, tmp_path)[0] == 0
+    png = project / "data/processed/v0/tbx11k/img512/h0000.png"
+    original = png.read_bytes()
+    Image.fromarray(np.full((300, 280), 9, np.uint8)).save(raw / c01.rel_path[0])  # source changed
+    assert _cli(raw, project, c01, tmp_path)[0] == 2
+    assert png.read_bytes() == original and _no_staging(project)
+    code, report = _cli(raw, project, c01, tmp_path, "--force")
+    assert code == 0 and json.loads(report.read_text(encoding="utf-8"))["publish"] == "replaced"
+    assert png.read_bytes() != original and _no_staging(project)
+    assert not list((project / "data/processed").glob(".replaced-*"))
+
+
+def test_cli_rejects_manifest_outside_store(fixture, tmp_path):
+    raw, project, c01 = fixture
+    with pytest.raises(SystemExit):
+        _cli(raw, project, c01, tmp_path, "--manifest", "elsewhere/manifest.parquet")
+
+
+def test_cli_rejects_manifest_path_escaping_store(fixture, tmp_path):
+    raw, project, c01 = fixture
+    with pytest.raises(SystemExit):
+        _cli(raw, project, c01, tmp_path, "--manifest", "data/processed/v0/../../escape.parquet")
+
+
+def test_force_replace_rolls_back_if_swap_fails(fixture, tmp_path, monkeypatch):
+    """If moving the new store into place fails, the previous store is restored intact."""
+    raw, project, c01 = fixture
+    assert _cli(raw, project, c01, tmp_path)[0] == 0
+    store_dir = project / "data/processed/v0"
+    snapshot = {p.relative_to(store_dir): p.read_bytes() for p in store_dir.rglob("*") if p.is_file()}
+    Image.fromarray(np.full((300, 280), 9, np.uint8)).save(raw / c01.rel_path[0])
+
+    real_replace, calls = make_store.os.replace, []
+
+    def flaky_replace(src, dst):
+        calls.append((src, dst))
+        if len(calls) == 2:  # 1st: old store -> backup; 2nd: staged -> final (fails)
+            raise OSError("simulated failure during swap")
+        return real_replace(src, dst)
+
+    monkeypatch.setattr(make_store.os, "replace", flaky_replace)
+    with pytest.raises(OSError, match="simulated"):
+        _cli(raw, project, c01, tmp_path, "--force")
+    monkeypatch.setattr(make_store.os, "replace", real_replace)
+    assert {p.relative_to(store_dir): p.read_bytes() for p in store_dir.rglob("*") if p.is_file()} == snapshot
+    assert _no_staging(project)

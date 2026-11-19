@@ -1,7 +1,13 @@
 """CLI: generate C01 v0 and its validation report (P1-04).
 
     python -m p1_data.make_splits --raw-root <TBX11K dir> --seed <int> \
-        --unboxed-tb-policy {uncertain_withheld,tb_subtype_unknown,exclude}
+        --unboxed-tb-policy {uncertain_withheld,tb_subtype_unknown,exclude} [--force]
+
+Validation-first and atomic: the manifest is built and validated in memory. Only if
+every check passes is the CSV published, atomically. An existing ``--out`` with
+different content is never replaced unless ``--force`` is given, and identical
+content is left untouched. If validation fails, nothing is written to ``--out`` or
+``--report``; the failing report goes to ``<report>.FAILED.json`` instead.
 
 The seed and the unboxed-TB policy are recorded in the report as *proposed*; this
 command never writes or locks a decision file (D01).
@@ -10,14 +16,16 @@ command never writes or locks a decision file (D01).
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+from p1_data.artifacts import (ArtifactConflict, atomic_write_text, environment, failed_report_path,
+                               publish_bytes, say)
 from p1_data.splits import (UNBOXED_TB_POLICIES, apply_unboxed_tb_policy, build_split_manifest,
-                            category_summary, load_tbx11k_metadata, validate_split_manifest,
-                            write_manifest)
+                            category_summary, load_tbx11k_metadata, validate_split_manifest)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -27,12 +35,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--unboxed-tb-policy", required=True, choices=sorted(UNBOXED_TB_POLICIES))
     parser.add_argument("--out", type=Path, default=Path("data/splits/tbx11k_splits_v0.csv"))
     parser.add_argument("--report", type=Path, default=Path("artifacts/p1/c01_v0_validation.json"))
+    parser.add_argument("--force", action="store_true",
+                        help="replace an existing --out whose content differs (never needed for a rerun)")
     args = parser.parse_args(argv)
 
     metadata = load_tbx11k_metadata(args.raw_root)
     resolved, excluded = apply_unboxed_tb_policy(metadata, args.unboxed_tb_policy)
     manifest = build_split_manifest(resolved, seed=args.seed, split_version="v0")
-    sha = write_manifest(manifest, args.out)
+    data = manifest.to_csv(index=False, lineterminator="\n").encode("utf-8")
+    sha = hashlib.sha256(data).hexdigest()
+
     report = validate_split_manifest(manifest, metadata, excluded_ids=excluded)
     report.update({
         "contract": "C01", "file": args.out.as_posix(), "sha256": sha,
@@ -58,12 +70,31 @@ def main(argv: list[str] | None = None) -> int:
             "images are missing, so C01 v0 contains no challenge_test rows and does not cover the "
             "full 11,200-image dataset. No challenge_test rows were fabricated."),
     }
-    args.report.parent.mkdir(parents=True, exist_ok=True)
-    args.report.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    print(json.dumps({k: report[k] for k in ("split_sizes", "split_tb", "all_pass", "sha256")}, indent=2))
+    report["reproducibility"] = {
+        **environment(),
+        "rng": "numpy.random.default_rng (PCG64); per-category shuffle of image_id-sorted rows",
+        "seed": args.seed,
+    }
+
     for item in report["checks"]:
-        print(("PASS " if item["pass"] else "FAIL ") + item["check"])
-    return 0 if report["all_pass"] else 1
+        say(("PASS " if item["pass"] else "FAIL ") + item["check"])
+    if not report["all_pass"]:
+        report["publish"] = "not published: validation failed"
+        failed = failed_report_path(args.report)
+        atomic_write_text(failed, json.dumps(report, indent=2) + "\n")
+        say(f"validation failed; {args.out.as_posix()} and {args.report.as_posix()} were not written; "
+            f"see {failed.as_posix()}", stream=sys.stderr)
+        return 1
+
+    try:
+        report["publish"] = publish_bytes(args.out, data, force=args.force)
+    except ArtifactConflict as exc:
+        say(str(exc), stream=sys.stderr)
+        return 2
+    atomic_write_text(args.report, json.dumps(report, indent=2) + "\n")
+    say(json.dumps({k: report[k] for k in ("split_sizes", "split_tb", "all_pass", "sha256", "publish")},
+                     indent=2))
+    return 0
 
 
 if __name__ == "__main__":
