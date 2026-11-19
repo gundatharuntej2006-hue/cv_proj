@@ -282,6 +282,17 @@ def validate_split_manifest(manifest: pd.DataFrame, metadata: pd.DataFrame, *,
     check("tb_label consistent with category",
           all((c in TB_CATEGORIES) == (t == 1) or c == "uncertain_tb"
               for c, t in zip(manifest.category, manifest.tb_label)), "")
+    # C01 spec: 1 = active or active+latent, 0 = not TB, NA = latent-only or withheld.
+    expected_active = {**{c: 1 for c in ACTIVE_CATEGORIES}, **{c: 0 for c in NON_TB_CATEGORIES}}
+
+    def _active_ok(category: str, value: object) -> bool:
+        if category in expected_active:
+            return pd.notna(value) and int(value) == expected_active[category]
+        return pd.isna(value)  # latent_tb, uncertain_tb, unknown
+
+    bad_active = [i for i, c, a in zip(ids, manifest.category, manifest.active_tb_label)
+                  if not _active_ok(c, a)]
+    check("active_tb_label consistent with category", not bad_active, bad_active[:10])
 
     return {
         "n_rows": int(len(manifest)),

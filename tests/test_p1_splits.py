@@ -238,3 +238,29 @@ def test_cli_writes_manifest_and_report(tmp_path):
     assert data["unboxed_tb_images"] == ["tb0003"]
     assert b"\r\n" not in out.read_bytes()
     assert code == 1  # tiny fixture cannot meet the 660/900 count criteria
+
+
+# --------------------------------------------------------------------------- M3: active_tb_label
+
+
+def test_validator_checks_active_tb_label_consistency():
+    meta, manifest, excluded = build()
+
+    def passes(frame):
+        report = validate_split_manifest(frame, meta, excluded_ids=excluded)
+        return next(c["pass"] for c in report["checks"] if c["check"].startswith("active_tb_label"))
+
+    assert passes(manifest)
+    for category, value in (("latent_tb", 1), ("latent_tb", 0), ("healthy", 1), ("sick_non_tb", None),
+                            ("active_tb", 0), ("active_latent_tb", None), ("uncertain_tb", 0)):
+        broken = manifest.copy()
+        broken.loc[broken.index[broken.category.eq(category)][0], "active_tb_label"] = value
+        assert not passes(broken), (category, value)
+        assert not validate_split_manifest(broken, meta, excluded_ids=excluded)["all_pass"]
+
+
+def test_c01_v0_labels_are_preserved_by_new_check():
+    """tb1199-style withheld row and latent rows keep NA; nothing is relabelled."""
+    meta, manifest, _ = build()
+    assert manifest.loc[manifest.image_id.eq("tb99999"), "active_tb_label"].isna().all()
+    assert manifest.loc[manifest.category.eq("latent_tb"), "active_tb_label"].isna().all()
