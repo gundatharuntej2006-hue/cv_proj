@@ -1,0 +1,109 @@
+{
+  "contract": "C04",
+  "schema_status": "DRAFT / PENDING ALL-TEAM APPROVAL",
+  "schema_doc": "docs/p1_c04_schema_draft.md",
+  "variants": [
+    "img512"
+  ],
+  "clahe": "omitted: pending D08 lock by P2",
+  "c01_file": "data/splits/tbx11k_splits_v0.csv",
+  "c01_sha256": "ef552611d966a1760fd557fc335cbfda515f9096b4e2b1be91e0c187030f0af5",
+  "manifest_file": "data/processed/v0/manifest.parquet",
+  "manifest_content_sha256": "ffabce3da9a9435e32c0e315faa1aa22583af24f110526e712560d56d20867e6",
+  "generated_at": "2026-11-18T16:41:45+00:00",
+  "coverage_note": "Covers the 8,400 available TBX11K train+val images in C01 v0 only; the 2,800 official test images are missing and are not represented.",
+  "store_version": "v0",
+  "n_rows": 8400,
+  "rows_by_split": {
+    "train": 5940,
+    "calibration": 900,
+    "internal_test": 900,
+    "development": 660
+  },
+  "decode_status": {
+    "ok": 8400
+  },
+  "src_format": {
+    "png": 8400
+  },
+  "phi_tags_removed_total": 0,
+  "checks": [
+    {
+      "check": "columns match draft schema exactly",
+      "pass": true
+    },
+    {
+      "check": "dtypes match draft schema",
+      "pass": true
+    },
+    {
+      "check": "no nulls in required fields",
+      "pass": true
+    },
+    {
+      "check": "image_id unique",
+      "pass": true
+    },
+    {
+      "check": "exactly one manifest row per C01 row",
+      "pass": true,
+      "detail": {
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    {
+      "check": "split equals C01 split",
+      "pass": true
+    },
+    {
+      "check": "src_rel_path equals C01 rel_path",
+      "pass": true
+    },
+    {
+      "check": "enumerations valid",
+      "pass": true
+    },
+    {
+      "check": "store_version identical across all rows",
+      "pass": true
+    },
+    {
+      "check": "all images decoded",
+      "pass": true
+    },
+    {
+      "check": "ok rows: path pattern, hex hash, dims > 0",
+      "pass": true
+    },
+    {
+      "check": "unreadable rows: empty path/hash, zero dims, error code",
+      "pass": true
+    },
+    {
+      "check": "phi_tags_removed >= 0",
+      "pass": true
+    },
+    {
+      "check": "source files present and src_sha256 matches",
+      "pass": true
+    },
+    {
+      "check": "outputs exist, hash matches, uint8[512,512] mode L",
+      "pass": true
+    },
+    {
+      "check": "PNG outputs carry no metadata chunks (IHDR/IDAT/IEND only)",
+      "pass": true
+    },
+    {
+      "check": "deterministic rerun: re-standardised bytes hash identically",
+      "pass": true
+    },
+    {
+      "check": "no orphan PNGs in the store directory",
+      "pass": true
+    }
+  ],
+  "all_pass": true
+}

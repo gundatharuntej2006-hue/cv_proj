@@ -1,0 +1,297 @@
+{
+  "n_rows": 8400,
+  "seed": 20260921,
+  "split_version": "v0",
+  "split_sizes": {
+    "train": 5940,
+    "calibration": 900,
+    "internal_test": 900,
+    "development": 660
+  },
+  "split_tb": {
+    "train": 539,
+    "calibration": 100,
+    "internal_test": 100,
+    "development": 60
+  },
+  "counts_by_split_category": {
+    "train": {
+      "active_latent_tb": 21,
+      "active_tb": 425,
+      "healthy": 2700,
+      "latent_tb": 93,
+      "sick_non_tb": 2700,
+      "uncertain_tb": 1
+    },
+    "development": {
+      "active_latent_tb": 2,
+      "active_tb": 48,
+      "healthy": 300,
+      "latent_tb": 10,
+      "sick_non_tb": 300,
+      "uncertain_tb": 0
+    },
+    "calibration": {
+      "active_latent_tb": 4,
+      "active_tb": 78,
+      "healthy": 400,
+      "latent_tb": 18,
+      "sick_non_tb": 400,
+      "uncertain_tb": 0
+    },
+    "internal_test": {
+      "active_latent_tb": 3,
+      "active_tb": 79,
+      "healthy": 400,
+      "latent_tb": 18,
+      "sick_non_tb": 400,
+      "uncertain_tb": 0
+    }
+  },
+  "stratification": [
+    {
+      "split": "development",
+      "category": "healthy",
+      "pool": 3000,
+      "exact": 300.0,
+      "actual": 300,
+      "ok": true
+    },
+    {
+      "split": "development",
+      "category": "sick_non_tb",
+      "pool": 3000,
+      "exact": 300.0,
+      "actual": 300,
+      "ok": true
+    },
+    {
+      "split": "development",
+      "category": "active_tb",
+      "pool": 473,
+      "exact": 47.3,
+      "actual": 48,
+      "ok": true
+    },
+    {
+      "split": "development",
+      "category": "latent_tb",
+      "pool": 103,
+      "exact": 10.3,
+      "actual": 10,
+      "ok": true
+    },
+    {
+      "split": "development",
+      "category": "active_latent_tb",
+      "pool": 23,
+      "exact": 2.3,
+      "actual": 2,
+      "ok": true
+    },
+    {
+      "split": "development",
+      "category": "uncertain_tb",
+      "pool": 1,
+      "exact": 0.1,
+      "actual": 0,
+      "ok": true
+    },
+    {
+      "split": "calibration",
+      "category": "healthy",
+      "pool": 800,
+      "exact": 400.0,
+      "actual": 400,
+      "ok": true
+    },
+    {
+      "split": "calibration",
+      "category": "sick_non_tb",
+      "pool": 800,
+      "exact": 400.0,
+      "actual": 400,
+      "ok": true
+    },
+    {
+      "split": "calibration",
+      "category": "active_tb",
+      "pool": 157,
+      "exact": 78.5,
+      "actual": 78,
+      "ok": true
+    },
+    {
+      "split": "calibration",
+      "category": "latent_tb",
+      "pool": 36,
+      "exact": 18.0,
+      "actual": 18,
+      "ok": true
+    },
+    {
+      "split": "calibration",
+      "category": "active_latent_tb",
+      "pool": 7,
+      "exact": 3.5,
+      "actual": 4,
+      "ok": true
+    },
+    {
+      "split": "internal_test",
+      "category": "healthy",
+      "pool": 800,
+      "exact": 400.0,
+      "actual": 400,
+      "ok": true
+    },
+    {
+      "split": "internal_test",
+      "category": "sick_non_tb",
+      "pool": 800,
+      "exact": 400.0,
+      "actual": 400,
+      "ok": true
+    },
+    {
+      "split": "internal_test",
+      "category": "active_tb",
+      "pool": 157,
+      "exact": 78.5,
+      "actual": 79,
+      "ok": true
+    },
+    {
+      "split": "internal_test",
+      "category": "latent_tb",
+      "pool": 36,
+      "exact": 18.0,
+      "actual": 18,
+      "ok": true
+    },
+    {
+      "split": "internal_test",
+      "category": "active_latent_tb",
+      "pool": 7,
+      "exact": 3.5,
+      "actual": 3,
+      "ok": true
+    }
+  ],
+  "checks": [
+    {
+      "check": "image_id unique (each image in exactly one split)",
+      "pass": true,
+      "detail": 0
+    },
+    {
+      "check": "every expected image accounted for",
+      "pass": true,
+      "detail": {
+        "expected": 8400,
+        "in_manifest": 8400,
+        "excluded": [],
+        "missing": [],
+        "unexpected": []
+      }
+    },
+    {
+      "check": "splits are from the allowed set",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "check": "no cross-official-split leakage",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "check": "categories match annotations",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "check": "challenge_test labels withheld",
+      "pass": true,
+      "detail": 0
+    },
+    {
+      "check": "per-category counts within \u00b11 of exact proportion",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "check": "development = 660 \u00b1 1",
+      "pass": true,
+      "detail": 660
+    },
+    {
+      "check": "development TB = 60",
+      "pass": true,
+      "detail": 60
+    },
+    {
+      "check": "calibration = 900 \u00b1 1",
+      "pass": true,
+      "detail": 900
+    },
+    {
+      "check": "internal_test = 900 \u00b1 1",
+      "pass": true,
+      "detail": 900
+    },
+    {
+      "check": "calibration TB \u2248 100 (\u00b15)",
+      "pass": true,
+      "detail": 100
+    },
+    {
+      "check": "internal_test TB \u2248 100 (\u00b15)",
+      "pass": true,
+      "detail": 100
+    },
+    {
+      "check": "tb_label consistent with category",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "all_pass": true,
+  "contract": "C01",
+  "file": "data/splits/tbx11k_splits_v0.csv",
+  "sha256": "ef552611d966a1760fd557fc335cbfda515f9096b4e2b1be91e0c187030f0af5",
+  "generated_at": "2026-11-18T06:42:59+00:00",
+  "seed_status": "proposed (not approved, not locked; D01 not written)",
+  "unboxed_tb_policy": "uncertain_withheld",
+  "unboxed_tb_images": [
+    "tb1199"
+  ],
+  "excluded_ids": [],
+  "source_categories": {
+    "train": {
+      "active_tb": 473,
+      "latent_tb": 103,
+      "active_latent_tb": 23,
+      "UNRESOLVED": 1,
+      "healthy": 3000,
+      "sick_non_tb": 3000
+    },
+    "val": {
+      "latent_tb": 36,
+      "active_tb": 157,
+      "active_latent_tb": 7,
+      "healthy": 800,
+      "sick_non_tb": 800
+    }
+  },
+  "official_test_present": false,
+  "coverage": {
+    "tbx11k_full_size": 11200,
+    "tbx11k_official_test_size": 2800,
+    "images_available": 8400,
+    "official_test_images_available": 0,
+    "challenge_test_rows": 0,
+    "complete": false,
+    "limitation": "Only 8400 TBX11K train+val images are available; the 2,800 official test images are missing, so C01 v0 contains no challenge_test rows and does not cover the full 11,200-image dataset. No challenge_test rows were fabricated."
+  }
+}
