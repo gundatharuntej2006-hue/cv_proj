@@ -9,8 +9,8 @@ handles. Licence conclusions are **open** (TA-17); see
 | Dataset | Role in the project | Raw location (never committed) | Manifest (contract) |
 |---|---|---|---|
 | TBX11K | development, calibration and internal test; official test = challenge | `data/raw/tbx11k/` | C01 `data/splits/tbx11k_splits_v{N}.csv` |
-| Shenzhen (NLM) | external test (sealed) | `data/raw/shenzhen/` | C02 `data/splits/external_v1.csv` |
-| Montgomery (NLM) | external test (sealed) | `data/raw/montgomery/` | C02 `data/splits/external_v1.csv` |
+| Shenzhen (NLM) | external test (sealed; **already exposed to P2 development**, see §4) | `data/raw/shenzhen/` | C02 `data/splits/external_v1.csv` |
+| Montgomery (NLM) | external test (sealed; **already exposed to P2 development**, see §4) | `data/raw/montgomery/` | C02 `data/splits/external_v1.csv` |
 | OOD collection | gate / viewhead (P2-owned) | `data/raw/ood/` | C03 (P2) |
 
 `data/raw/fallback/` is listed in the repository layout; its content is not defined yet.
@@ -78,6 +78,23 @@ these datasets are in place, so no C02 file exists. Pixel access for evaluation 
 
 **Terms:** no named licence was found. The paper asks requesters not to share the datasets
 outside their research group and organisation, and to attribute NLM/NIH and cite.
+
+**Prior exposure (reported by P2, 2026-12-03; not checked by P1):**
+- P2 used separately downloaded NLM copies (662 Shenzhen + 138 Montgomery = 800 images) for
+  external validation during development.
+- Two P2 research runs fitted on them: R15 refit thresholds and heads on halves of
+  Shenzhen/Montgomery (site-adaptation benchmark), and R19 used TBX11K + Shenzhen +
+  Montgomery as training sources. Neither was adopted, and neither is in a served bundle.
+- **Consequence:** Shenzhen and Montgomery are **not untouched** for any P2 model, so C02 can't
+  be presented as an unseen external test for P2. P2 already states this as a limitation.
+  How C02 is used and reported in the sealed evaluation is a P4/team decision (open).
+- The TBX11K archive's `imgs/extra/` folder also holds 400 Montgomery/Shenzhen images. P2
+  reports that only one P2 file contains them: the images-only embedding file used for the
+  C17 duplicate search, which runs with `--restrict-to-c01`.
+
+**Folder names:** the builder expects `<raw-root>/shenzhen/` and `<raw-root>/montgomery/`.
+P2's copies are under `Shenzhen-Hospital-CXR-Set/` and `Montgomery-County-CXR-Set/`. Rename,
+link or copy these folders before building, and never point the builder at `imgs/extra/`.
 
 ## 5. What is and is not in the repository
 
