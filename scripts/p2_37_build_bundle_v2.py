@@ -49,13 +49,31 @@ def sha(p):
 
 
 def main():
+    import argparse
     import pandas as pd
+    ap = argparse.ArgumentParser(description="Build the v2 regional bundle from the cached regional features.")
+    ap.add_argument("--splits", default=str(C01), help="C01 split file (default: the provisional dry-run split)")
+    ap.add_argument("--c01-sha256", default=None, help="stop if the split file hash differs")
+    ap.add_argument("--out", default=str(OUT), help="bundle directory to write")
+    args = ap.parse_args()
+    out = Path(args.out)
+    splits_sha = sha(args.splits)
+    if args.c01_sha256 and splits_sha != args.c01_sha256.strip().lower():
+        raise SystemExit("C01 SHA-256 mismatch: file is %s, expected %s" % (splits_sha, args.c01_sha256))
     t0 = time.perf_counter()
     with np.load(REG / "regional_tbx11k_lungs_g12_v1.npz") as z:
         tid, TX = z["image_id"].tolist(), z["reg"]
     ti = {i: k for k, i in enumerate(tid)}
-    c01 = pd.read_csv(C01)
+    c01 = pd.read_csv(args.splits, dtype={"image_id": str})
     assert not (set(c01[c01.split == "internal_test"].image_id) & set(tid))
+    if "tb_label" in c01:                          # rows without a binary label take no part
+        c01 = c01[~c01.tb_label.astype(str).isin(["-1", "-1.0"])]
+    c01 = c01[c01.category != "uncertain_tb"]
+    need = c01[c01.split.isin(["train", "development"])].image_id
+    missing = sorted(set(need) - set(ti))
+    if missing:
+        raise SystemExit("%d train/development images have no cached regional features (first: %s)"
+                         % (len(missing), missing[:3]))
     c01 = c01[c01.image_id.isin(ti)]
     tr = c01[(c01.split == "train") & c01.category.isin(TB + ("healthy",))]
     dv = c01[c01.split == "development"]
@@ -105,9 +123,9 @@ def main():
     for k, v in fused["clinical"].items():
         assert abs(v - coefs[k]) < 5e-5, k          # audited CSV is rounded to 4 dp
 
-    OUT.mkdir(parents=True, exist_ok=True)
-    np.savez(OUT / "head.npz", W=W, b=b, seeds=np.array(SEEDS))
-    (OUT / "fusion.json").write_text(json.dumps({
+    out.mkdir(parents=True, exist_ok=True)
+    np.savez(out / "head.npz", W=W, b=b, seeds=np.array(SEEDS))
+    (out / "fusion.json").write_text(json.dumps({
         "status": "EXPLORATORY - fitted on Vietnam TUNE (exposed); optional at inference",
         "source_run": "artifacts/clinical_fusion_20261101_0330",
         "model": "logistic regression, L2, C=1.0, on standardised image score + 12 clinical fields",
@@ -127,25 +145,30 @@ def main():
         "model": {"model_id": "radino_regional_g12_max_bin", "head_type": "regional_max",
                   "grid": 12, "aggregator": "max", "seeds": list(SEEDS),
                   "trainable_parameters": int(W.size + b.size),
-                  "weight_path": "head.npz", "weight_sha256": sha(OUT / "head.npz")},
+                  "weight_path": "head.npz", "weight_sha256": sha(out / "head.npz")},
         "backbone": "microsoft/rad-dino@110cbc18d5133582e320b43d53bf5c44e410c936",
         "features": "512px lungs-masked -> 518 -> 37x37 patches -> 12x12 adaptive-avg regions, L2 per region",
         "training_rows": {"split": "train", "n": int(len(ytr)), "positives": int(ytr.sum()),
                           "categories": list(TB) + ["healthy"], "sick_non_tb_excluded": True},
         "dev_auc": round(dev_auc, 4), "dev_auc_per_seed": [round(x, 4) for x in devs],
         "thresholds": {"logit_at_spec_0.70": round(thr70, 4), "logit_at_spec_0.90": round(thr90, 4),
-                       "fitted_on": "TBX11K development (659) - never Vietnam, never calibration"},
-        "known_external": {"vietnam_report_auroc": 0.7242, "vietnam_tune_auroc": 0.7237,
-                           "shenzhen_auroc": 0.969, "montgomery_auroc": 0.969,
-                           "note": "from mil_final.json and p2/audit/cross_dataset_metrics.csv. All four are previously seen, not blind external tests: Shenzhen and Montgomery informed the configuration (lung masking, healthy-only negatives) and Vietnam TUNE/REPORT were scored during development."},
+                       "fitted_on": "TBX11K development (%d) - never Vietnam, never calibration" % len(ydv)},
+        "known_external": ({"vietnam_report_auroc": 0.7242, "vietnam_tune_auroc": 0.7237,
+                            "shenzhen_auroc": 0.969, "montgomery_auroc": 0.969,
+                            "note": "from mil_final.json and p2/audit/cross_dataset_metrics.csv. All four are previously seen, not blind external tests: Shenzhen and Montgomery informed the configuration (lung masking, healthy-only negatives) and Vietnam TUNE/REPORT were scored during development."}
+                           if Path(args.splits).resolve() == C01.resolve() else
+                           {"note": "not measured for this head. The external figures in the provisional-split bundle "
+                                    "belong to that head, not to this one."}),
         "fusion": "fusion.json (optional; EXPLORATORY)",
         "attribution": "image logit = max over 144 regions of the region logit; the arg-max region is exactly the decision region",
         "provisional": True,
-        "note": ("v2 bundle. Split is the provisional C01; internal_test never read; Vietnam "
-                 "REPORT never read for any threshold or coefficient. Not clinically validated."),
+        "note": (("v2 bundle. Split is the provisional C01; " if Path(args.splits).resolve() == C01.resolve()
+                  else "v2 bundle. Split file %s (sha256 %s); " % (Path(args.splits).name, splits_sha))
+                 + "internal_test never read; Vietnam REPORT never read for any threshold or "
+                   "coefficient. Not clinically validated."),
     }
-    (OUT / "bundle.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
-    print("wrote %s (head %s) in %.1f s" % (OUT, meta["model"]["weight_sha256"][:16], time.perf_counter() - t0))
+    (out / "bundle.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+    print("wrote %s (head %s) in %.1f s" % (out, meta["model"]["weight_sha256"][:16], time.perf_counter() - t0))
 
 
 if __name__ == "__main__":
