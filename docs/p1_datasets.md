@@ -38,8 +38,13 @@ annotations (active / latent / both); `healthy` and `sick_non_tb` come from the 
 **Open points:**
 - The team reports 3,302 files under the test folder versus 2,800 official test images
   (TA-07a). P1 has not checked this; any look at the official test set needs team approval.
-- Licence wording differs between the project page (data, CC BY 4.0) and the code repository
-  (code, CC BY-NC-SA 4.0). See the evidence file.
+- Licence statements conflict: the project page says CC BY 4.0 for the data, while the
+  annotation files label every image CC BY-NC-SA 2.0 (reported by P2). CC BY-NC-SA is treated
+  as binding until TA-17 is decided. See the evidence file.
+- The archive's `all_*` annotation lists also cover 576 images under `imgs/extra/`, 400 of them
+  Montgomery and Shenzhen (reported by P2). C01 v0 uses only the 8,400 core train+val
+  images. Because Montgomery and Shenzhen are the external test set (C02), no `imgs/extra/`
+  image may enter training or development.
 
 ## 3. C01 split manifest
 

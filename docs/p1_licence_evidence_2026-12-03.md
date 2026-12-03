@@ -18,14 +18,33 @@ was not re-fetched.
 **Confirmed:** the official project page states CC BY 4.0 for the dataset. The official code
 repository states CC BY-NC-SA 4.0 for **the code**; its text does not mention the data.
 
+**Annotation files in the official archive (reported by P2, 2026-12-03; not checked by P1,
+which has no copy of the annotation files on its machine).** Atul read only the `info` and
+`licenses` metadata and file names, no labels or images:
+
+| File | SHA-256 (P2's unmodified copy) |
+|---|---|
+| `TBX11K.zip` (3,306,757,175 bytes) | `890d309b7ecaead989f527ff6eb756194cd89200cbe71c7287d1895ef0b2beab` |
+| `annotations/json/all_train.json` | `980c95ef12a8a00920f1d6451a540bca8f2c92cadce93d21a8883269aa4fb624` |
+| `annotations/json/all_test.json` | `4e1ed6f4ec658cf7a66f1cfbacb9a69b6b215db2b923cdf4ca3237e7f9430f48` |
+| `annotations/json/all_trainval.json` | `ad36b5e79f24b9f5bde25b8ca4913ea7648f248bf24522eaebf87b50eedaebf4` |
+
+- All three files contain `licenses = [{"id": 1, "name": "Attribution-NonCommercial-ShareAlike
+  License", "url": "http://creativecommons.org/licenses/by-nc-sa/2.0/"}]`.
+- `all_trainval.json` has 8,976 image entries (and 1,211 box annotations); every image entry
+  carries `"license": 1`. The 8,976 are the 8,400 core train+val images (tb 800, health
+  3,800, sick 3,800) plus 576 from `imgs/extra/` (Montgomery + Shenzhen 400; "da"+"db" 176).
+- `coco_url` / `flickr_url` fields sit next to the licence entries, which suggests copied
+  MS-COCO boilerplate; formally, however, the files label every image CC BY-NC-SA 2.0.
+- The archive README contains no licence text.
+
 **Not confirmed:**
-- Whether any official source applies the code's NonCommercial/ShareAlike terms to the data.
-  None of the pages above says so.
-- The earlier note that "the TBX11K annotation JSON says CC BY-NC-SA 2.0" (TA review C1) was
-  **not re-checked**: the local annotation file was not located in this session. A possible
-  explanation, **not verified**, is the MS-COCO boilerplate `licenses` block that COCO-format
-  files often carry.
-- The README inside the downloaded archive and the CVPR 2020 / TPAMI papers were not read.
+- Which statement the authors intend for the data: CC BY 4.0 (project page) or CC BY-NC-SA 2.0
+  (annotation files). No official source reconciles them.
+- The CVPR 2020 / TPAMI papers were not read.
+
+**Working rule agreed by P1 and P2 (2026-12-03), pending TA-17:** treat the stricter
+CC BY-NC-SA terms as binding for anything derived from TBX11K until TA-17 is decided.
 
 ## 2. Shenzhen and Montgomery (NLM) — external test sets (C02)
 
@@ -67,7 +86,9 @@ is recorded.
 
 ## 4. Open questions for TA-17 (approvers: P1, P4; guide if needed)
 
-1. Which TBX11K licence P1 records: CC BY 4.0 (project page), with a note on the code licence.
+1. Which TBX11K licence P1 records, given the project page (CC BY 4.0) and the annotation files
+   (CC BY-NC-SA 2.0 on every image entry); whether to ask the dataset authors; guide input if
+   the conflict stays unresolved.
 2. Whether outputs derived from TBX11K (C04, C05, C06) and from Shenzhen/Montgomery may be
    shared beyond the team, and with whom.
 3. Whether the PSPNet weights may be downloaded and used on the strength of the model
