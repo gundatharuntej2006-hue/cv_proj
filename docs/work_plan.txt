@@ -445,7 +445,7 @@ Each locked decision is one JSON file (schema C16), owned by the person who make
 | D03 | `decisions/p1_seg_sanity_ranges.json` | P1 | W3 | Area and lung-box size in [1st, 99th] percentile of development; 2 components; box not truncated | development |
 | D04 | `decisions/p1_external_source.json` | P1 | W6 | NLM Shenzhen + Montgomery, or a named fallback | none |
 | D05 | `decisions/p1_licences.json` | P1 | W1 | TBX11K CC BY 4.0, Shenzhen/Montgomery terms, TorchXRayVision Apache-2.0 | none |
-| D06 | `decisions/p2_dedup_threshold.json` | P2 | W1 | Cosine τ on L2-normalised full-image embeddings (proposed 0.98, guide ack) | images_only_all_splits |
+| D06 | `decisions/p2_dedup_tau.json` | P2 | W1 | Cosine similarity ≥ τ on L2-normalised RAD-DINO full_clahe0 embeddings (proposed τ = 0.95; guide ack pending; DRAFT, unlocked) | images_only_all_splits |
 | D07 | `decisions/p2_quality_rules.json` | P2 | W3 | Blank / exposure / crop rules from synthetic degradations; ≤ 1% development rejected | development |
 | D08 | `decisions/p2_clahe.json` | P2 | W5 | Sensitivity at 70% specificity (development); AUC breaks ties | train, development |
 | D09 | `decisions/p2_crop_margin.json` | P2 | W5 | Same criterion over margins {0, 0.05, 0.10, 0.15} | train, development |
