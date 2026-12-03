@@ -12,8 +12,11 @@ p1-setup: p1-check-python
 	$(PIP) install -r requirements/base.txt -r requirements/p1.txt
 	$(PIP) install -e . --no-deps
 
+# Every P1 test file (tests/test_p1_*.py) plus the shared core/contract tests P1 relies on.
+P1_TESTS := $(sort $(wildcard tests/test_p1_*.py))
+
 p1-test: p1-check-python
-	$(PYTEST) tests/test_p1_data.py tests/test_tbcore.py tests/test_contracts.py
+	$(PYTEST) $(P1_TESTS) tests/test_tbcore.py tests/test_contracts.py
 
 p1-verify: p1-check-python
 	$(PYTHON) -c "import torch, torchxrayvision, pandas, pyarrow, pydicom, cv2; print('torch', torch.__version__, '| xrv', torchxrayvision.__version__, '| pandas', pandas.__version__, '| pyarrow', pyarrow.__version__)"
