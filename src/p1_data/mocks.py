@@ -3,22 +3,31 @@
 ``tbcore.paths.resolve_path`` redirects ``<rel_path>`` to ``mock/<rel_path>`` when
 ``TB_MOCK=1``, so the mocks use the contract paths under ``mock/``:
 
-=====  ==========================================================  =========================
+=====  ==========================================================  ==========================
 C01    ``mock/data/splits/tbx11k_splits_v1.csv``                   every split, incl. sealed
 C02    ``mock/data/splits/external_v1.csv``                        Shenzhen + Montgomery rows
+C04    ``mock/data/processed/v1/manifest.parquet`` + ``img512/``   every C01 row except
+                                                                   ``excluded_duplicate``
 C05    ``mock/data/processed/v1/lung_roi.parquet`` + ``masks/``    open splits, 4 margins
+C06    ``mock/data/boxes/v1/coco_{split}_full.json``               open splits, all boxes
 C06    ``mock/data/boxes/v1/coco_{split}_m{margin:.2f}.json``      open splits, 4 margins
-=====  ==========================================================  =========================
+index  ``mock/data/releases/mock-r1.json`` + ``CURRENT``           every file above
+=====  ==========================================================  ==========================
 
 Everything here is synthetic: IDs start with ``mock_``, no value comes from TBX11K,
 Shenzhen or Montgomery, and nothing here is evidence for any decision. Not mocked yet:
-C04 (its schema is still a draft), C06 full-image files and ``outside_crop_v1.csv``
-(both await the C06 change request, TA-19 to TA-23).
+``outside_crop_v1.csv`` (no mock box lies fully outside its crop) and a CLAHE image variant
+(no CLAHE arm approved).
 
-Conventions that are **not decided** and are illustrative only: half-open crop boxes
-(TA-22 draft), the margin expansion (floor/ceil, then clamp; D09/P1-10), the
-``tb_subtype`` mapping (TA-21 draft) and the extra COCO fields ``orig_bbox_512`` and
-``tb_subtype`` (what P3's current reader expects; not in the frozen C06 spec).
+Draft formats, illustrative only until approved:
+- C04 follows the P1 draft schema (``p1_data.store.C04_DRAFT_SCHEMA``), with ``store_version``
+  ``v1`` and v1 paths so that consumers can test against v1 locations.
+- C06 follows the change request draft v2 (full-image files, ``visible_frac``,
+  ``orig_bbox_512``, ``tb_subtype``) and the TA-21 subtype mapping draft.
+- The release index follows the TA-34/35 draft v3. Its paths are relative to the data root
+  (``mock/`` when ``TB_MOCK=1``).
+- Crop boxes are half-open (TA-22). The margin expansion (floor/ceil, then clamp) and the
+  margins themselves are illustrative; the D24 detector margin is not decided.
 
 Regenerate with ``python -m p1_data.mocks [--out mock]``; ``tests/test_p1_mocks.py``
 checks the committed files equal a fresh generation.
@@ -27,6 +36,7 @@ checks the committed files equal a fresh generation.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
 import json
 import math
@@ -36,6 +46,7 @@ import numpy as np
 import pandas as pd
 from PIL import Image
 
+from p1_data import store
 from p1_data.artifacts import atomic_write_bytes
 
 SEED = 20260921
@@ -52,10 +63,24 @@ C01_PATH = "data/splits/tbx11k_splits_v1.csv"
 C02_PATH = "data/splits/external_v1.csv"
 C05_PATH = "data/processed/v1/lung_roi.parquet"
 MASK_DIR = "data/processed/v1/masks"
+C04_PATH = "data/processed/v1/manifest.parquet"
+RELEASE_ID = "mock-r1"
+RELEASE_DIR = "data/releases"
+RELEASE_PATH = f"{RELEASE_DIR}/{RELEASE_ID}.json"
+CURRENT_PATH = f"{RELEASE_DIR}/CURRENT"
+INDEX_FORMAT = "P1 release index, DRAFT TA-34/35 v3 (not approved)"
 
 
 def c06_path(split: str, margin: float) -> str:
     return f"data/boxes/v1/coco_{split}_m{margin:.2f}.json"
+
+
+def c06_full_path(split: str) -> str:
+    return f"data/boxes/v1/coco_{split}_full.json"
+
+
+def c04_image_path(image_id: str) -> str:
+    return f"data/processed/v1/tbx11k/img512/{image_id}.png"
 
 
 # (image_id, split, category, n_lesions); one per category for each open split.
@@ -160,6 +185,62 @@ def c05_frame() -> pd.DataFrame:
     return pd.DataFrame(rows, columns=C05_COLUMNS)
 
 
+def _image(image_id: str, lesions: list[tuple[int, int, int, int]]) -> np.ndarray:
+    """A smooth synthetic radiograph: vertical gradient, darker lungs, brighter lesions."""
+    image = np.repeat(np.linspace(70, 150, SIZE, dtype=np.float32)[:, None], SIZE, axis=1)
+    image[_mask(_lung_box(image_id)) > 0] -= 45
+    for x0, y0, x1, y1 in lesions:
+        image[y0:y1, x0:x1] += 60
+    return np.clip(image, 0, 255).astype(np.uint8)
+
+
+def c04_images() -> dict[str, np.ndarray]:
+    """``image_id -> uint8[512, 512]`` for every C01 row that C04 holds."""
+    n = {image_id: count for image_id, _split, _category, count in _OPEN_IMAGES}
+    c01 = c01_frame()
+    ids = c01.loc[c01["split"] != "excluded_duplicate", "image_id"]
+    return {i: _image(i, _lesions(i, n.get(i, 0), _lung_box(i))) for i in ids}
+
+
+def c04_frame(png_bytes: dict[str, bytes]) -> pd.DataFrame:
+    """C04 draft-schema manifest for the PNGs in ``png_bytes`` (``image_id -> bytes``).
+
+    The mock has no separate raw files, so ``src_sha256`` is the PNG hash."""
+    rows = []
+    for row in c01_frame().itertuples(index=False):
+        if row.split == "excluded_duplicate":
+            continue
+        digest = hashlib.sha256(png_bytes[row.image_id]).hexdigest()
+        rows.append({"image_id": row.image_id, "dataset": "tbx11k", "split": row.split,
+                     "src_rel_path": row.rel_path, "src_sha256": digest, "src_format": "png",
+                     "orig_h": SIZE, "orig_w": SIZE, "decode_status": "ok", "error_msg": "",
+                     "phi_tags_removed": 0, "path_img512": c04_image_path(row.image_id),
+                     "sha256_img512": digest, "store_version": "v1"})
+    return store.conform(pd.DataFrame(rows))
+
+
+def c06_full_documents() -> dict[str, dict]:
+    """C06 change request draft v2, section 1.1: every original box of each open split."""
+    docs: dict[str, dict] = {}
+    for split in OPEN_SPLITS:
+        doc = {"images": [], "annotations": [], "categories": [{"id": 1, "name": "tb_lesion"}]}
+        for image_id, img_split, category, n in _OPEN_IMAGES:
+            if img_split != split:
+                continue
+            coco_id = len(doc["images"]) + 1
+            doc["images"].append({"id": coco_id, "file_name": image_id, "width": SIZE,
+                                  "height": SIZE, "crop_box": [0, 0, SIZE, SIZE]})
+            subtype = "active" if category == "active_tb" else "latent"
+            for bx0, by0, bx1, by1 in _lesions(image_id, n, _lung_box(image_id)):
+                box = [bx0, by0, bx1 - bx0, by1 - by0]
+                doc["annotations"].append({
+                    "id": len(doc["annotations"]) + 1, "image_id": coco_id, "category_id": 1,
+                    "iscrowd": 0, "bbox": box, "area": box[2] * box[3], "tb_subtype": subtype,
+                    "orig_bbox_512": list(box)})
+        docs[c06_full_path(split)] = doc
+    return docs
+
+
 def c06_documents() -> dict[str, dict]:
     docs: dict[str, dict] = {}
     for split in OPEN_SPLITS:
@@ -183,11 +264,12 @@ def c06_documents() -> dict[str, dict]:
                          min(bx1, cx1) - cx0, min(by1, cy1) - cy0]
                     if c[2] <= c[0] or c[3] <= c[1]:
                         continue
+                    area = (c[2] - c[0]) * (c[3] - c[1])
                     doc["annotations"].append({
                         "id": ann_id, "image_id": coco_id, "category_id": 1, "iscrowd": 0,
-                        "bbox": [c[0], c[1], c[2] - c[0], c[3] - c[1]],
-                        "area": (c[2] - c[0]) * (c[3] - c[1]), "tb_subtype": subtype,
-                        "orig_bbox_512": [bx0, by0, bx1 - bx0, by1 - by0]})
+                        "bbox": [c[0], c[1], c[2] - c[0], c[3] - c[1]], "area": area,
+                        "tb_subtype": subtype, "orig_bbox_512": [bx0, by0, bx1 - bx0, by1 - by0],
+                        "visible_frac": area / ((bx1 - bx0) * (by1 - by0))})
                     ann_id += 1
             docs[c06_path(split, margin)] = doc
     return docs
@@ -205,19 +287,89 @@ def _png_bytes(array: np.ndarray) -> bytes:
     return buffer.getvalue()
 
 
+def _json_bytes(doc: object) -> bytes:
+    return (json.dumps(doc, indent=1, sort_keys=True) + "\n").encode("utf-8")
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _content_sha256(frame: pd.DataFrame, keys: list[str]) -> str:
+    """Format-independent hash of a table: CSV sorted by ``keys``, LF line endings."""
+    canonical = frame.sort_values(keys, kind="mergesort").to_csv(index=False, lineterminator="\n")
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def release_index(out: str | Path, c04_pixel_digest: str) -> dict:
+    """The TA-34/35 draft v3 release index for the mocks under ``out``.
+
+    File hashes are read from the files as written, so the index always describes the bytes
+    next to it, whatever the PNG and Parquet library versions."""
+    out = Path(out)
+    sha = {rel: _sha256(out / rel) for rel in (C01_PATH, C02_PATH, C04_PATH, C05_PATH)}
+    derived = {"value": "not_applicable", "built_from_c04": c04_pixel_digest}
+
+    def entry(contract, path, *, rows, split=None, margin=None, built_from=(), boxes=None,
+              pixel_digest=None, content_sha256=None):
+        item = {"contract": contract, "path": path, "version": "v1", "split": split,
+                "margin": margin, "rows": rows, "sha256": sha.get(path) or _sha256(out / path),
+                "content_sha256": content_sha256, "pixel_digest": pixel_digest or derived,
+                "built_from": [{"contract": c, "sha256": sha[p]} for c, p in built_from],
+                "validation_report": None, "decisions": []}
+        if boxes is not None:
+            item["boxes"] = boxes
+        return item
+
+    c04 = pd.read_parquet(out / C04_PATH)
+    c05 = pd.read_parquet(out / C05_PATH)
+    entries = [
+        entry("C01", C01_PATH, rows=len(c01_frame())),
+        entry("C02", C02_PATH, rows=len(c02_frame()), pixel_digest={"value": "not_applicable"}),
+        entry("C04", C04_PATH, rows=len(c04), built_from=[("C01", C01_PATH)],
+              content_sha256=store.manifest_content_sha256(c04),
+              pixel_digest={"value": c04_pixel_digest}),
+        entry("C05", C05_PATH, rows=len(c05), built_from=[("C04", C04_PATH)],
+              content_sha256=_content_sha256(c05, ["image_id", "margin"])),
+    ]
+    for split in OPEN_SPLITS:
+        documents = [(c06_full_path(split), "full", [("C01", C01_PATH)])]
+        documents += [(c06_path(split, m), m, [("C01", C01_PATH), ("C05", C05_PATH)]) for m in MARGINS]
+        for path, margin, built_from in documents:
+            doc = json.loads((out / path).read_text(encoding="utf-8"))
+            entries.append(entry("C06", path, split=split, margin=margin, rows=len(doc["images"]),
+                                 boxes=len(doc["annotations"]), built_from=built_from))
+    return {
+        "format": INDEX_FORMAT, "release_id": RELEASE_ID, "mock": True, "status": "provisional",
+        "approved_by": [], "created_at": None, "git_sha": None, "p1_code_version": None,
+        "paths_relative_to": "data root (TB_DATA_ROOT; mock/ when TB_MOCK=1)",
+        "limitations": ["synthetic mock data; not evidence for any decision",
+                        "draft formats: C04 schema, C06 change request v2, TA-34/35 v3"],
+        "entries": entries,
+    }
+
+
 def generate(out: str | Path = "mock") -> list[str]:
     """Write every P1 mock under ``out``; return the relative paths written."""
     out = Path(out)
     files: dict[str, bytes] = {C01_PATH: _csv_bytes(c01_frame()), C02_PATH: _csv_bytes(c02_frame())}
-    for path, doc in c06_documents().items():
-        files[path] = (json.dumps(doc, indent=1, sort_keys=True) + "\n").encode("utf-8")
+    for path, doc in {**c06_documents(), **c06_full_documents()}.items():
+        files[path] = _json_bytes(doc)
     for image_id, *_rest in _OPEN_IMAGES:
         files[f"{MASK_DIR}/{image_id}.png"] = _png_bytes(_mask(_lung_box(image_id)))
+    images = c04_images()
+    pngs = {image_id: _png_bytes(array) for image_id, array in images.items()}
+    for image_id, data in pngs.items():
+        files[c04_image_path(image_id)] = data
     for rel, data in files.items():
         atomic_write_bytes(out / rel, data)
     (out / C05_PATH).parent.mkdir(parents=True, exist_ok=True)
     c05_frame().to_parquet(out / C05_PATH, index=False)
-    return sorted([*files, C05_PATH])
+    store.write_manifest(c04_frame(pngs), out / C04_PATH)
+    digest = store.pixel_digest({i: store.pixel_sha256(a) for i, a in images.items()})
+    atomic_write_bytes(out / RELEASE_PATH, _json_bytes(release_index(out, digest)))
+    atomic_write_bytes(out / CURRENT_PATH, (RELEASE_ID + "\n").encode("ascii"))
+    return sorted([*files, C05_PATH, C04_PATH, RELEASE_PATH, CURRENT_PATH])
 
 
 def main(argv: list[str] | None = None) -> int:

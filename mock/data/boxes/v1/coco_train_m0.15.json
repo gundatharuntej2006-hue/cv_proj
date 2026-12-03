@@ -18,7 +18,8 @@
     50,
     40
    ],
-   "tb_subtype": "active"
+   "tb_subtype": "active",
+   "visible_frac": 1.0
   },
   {
    "area": 2000,
@@ -38,7 +39,8 @@
     50,
     40
    ],
-   "tb_subtype": "active"
+   "tb_subtype": "active",
+   "visible_frac": 1.0
   },
   {
    "area": 2000,
@@ -58,7 +60,8 @@
     50,
     40
    ],
-   "tb_subtype": "latent"
+   "tb_subtype": "latent",
+   "visible_frac": 1.0
   }
  ],
  "categories": [
