@@ -1,16 +1,50 @@
 {
-  "decision_id": "D13",
-  "owner": "p2",
-  "title": "kNN OOD Gate Parameters",
-  "criterion_preregistered": "k=5 mean cosine distance on full-image RAD-DINO embeddings; threshold at 95% pass on development split",
-  "preregistered_at": "2026-10-10",
-  "candidates": ["k=5 mean cosine distance"],
-  "value": {"k": 5, "ood_threshold": 0.241, "dev_pass_rate": 0.950},
-  "evidence": ["artifacts/p2/gate/knn_ood_dev_eval.csv"],
-  "data_used": ["train", "development"],
-  "reviewed_by": "p4",
-  "guide_ack": false,
-  "locked": true,
-  "locked_at": "2026-10-31",
-  "git_sha": "c0ffee1"
+ "decision_id": "D13",
+ "owner": "p2",
+ "title": "kNN OOD gate: threshold rule (R2 gate, OOD half)",
+ "criterion_preregistered": "k=5 mean cosine distance from a full-image RAD-DINO embedding to a bank of training embeddings; threshold set conformally so that 95% of held-out development images pass (alpha = 0.05).",
+ "preregistered_at": "2026-10-07",
+ "candidates": [
+  "conformal threshold at 95% development pass (original rule)",
+  "largest threshold that still rejects 100% of every known alien pool, less a safety margin (proposed amendment)"
+ ],
+ "value": {
+  "status": "DRAFT; unlocked; proposed amendment awaiting review",
+  "k": 5,
+  "ood_threshold": null,
+  "proposed_rule": "Use the largest threshold that still rejects 100% of every known alien pool (non-medical images, lateral views), less a safety margin. Report the in-distribution false-flag rate per class and the alien-detection rate at the chosen threshold. For a new site, refit the threshold conformally on about 25 local normal frontal images (abstain below n = 1/alpha - 1).",
+  "provisional_measurement": {
+   "scope": "earlier global-embedding gate (RAD-DINO CLS bank, 4,000 training embeddings), provisional split, development frontals; alien pools of 247 non-medical images and 501 CheXpert Plus laterals",
+   "original_rule_threshold": 0.5746,
+   "original_rule_false_flags": {"sick_non_tb": 0.0967, "tb": 0.0339, "healthy": 0.0033},
+   "knee": "alien detection stays at 100% up to about 0.725-0.74; laterals begin to pass at 0.75",
+   "proposed_threshold": 0.70,
+   "proposed_false_flags": {"sick_non_tb": 0.0100, "tb": 0.0, "healthy": 0.0},
+   "proposed_alien_detection": {"non_medical": 1.0, "laterals": 1.0},
+   "unseen_site": "at the TBX11K-fitted threshold an unseen site (CheXpert Plus frontals) was rejected 98.7%; the OOD score itself separated alien from normal frontals at AUROC 0.9837 there, and a conformal refit on about 25 local normal images restored it"
+  }
+ },
+ "evidence": [
+  "docs/p2_ood_threshold_is_miscalibrated.md",
+  "docs/p2_ood_gate_finding.md",
+  "artifacts/p2/gate/p2_11_conformal_gate.json",
+  "artifacts/p2/gate/p2_11_local_threshold.json"
+ ],
+ "evidence_sha256": {
+  "docs/p2_ood_threshold_is_miscalibrated.md": "b24fbc3051d0a25a41eb3850e015ba6c8a1c82dbf207e52d2944adb80ddfc067",
+  "docs/p2_ood_gate_finding.md": "59fe7bf036f8fca8d6bc686ecb08c0561b6478138f70b867e4dbe1cffd160536",
+  "artifacts/p2/gate/p2_11_conformal_gate.json": "361d1556e5b1b6250cc0a029f3f302d93f425b8f7246f7082b82ee798b1e35f1",
+  "artifacts/p2/gate/p2_11_local_threshold.json": "3e477408e4d52162223b02c57b27b7ac7e4afa9a7388b43d46342ab7c8ce9fd4"
+ },
+ "evidence_sha256_note": "SHA-256 of each evidence file as committed in git.",
+ "data_used": [
+  "train",
+  "development"
+ ],
+ "reviewed_by": "",
+ "guide_ack": false,
+ "locked": false,
+ "locked_at": null,
+ "git_sha": null,
+ "note": "Replaces the placeholder record (ood_threshold 0.241, locked, git_sha c0ffee1), whose evidence file does not exist and whose value P2 never measured. The original rule is kept as history: by construction it flags 5% of valid development images, and measured it rejected 9.67% of sick-but-non-TB and 3.39% of TB development images while catching nothing extra. All numbers above are on the provisional split with the earlier global-embedding gate; the served v2 regional bundle has no OOD gate yet. Before this decision is locked the gate must be refit on C01 v1 (bank from train, threshold on development) for whichever embedding the shipped gate uses, the per-class table recomputed, and the result reviewed. Alien pools are out-of-distribution test inputs, never TBX11K calibration, internal test or external screening data. The 2026-10-07 date is the earliest P2 record of the rule (docs/p2_ood_gate_finding.md)."
 }
