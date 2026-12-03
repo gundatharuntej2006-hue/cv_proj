@@ -85,9 +85,20 @@ outside their research group and organisation, and to attribute NLM/NIH and cite
 - Two P2 research runs fitted on them: R15 refit thresholds and heads on halves of
   Shenzhen/Montgomery (site-adaptation benchmark), and R19 used TBX11K + Shenzhen +
   Montgomery as training sources. Neither was adopted, and neither is in a served bundle.
-- **Consequence:** Shenzhen and Montgomery are **not untouched** for any P2 model, so C02 can't
-  be presented as an unseen external test for P2. P2 already states this as a limitation.
-  How C02 is used and reported in the sealed evaluation is a P4/team decision (open).
+- **The served configuration was influenced by these sets:** P2's served v2 setup
+  (lungs-only masking and healthy-only negatives) was chosen partly on Shenzhen and Montgomery
+  results (`docs/p2_hard_negatives.md`, `scripts/p2_36_cross_dataset_pooling.py` on `atul`).
+  The 12×12 grid and max aggregator were chosen on the Vietnam tuning set, and D08/D09 on
+  C01 development only.
+- No P2 decision record (D06–D15) cites Shenzhen, Montgomery or DA/DB. The D13 OOD-gate
+  evidence includes Shenzhen and Montgomery rows (flag rates 5.0% / 26.8%).
+- Exploratory numbers on these sets appear in P2 documents, the served bundle's
+  `known_external` metadata and the paper and report drafts. The DA/DB images
+  (`imgs/extra/` da+db) were also used in P2 analyses (R4, p2_26).
+- **Consequence:** Shenzhen, Montgomery and DA/DB are **exposed for every P2 model,
+  including the served configuration**, so C02 can't be presented as an unseen external test
+  for the P2 classifier. How C02 is used and reported in the sealed evaluation is a
+  P4/team decision (open).
 - The TBX11K archive's `imgs/extra/` folder also holds 400 Montgomery/Shenzhen images. P2
   reports that only one P2 file contains them: the images-only embedding file used for the
   C17 duplicate search, which runs with `--restrict-to-c01`.
