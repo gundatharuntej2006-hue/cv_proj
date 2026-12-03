@@ -18,6 +18,12 @@ for most of these.
     py -3 scripts/p2_08_09_sweep_variants.py
     py -3 scripts/p2_08_09_sweep_variants.py --variants full_clahe0 crop_m0.10_clahe0
 
+Rerun on P1's C01 (only the train and development splits are read; rows with an
+uncertain TB label, tb_label = -1, are left out because they have no binary label):
+
+    py -3 scripts/p2_08_09_sweep_variants.py --splits data/splits/tbx11k_splits_v0.csv \
+        --c01-sha256 <sha256 published by P1> --out artifacts/p2/d08_d09/d08_d09_sweep_c01v0.json
+
 Writes artifacts/p2/dryrun/d08_d09_sweep.json and prints the table that goes in the report.
 """
 import argparse
@@ -79,10 +85,20 @@ def load_variant(variant, want_ids=None):
     return ids, emb
 
 
-def splits_for(ids):
+def read_c01(path):
+    """C01 train + development rows with a binary label. Returns (frame, n_uncertain_dropped)."""
     import pandas as pd
+    c01 = pd.read_csv(path, dtype={"image_id": str})
+    c01 = c01[c01.split.isin(["train", "development"])]
+    unc = (c01.category == "uncertain_tb")
+    if "tb_label" in c01:
+        unc |= c01.tb_label.astype(str).isin(["-1", "-1.0"])
+    return c01[~unc].copy(), int(unc.sum())
+
+
+def splits_for(ids, path=SPLITS):
     idx = {i: k for k, i in enumerate(ids)}
-    c01 = pd.read_csv(SPLITS)
+    c01, _ = read_c01(path)
     c01 = c01[c01.image_id.isin(idx)]
     out = {}
     for sp in ("train", "development"):
@@ -132,7 +148,17 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--variants", nargs="*", default=ALL_VARIANTS)
     ap.add_argument("--boot", type=int, default=N_BOOT)
+    ap.add_argument("--splits", default=str(SPLITS), help="C01 split file")
+    ap.add_argument("--c01-sha256", default=None, help="stop if the split file hash differs")
+    ap.add_argument("--out", default=str(OUT))
     args = ap.parse_args()
+
+    import hashlib
+    c01_sha = hashlib.sha256(open(args.splits, "rb").read()).hexdigest()
+    print("splits %s sha256 %s" % (args.splits, c01_sha))
+    if args.c01_sha256 and c01_sha != args.c01_sha256.lower():
+        raise SystemExit("C01 SHA-256 mismatch: file is %s, expected %s" % (c01_sha, args.c01_sha256))
+    c01_rows, n_uncertain = read_c01(args.splits)
 
     have = [v for v in args.variants if emb_path(v) is not None]
     missing = [v for v in args.variants if emb_path(v) is None]
@@ -143,8 +169,14 @@ def main():
 
     # every variant is restricted to the reference's image set, so the paired bootstrap
     # really is paired and the AUCs are over identical cases
-    ref_ids, ref_emb = load_variant(REFERENCE)
-    splits = splits_for(ref_ids)
+    all_ref_ids, _ = load_variant(REFERENCE)
+    keep = set(c01_rows.image_id)
+    ref_ids = [i for i in all_ref_ids if i in keep]
+    not_embedded = sorted(keep - set(ref_ids))
+    if not_embedded:
+        raise SystemExit("%d train/development images have no %s embedding (first: %s)"
+                         % (len(not_embedded), REFERENCE, not_embedded[:3]))
+    splits = splits_for(ref_ids, args.splits)
     print("%d images | train %d | development %d (%d TB)\n"
           % (len(ref_ids), len(splits["train"][0]), len(splits["development"][0]),
              int(splits["development"][1].sum())))
@@ -185,6 +217,8 @@ def main():
           % (", ".join(better) if better else "none"))
 
     out = {"created": time.strftime("%Y-%m-%d"), "reference": REFERENCE,
+           "splits_file": str(Path(args.splits).as_posix()), "splits_sha256": c01_sha,
+           "uncertain_label_rows_excluded": n_uncertain,
            "n_images": len(ref_ids), "n_dev": len(splits["development"][0]),
            "n_dev_tb": int(splits["development"][1].sum()),
            "seeds": list(SEEDS), "n_boot": args.boot,
@@ -198,12 +232,13 @@ def main():
            "significantly_better_than_reference": better,
            "skipped_not_embedded": missing,
            "elapsed_min": round((time.perf_counter() - t0) / 60, 1),
-           "note": ("Provisional split (Person 1's C01 pending), development only; "
-                    "internal_test untouched. D08/D09 are not locked until this is rerun "
-                    "on the real C01.")}
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    json.dump(out, open(OUT, "w", encoding="utf-8"), indent=1)
-    print("\nwrote %s (%.1f min)" % (OUT, out["elapsed_min"]))
+           "note": ("Selection on the development split only; calibration and internal_test "
+                    "are not read. Classifier evidence (RAD-DINO head); it says nothing about "
+                    "detector preprocessing.")}
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    json.dump(out, open(out_path, "w", encoding="utf-8"), indent=1)
+    print("\nwrote %s (%.1f min)" % (out_path, out["elapsed_min"]))
 
 
 if __name__ == "__main__":
