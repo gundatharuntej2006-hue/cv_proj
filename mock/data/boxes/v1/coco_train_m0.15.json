@@ -1,0 +1,120 @@
+{
+ "annotations": [
+  {
+   "area": 2000,
+   "bbox": [
+    33,
+    144,
+    50,
+    40
+   ],
+   "category_id": 1,
+   "id": 1,
+   "image_id": 3,
+   "iscrowd": 0,
+   "orig_bbox_512": [
+    57,
+    159,
+    50,
+    40
+   ],
+   "tb_subtype": "active"
+  },
+  {
+   "area": 2000,
+   "bbox": [
+    87,
+    112,
+    50,
+    40
+   ],
+   "category_id": 1,
+   "id": 2,
+   "image_id": 3,
+   "iscrowd": 0,
+   "orig_bbox_512": [
+    111,
+    127,
+    50,
+    40
+   ],
+   "tb_subtype": "active"
+  },
+  {
+   "area": 2000,
+   "bbox": [
+    100,
+    166,
+    50,
+    40
+   ],
+   "category_id": 1,
+   "id": 3,
+   "image_id": 4,
+   "iscrowd": 0,
+   "orig_bbox_512": [
+    153,
+    166,
+    50,
+    40
+   ],
+   "tb_subtype": "latent"
+  }
+ ],
+ "categories": [
+  {
+   "id": 1,
+   "name": "tb_lesion"
+  }
+ ],
+ "images": [
+  {
+   "crop_box": [
+    48,
+    0,
+    477,
+    512
+   ],
+   "file_name": "mock_h1",
+   "height": 512,
+   "id": 1,
+   "width": 429
+  },
+  {
+   "crop_box": [
+    40,
+    0,
+    485,
+    491
+   ],
+   "file_name": "mock_s1",
+   "height": 491,
+   "id": 2,
+   "width": 445
+  },
+  {
+   "crop_box": [
+    24,
+    15,
+    478,
+    474
+   ],
+   "file_name": "mock_tba1",
+   "height": 459,
+   "id": 3,
+   "width": 454
+  },
+  {
+   "crop_box": [
+    53,
+    0,
+    446,
+    512
+   ],
+   "file_name": "mock_tbl1",
+   "height": 512,
+   "id": 4,
+   "width": 393
+  }
+ ]
+}
