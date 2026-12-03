@@ -66,9 +66,9 @@ We also report what we did *not* achieve, because the field's incentives run the
 | rung | cohort | n | TB | global head (full image) | regional 12×12 max |
 |---|---|---|---|---|---|
 | benchmark | TBX11K development | 659 | 59 | 0.9949 | 0.9368 |
-| curated external | Shenzhen | 662 | 336 | 0.9382 | 0.9690 |
-| curated external | Montgomery | 138 | 58 | 0.8183 | 0.9690 |
-| curated external | DA / DB | 72 / 104 | 22 / 52 | 0.7932 (pooled) | 0.9755 / 0.9497 |
+| curated external, previously seen | Shenzhen | 662 | 336 | 0.9382 | 0.9690 |
+| curated external, previously seen | Montgomery | 138 | 58 | 0.8183 | 0.9690 |
+| curated external, previously seen | DA / DB | 72 / 104 | 22 / 52 | 0.7932 (pooled) | 0.9755 / 0.9497 |
 | **screening** | **Vietnam REPORT** | **1,356** | **141** | — | **0.7242 [0.6843, 0.7618]** |
 | *same patients, commercial* | *Lunit 3.9.0.1* | | | | *0.7862* |
 

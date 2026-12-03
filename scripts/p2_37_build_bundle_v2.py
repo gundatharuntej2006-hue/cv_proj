@@ -137,7 +137,7 @@ def main():
                        "fitted_on": "TBX11K development (659) - never Vietnam, never calibration"},
         "known_external": {"vietnam_report_auroc": 0.7242, "vietnam_tune_auroc": 0.7237,
                            "shenzhen_auroc": 0.969, "montgomery_auroc": 0.969,
-                           "note": "from mil_final.json and p2/audit/cross_dataset_metrics.csv"},
+                           "note": "from mil_final.json and p2/audit/cross_dataset_metrics.csv. All four are previously seen, not blind external tests: Shenzhen and Montgomery informed the configuration (lung masking, healthy-only negatives) and Vietnam TUNE/REPORT were scored during development."},
         "fusion": "fusion.json (optional; EXPLORATORY)",
         "attribution": "image logit = max over 144 regions of the region logit; the arg-max region is exactly the decision region",
         "provisional": True,

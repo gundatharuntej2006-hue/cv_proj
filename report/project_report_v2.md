@@ -40,7 +40,7 @@ As implemented by this component: to develop a chest-X-ray-based tuberculosis sc
 |---|---|
 | Classifier on TBX11K reaching ≥ 90% sensitivity at ≥ 70% specificity on a held-out internal split, with AUROC reported | The numerical target was achieved on the development subset (sensitivity 1.00 at 70% specificity; AUROC 0.9368 regional head / 0.9949 global probe), **but this is not an independent held-out evaluation**: development data informed early stopping and threshold fitting, the split is provisional, and the internal-test partition was used only once in a rehearsal. **Not met on the screening cohort**: sensitivity 0.62 raw, 0.74 with questionnaire fusion, at 70% specificity. |
 | Three-class classifier (healthy / sick-non-TB / TB) | Measured against a binary head: no difference on the primary metric (0.9661 both). Binary adopted; the three-class output is auxiliary. |
-| Evaluation on Shenzhen and Montgomery | Done: 0.9690 / 0.9690 (regional head). These are curated case-control sets and, as Chapter 4 shows, overstate screening performance by 0.2 AUROC. |
+| Evaluation on Shenzhen and Montgomery | Done: 0.9690 / 0.9690 (regional head; previously seen, not a blind external test). These are curated case-control sets and, as Chapter 4 shows, overstate screening performance by 0.2 AUROC. |
 | TB-region detector and detection AP; TBX11K online challenge submission | Detector is P1/P3's component (not reported here). No challenge submission was made. |
 | Web tool showing TB probability, lesion localisation and ranking; < 2 s per image on a laptop GPU | Served: `/v2/analyse` returns a TB **screening score** (the image logit — not a probability: a sigmoid of it has expected calibration error 0.49 and calibration slope 0.30 on the Vietnam cohort, so the UI never shows one), the 12×12 region map and the exact decision region, operating points, and optional fusion. **Met after the segmenter was moved to the GPU: median 0.13 s/image end-to-end (p90 0.15 s) on the laptop GPU, after a ~40 s first-call model load; masks agree with the training-time CPU masks at 99.998% of pixels** (`scripts/p2_41_segmenter_latency.py`). On CPU alone the pipeline is ≈ 2.1 s/image. |
 
@@ -70,8 +70,8 @@ Chapters 2–7 cover P2's component: the classifier, its evaluation along a ladd
 |---|---|---|
 | TBX11K (core train/val lists) | 8,400 (800 TB; boxes labelled active or obsolete) | training and internal evaluation; re-split 5,941 / 659 / 899 / 901 (provisional C01) |
 | Vietnam screening cohort (Dryad, [3]) | 2,708 (280 Xpert-positive; 36% previous TB; three scanners; 12-field questionnaire; Lunit scores) | the programmatic screening cohort used for exploratory evaluation; split once into TUNE 1,352 and REPORT 1,356 |
-| Shenzhen, Montgomery | 662, 138 | curated external |
-| TBX11K DA / DB | 72, 104 | curated external |
+| Shenzhen, Montgomery | 662, 138 | curated external, previously seen |
+| TBX11K DA / DB | 72, 104 | curated external, previously seen |
 
 Training rows for the production head are the healthy and tuberculosis images of the train split (3,241; 541 positive). Sick-non-TB train images are excluded (Chapter 4.2 discusses the consequence).
 
@@ -116,8 +116,8 @@ A global linear probe on the frozen encoder reaches 0.9949 on TBX11K development
 | rung | cohort | regional 12×12 max | comparator |
 |---|---|---|---|
 | benchmark | TBX11K development (659) | 0.9368 | — |
-| curated external | Shenzhen / Montgomery | 0.9690 / 0.9690 | — |
-| curated external | DA / DB | 0.9755 / 0.9497 | — |
+| curated external, previously seen | Shenzhen / Montgomery | 0.9690 / 0.9690 | — |
+| curated external, previously seen | DA / DB | 0.9755 / 0.9497 | — |
 | **screening** | **Vietnam REPORT (1,356)** | **0.7242 [0.6843, 0.7618]** | **0.7862** |
 
 The aggregator matters: `mean` over the same regions (mathematically global pooling) stays at 0.636–0.642 on the tuning half while `max` reaches 0.7239; learned gated attention is worse (0.6416). Selection optimism between tuning and reporting halves is −0.0005.
