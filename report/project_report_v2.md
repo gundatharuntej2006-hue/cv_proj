@@ -181,6 +181,7 @@ To ask what the score responds to, we correlated it with similarity to single-ph
 ## Chapter 7 — Limitations and what the evidence supports
 
 - **Every screening number is on an exposed cohort.** The tuning half was used for selection by design; the reporting half, intended as read-once, was scored in six analyses, four of which influenced a decision. The three external levers were each found on the tuning half, so the fused 0.7941 is a best case designed on the cohort.
+- **The curated external sites are exposed too.** The deployed configuration (lung masking, healthy-only negatives) was chosen partly on its Shenzhen and Montgomery results, and two research runs fitted on those sets; their AUROCs and the DA/DB figures are exploratory, not external validation.
 - **The TBX11K split is provisional** and ships no patient identifier; 23 of 899 calibration images have a cross-split near-duplicate (effect 0.0003).
 - **No superiority, equivalence or non-inferiority is established** against the commercial comparator; the paired interval includes zero and the margin above the comparator is a scanner intercept.
 - **Confidence intervals are participant-level**; no screening-event identifier is released, so within-event clustering is not modelled.
