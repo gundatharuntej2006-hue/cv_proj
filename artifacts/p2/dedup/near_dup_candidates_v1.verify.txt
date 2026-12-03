@@ -1,0 +1,9 @@
+C17 verification (independent of the run script)
+candidate rows: 72; distinct image IDs: 144
+IDs not in C01: 0
+rows whose split_a/split_b differ from C01 `split`: 0
+rows within the same split: 0
+sidecar: c01_sha256=ef552611d966a1760fd557fc335cbfda515f9096b4e2b1be91e0c187030f0af5
+sidecar: n_c01_ids=8400 n_embedded=8400 missing=0 extra=0 coverage=PASS
+sidecar: tau=0.95 comparison=>= tau_source=D06 d06_locked=False
+sweep: {'0.95': 72, '0.96': 70, '0.97': 68, '0.98': 68, '0.99': 67}
