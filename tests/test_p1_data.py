@@ -1,20 +1,38 @@
 # P1 Comprehensive Unit Tests
 import numpy as np
+import pytest
+from PIL import Image
 from p1_data.dataset import TBDatasetLoader
 from p1_data.preprocessing import CXRPreprocessor
 from p1_viewhead.orientation_checker import OrientationChecker
 from tbcore.enums import ViewOrientation, CXRClass
+from tbcore.guard import SealedSplitAccessError
 
 
-def test_tb_dataset_loader():
+def test_tb_dataset_loader(tmp_path):
+    image_path = tmp_path / "sample.png"
+    Image.fromarray(np.full((600, 500), 90, dtype=np.uint8)).save(image_path)
     loader = TBDatasetLoader(split="train")
     assert len(loader) == 0
-    loader.add_sample("SAMPLE_01", "non_existent.png", CXRClass.TB, [0.1, 0.1, 0.5, 0.5])
+    loader.add_sample("SAMPLE_01", str(image_path), CXRClass.TB, [0.1, 0.1, 0.5, 0.5])
     assert len(loader) == 1
     sample = loader[0]
     assert sample["image_id"] == "SAMPLE_01"
     assert sample["label"] == CXRClass.TB
     assert sample["image"].shape == (512, 512)
+
+
+def test_tb_dataset_loader_missing_file_raises_instead_of_blank_image():
+    loader = TBDatasetLoader(split="train")
+    loader.add_sample("SAMPLE_02", "non_existent.png", CXRClass.TB)
+    with pytest.raises(FileNotFoundError):
+        loader[0]
+
+
+@pytest.mark.parametrize("split", ["internal_test", "challenge_test", "external_test"])
+def test_tb_dataset_loader_refuses_sealed_split_without_token(tmp_path, split):
+    with pytest.raises(SealedSplitAccessError):
+        TBDatasetLoader(split=split, token_dir=str(tmp_path))
 
 
 def test_cxr_preprocessor_clahe():

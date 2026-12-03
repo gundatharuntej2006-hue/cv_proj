@@ -10,9 +10,19 @@ from tbcore.io import load_image_normalized
 
 
 class TBDatasetLoader:
-    # Ingests and formats benchmarks: TBX11K (11.2k cases), Shenzhen, and Montgomery.
+    """Legacy scaffold loader (kept for compatibility; no consumer outside P1).
 
-    def __init__(self, root_dir: str = "data", split: str = "train", target_size: Tuple[int, int] = (512, 512)):
+    A missing image file raises ``FileNotFoundError``; it is never replaced by a blank
+    image (audit finding H3). A sealed split (``internal_test``, ``challenge_test``,
+    ``external_test``) is refused unless the P4 gate token for it exists and is unused;
+    this loader never consumes the token. New code should read C01 + C04 instead.
+    """
+
+    def __init__(self, root_dir: str = "data", split: str = "train", target_size: Tuple[int, int] = (512, 512),
+                 token_dir: Optional[str] = None):
+        from tbcore.guard import check_split_access
+
+        check_split_access(split, token_dir=Path(token_dir) if token_dir else None, consume_token=False)
         self.root_dir = Path(root_dir)
         self.split = split
         self.target_size = target_size
@@ -39,10 +49,9 @@ class TBDatasetLoader:
     def __getitem__(self, idx: int) -> Dict[str, Any]:
         item = self.samples[idx]
         image_path = item["file_path"]
-        if Path(image_path).exists():
-            image = load_image_normalized(image_path, self.target_size)
-        else:
-            image = np.zeros(self.target_size, dtype=np.float32)
+        if not Path(image_path).is_file():
+            raise FileNotFoundError(f"image file for {item['image_id']!r} is missing")
+        image = load_image_normalized(image_path, self.target_size)
 
         return {
             "image_id": item["image_id"],
