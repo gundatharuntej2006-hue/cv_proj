@@ -103,7 +103,13 @@ def splits_for(ids, path=SPLITS):
     out = {}
     for sp in ("train", "development"):
         g = c01[c01.split == sp]
-        out[sp] = ([idx[i] for i in g.image_id], H.binary_labels(g.category.tolist()))
+        y = H.binary_labels(g.category.tolist())
+        if "tb_label" in g:                        # the label trained on must equal C01's own tb_label
+            bad = g.image_id[np.asarray(y) != g.tb_label.astype(int).to_numpy()].tolist()
+            if bad:
+                raise SystemExit("%d %s rows: category label differs from tb_label (first: %s)"
+                                 % (len(bad), sp, bad[:3]))
+        out[sp] = ([idx[i] for i in g.image_id], y)
     return out
 
 
@@ -154,7 +160,7 @@ def main():
     args = ap.parse_args()
 
     import hashlib
-    c01_sha = hashlib.sha256(open(args.splits, "rb").read()).hexdigest()
+    c01_sha = hashlib.sha256(Path(args.splits).read_bytes()).hexdigest()
     print("splits %s sha256 %s" % (args.splits, c01_sha))
     if args.c01_sha256 and c01_sha != args.c01_sha256.lower():
         raise SystemExit("C01 SHA-256 mismatch: file is %s, expected %s" % (c01_sha, args.c01_sha256))
@@ -234,10 +240,12 @@ def main():
            "elapsed_min": round((time.perf_counter() - t0) / 60, 1),
            "note": ("Selection on the development split only; calibration and internal_test "
                     "are not read. Classifier evidence (RAD-DINO head); it says nothing about "
-                    "detector preprocessing.")}
+                    "detector preprocessing."
+                    + (" PROVISIONAL: run on the dry-run split, not on P1's C01."
+                       if Path(args.splits).resolve() == SPLITS.resolve() else ""))}
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    json.dump(out, open(out_path, "w", encoding="utf-8"), indent=1)
+    out_path.write_text(json.dumps(out, indent=1), encoding="utf-8")
     print("\nwrote %s (%.1f min)" % (out_path, out["elapsed_min"]))
 
 

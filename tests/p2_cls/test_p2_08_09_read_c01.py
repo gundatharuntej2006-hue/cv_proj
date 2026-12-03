@@ -35,3 +35,23 @@ def test_read_c01_keeps_only_train_and_development_with_binary_labels(S, tmp_pat
     assert sorted(kept.image_id) == ["a", "b", "c"]
     assert n_unc == 2
     assert set(kept.split) <= {"train", "development"}
+
+
+def _c01(tmp_path, rows):
+    p = tmp_path / "c01.csv"
+    pd.DataFrame(rows, columns=["image_id", "split", "category", "tb_label"]).to_csv(p, index=False)
+    return p
+
+
+def test_splits_for_labels_equal_tb_label(S, tmp_path):
+    rows = [("a", "train", "healthy", 0), ("b", "train", "active_tb", 1), ("c", "train", "latent_tb", 1),
+            ("d", "development", "sick_non_tb", 0), ("e", "development", "active_latent_tb", 1)]
+    out = S.splits_for(["a", "b", "c", "d", "e"], str(_c01(tmp_path, rows)))
+    assert list(out["train"][1]) == [0, 1, 1]
+    assert list(out["development"][1]) == [0, 1]
+
+
+def test_splits_for_stops_on_label_mismatch(S, tmp_path):
+    rows = [("a", "train", "healthy", 1), ("b", "development", "active_tb", 1)]   # 'a' contradicts its category
+    with pytest.raises(SystemExit):
+        S.splits_for(["a", "b"], str(_c01(tmp_path, rows)))
