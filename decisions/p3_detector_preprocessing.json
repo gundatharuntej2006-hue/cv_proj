@@ -1,0 +1,27 @@
+{
+  "decision_id": "D24",
+  "owner": "p3",
+  "title": "Detector preprocessing at 512 (draft)",
+  "criterion_preregistered": "Proposed rule for a fixed D-FINE-S 512 comparison. Train all four candidates, or the subset approved before the study with the full-image CLAHE-off baseline retained, with the same split, starting weights, training seed, schedule, augmentation, and evaluation settings. Score the final-epoch EMA models on the same reviewed development images against all original lesion boxes in full 512 x 512 coordinates, including boxes outside the crop. Start with the first candidate and visit the others in the listed order. Promote a candidate only when its unrounded AP50 gain over the current choice is at least 0.01 and the lower bound of its paired 95% percentile bootstrap interval is strictly above zero. Otherwise keep the current choice. Resample development image IDs with replacement within the TB and non-TB strata, using the same sampled IDs and multiplicities for both candidates in each replicate. Use the approved D21 bootstrap settings before running any comparison.",
+  "preregistered_at": "2026-11-26",
+  "candidates": [
+    {"view": "full", "margin": null, "clahe": false},
+    {"view": "full", "margin": null, "clahe": true},
+    {"view": "lung", "margin": 0.10, "clahe": false},
+    {"view": "lung", "margin": 0.10, "clahe": true}
+  ],
+  "value": {},
+  "evidence": [
+    "docs/p3_detector_preprocessing_protocol.md"
+  ],
+  "data_used": [
+    "train",
+    "development"
+  ],
+  "reviewed_by": "",
+  "guide_ack": false,
+  "locked": false,
+  "locked_at": null,
+  "git_sha": null,
+  "note": "The date records this draft. TA-31 and the registry and gate change await team approval. The data_used field describes the planned comparison scope. The comparison awaits approved D21 settings and P1's verified C01, C04, original-box, CLAHE, and crop inputs. Record the protocol commit, approved arms, P1 release and input hashes, run artifacts, and every paired comparison for review. Before locking D24, measure the R1 interface and runtime impact. Run the reviewed comparison on C01 v1. Any C01 v0 evidence remains provisional. After selection and approval, update D16 to use the same D24 preprocessing for both sizes. D08 and D09 govern classifier preprocessing."
+}

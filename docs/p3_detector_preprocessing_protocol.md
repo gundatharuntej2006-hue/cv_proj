@@ -1,9 +1,15 @@
 # P3 Detector Preprocessing Protocol
 
-**Status: draft for team review, 20 November 2026.** P1 and P2 agree that
-the detector needs a separate protocol. Kunal confirmed the selection rule
-and comparison order for P4. The bootstrap settings, verified input handoff,
-and versioned decision record are pending.
+**Status: D24 draft for team review, 30 November 2026.** Under TA-31(a), D24
+is proposed as a separate P3-owned detector preprocessing decision. Atul
+confirmed P2 approval for the registry and gate addition. Tharun asked P3
+to circulate the draft and identified the full-image, CLAHE-off arm as the
+only arm P1 can currently support. P4 reviewed the study design and proposed
+D24 in [PR #4](https://github.com/gundatharuntej2006-hue/cv_proj/pull/4), subject
+to team approval. Confirm P4's position on the final proposal, the P1 input
+plan, and explicit D16/D17 re-pre-registration before seeking team approval.
+Keep the registry and gate unchanged and hold all real detector comparisons
+until the team explicitly approves.
 
 ## Scope
 
@@ -12,9 +18,14 @@ This protocol governs the D-FINE lesion detector.
 concern classification. Atul's [provisional classifier sweep](https://github.com/gundatharuntej2006-hue/cv_proj/blob/atul/docs/p2_d08_d09_recommendation.md)
 describes the previous split. Atul's proposed records for the C01 v0 rerun
 specify CLAHE off and a 0.00 lung-crop margin, with both records unlocked
-and pending review. A 0.00 margin still uses the lung ROI. The frozen classifier
-bundles use full images, and changing their serving preprocessing is a separate
-decision. The detector requires its own evidence.
+and pending review. D09 is also blocked until P2 reruns the sweep with
+validated C05 lung boxes. The D09 `mask_source` caveat records that the sweep
+used crops built from P2's local PSPNet masks. A 0.00 margin still uses the lung
+ROI. The frozen classifier bundles use full images, and changing their serving
+preprocessing is a separate decision. Lung cropping can exclude lesions that
+the detector is expected to find, and classifier results do not measure that
+effect. D24 evaluates detection against all original development boxes,
+including lesions outside the crop.
 
 ## Detector comparison
 
@@ -38,8 +49,8 @@ Keep the same train/development split, starting weights, input size, seed,
 optimizer, epochs, batch size, augmentation, and model evaluation settings.
 Verify the exact C01 split file against P1's published SHA-256 before every
 run. The detector runner holds the verified split in memory for both dataset
-loaders. The attached P2 sweep is a reference for split verification and
-paired comparisons. Its classifier head and scoring rules stay with P2.
+loaders. Use the P2 sweep as a reference for split verification. Detector paired
+intervals follow D21 exclusively.
 Select the training schedule from measured T4 feasibility. Record the eligible
 training counts and exclusions in each arm, including any positive images whose
 boxes are outside the crop or too small after clipping.
@@ -65,25 +76,70 @@ boxes are outside the crop or too small after clipping.
 4. In each paired bootstrap replicate, resample development image IDs with
    replacement within TB and non-TB strata. Use the same resampled IDs for
    both candidates. Recompute both AP50 values and subtract them. Take the
-   2.5th and 97.5th percentiles of those differences. P4 proposes 2,000
-   replicates and seed 42, subject to D21 approval.
+   2.5th and 97.5th percentiles of those differences. The prospective
+   [D21 addendum](https://github.com/gundatharuntej2006-hue/cv_proj/blob/3d569172d656a26e05ddcb8da21997371d768c48/docs/p4_statistical_protocol_draft_2026-11-24.md)
+   defines analysis ID `p3_detector_preprocessing_v1`. Interpret the first
+   four SHA-256 digest bytes of UTF-8 `D21:v1|42|p3_detector_preprocessing_v1`
+   as an unsigned big-endian integer to derive seed `380664076`. Initialize
+   NumPy `Generator(PCG64(380664076))` once. Sort the unique IDs lexicographically
+   within each stratum and draw the original stratum size in TB then non-TB
+   order for each of 2,000 replicates. Save one UTF-8 CSV with LF newlines and
+   columns `replicate,stratum,draw_position,image_id`, using zero-based replicate
+   and position values and `tb` or `non_tb` for the stratum. Order rows by
+   replicate, then TB before non-TB, then draw position. Use this exact file
+   for each paired comparison. If the point estimate or any replicate is
+   non-finite, mark the comparison invalid, record the count and affected
+   replicate IDs, fix the cause, and rerun the complete study. Retain every
+   replicate.
 5. Record all four AP50 values, the three comparisons and their intervals,
-   development image and lesion counts, eligible training counts, the bootstrap
-   count and seed, and each promotion decision.
+   development image and lesion counts, eligible training counts, and each
+   promotion decision. Include the analysis ID, derived seed, RNG, input
+   hashes, replicate count, and SHA-256 of the canonical resampling CSV.
 6. Record the reviewed setting with the protocol commit, input checksums, run
    metadata, and result artifacts. Apply it unchanged to both D16 sizes.
 
-After all candidates finish, generate the paired evidence report with the
-D21-approved bootstrap parameters. Supply exactly three `--candidate` flags.
+If P4 has approved the settings and the draws have yet to be generated, use
+`--create-resampling-csv <draws.csv>` with the completed baseline run and the
+approved `--resamples` and `--seed`. For the reviewed study, pass that canonical file to
+`python -m p3_det.compare_preprocessing` with `--resampling-csv <draws.csv>`,
+the approved `--resamples` count, and the approved `--seed` base seed.
+The comparison verifies the draw sequence, records the CSV hash and per-replicate
+results, and exits with status 2 after reporting an invalid study.
+Before calculating AP50 and paired
+intervals, verify that the split, manifest, original development annotations,
+detector configuration, and initialization are comparable. Submit the resulting
+choice and evidence for review. The real detector loader reads the selected D24
+value after approval. The value records `view` (`full` or `lung`), `margin`
+(`null` for full-image inference), and Boolean `clahe`.
 
-```sh
-python -m p3_det.compare_preprocessing --baseline <full-off-run> --candidate <full-on-run> --candidate <crop-off-run> --candidate <crop-on-run> --resamples <count> --seed <seed> --out <new-report.json>
+## Proposed P1 release index interface
+
+P1 owns the TA-34 format and publication. The P3 reader currently supports
+`data/releases/tbx11k.json` relative to `TB_DATA_ROOT`. Set
+`TB_P1_RELEASE_INDEX` to select a different index file. Confirm this proposed
+format against P1's publication before running the study.
+
+```json
+{
+  "format": "tbx11k_release_v1",
+  "files": {
+    "c01": {"path": "relative/splits.csv", "sha256": "<P1 digest>"},
+    "c04": {"path": "relative/manifest.parquet", "sha256": "<P1 digest>"},
+    "c05": {"path": "relative/lung_roi.parquet", "sha256": "<P1 digest>"},
+    "c06.train.full": {"path": "relative/train_full.json", "sha256": "<P1 digest>"},
+    "c06.development.full": {"path": "relative/dev_full.json", "sha256": "<P1 digest>"},
+    "c06.train.m0.10": {"path": "relative/train_crop.json", "sha256": "<P1 digest>"},
+    "c06.development.m0.10": {"path": "relative/dev_crop.json", "sha256": "<P1 digest>"}
+  }
+}
 ```
 
-The report checks that the split, manifest, original development
-annotations, detector configuration, and initialization are comparable before
-calculating AP50 and paired intervals in the fixed order. It records the final
-choice for review. Formal approval remains with the decision owners.
+All file paths are relative to the authorized data root and digests are the
+SHA-256 of the delivered bytes. Full-image arms require C01, C04 and the full
+annotations. Crop arms require C05 and the corresponding cropped C06 files.
+Development scoring always uses the full-image annotations. The run records
+the release-index digest and the contracts it used. Use
+`--available-arms-only` only once the team has recorded the eligible arms.
 
 Only the train and reviewed development splits are used for this study.
 C01 v0 results remain provisional. Confirm how the study will be repeated on
@@ -91,17 +147,26 @@ or reconciled to C01 v1 before using its outcome for final training.
 
 ## Data handoff and sign-off
 
-- **P1:** Share the private path and checksums for the C01 v0 split and C04 v0
-  manifest and 8,400 non-CLAHE full images. Confirm which original train and
-  development lesion annotations are complete, and provide the standardized
-  full-image box files. Once the settings are frozen, provide the CLAHE image
-  variant and the C05/C06 crop inputs for the agreed margin.
-- **P4 and P3:** Confirm the bootstrap count and seed through D21, the reviewed
-  split version, and the location of a separate P3-owned decision record.
-  Agree on a versioned update for D16, whose existing criterion points to
-  D08/D09, and keep the earlier decision history available for audit.
+- **P1** confirmed provisional C01 v0 and C04 v0, including the 8,400
+  full-image, CLAHE-off images. The private C01 split stays unshared until
+  licensing and the sharing method are agreed. The input plan must confirm
+  the reviewed split and annotation coverage, standardized C06 full-image
+  box files, CLAHE-on images and parameters, C05 masks and crops, the 0.10
+  crop fallback implementation, and out-of-crop lesion counts.
+- **P4 and P3** should document P4's position on TA-31(a) and the proposed
+  registry and gate addition, then record versioned D16/D17 pre-registration
+  for team review. Proposed D16 wording uses approved D24 preprocessing for
+  both sizes and keeps the existing final-epoch EMA AP50 selection, 512 tie
+  break, and AP50 contingency. Proposed D17 wording uses the D16-selected run
+  with the same approved D24 preprocessing and keeps peak development EMA
+  AP50 and the earliest-epoch tie break. Both should reference the applicable
+  D21 rules and preserve the earlier decision history for audit.
 - **P3:** Verify the published C01 and C04 hashes and check the coverage and
   full-image geometry of the original annotations before running comparisons.
+  For the provisional handoff, pass `--c04-version v0 --c04-sha256 <P1-published-SHA-256>`
+  to the training command. For a verified v1 handoff, use `--c04-version v1`
+  and its matching digest. Both loaders use the verified manifest bytes.
+  The comparison records the manifest path and digest and refuses mixed versions.
   Run the agreed comparison and share
   the evidence for review. The [provisional runner](p3_completion_status.md#detector-preprocessing-study)
   supports both views. Final training remains gated on approval and integration
