@@ -108,7 +108,13 @@ def validate_c05_lung_roi(file_path: str | Path) -> pd.DataFrame:
 # ---------------------------------------------------------------------------
 # C06 — Lesion Boxes COCO Validator
 # ---------------------------------------------------------------------------
+C06_FRAME = 512
+
+
 def validate_c06_coco(file_path: str | Path) -> dict:
+    """C06 COCO file: top-level keys, and each image's crop_box per TA-22 (CCR-001):
+    four integers, half-open within the 512 frame, width/height equal to the crop size,
+    and [0, 0, 512, 512] in a full-image file (``coco_{split}_full.json``)."""
     p = Path(file_path)
     if not p.exists():
         raise ContractValidationError(f"C06 file does not exist: {p}")
@@ -119,6 +125,36 @@ def validate_c06_coco(file_path: str | Path) -> dict:
     for key in ["images", "annotations", "categories"]:
         if key not in data:
             raise ContractValidationError(f"C06 missing COCO top-level key: {key}")
+
+    # TA-22 / CCR-001: checks the file can show on its own. Whether each crop matches C05 is
+    # checked by P1's publish validator (p1_data.boxes), which also reads C05.
+    if not isinstance(data["images"], list):
+        raise ContractValidationError("C06 images must be a list")
+    full = p.name.endswith("_full.json")
+    errors = []
+    for image in data["images"]:
+        if not isinstance(image, dict):
+            errors.append(f"image entry {image!r} is not an object")
+            continue
+        name = image.get("file_name", image.get("id"))
+        crop = image.get("crop_box")
+        if not (isinstance(crop, list) and len(crop) == 4
+                and all(isinstance(v, int) and not isinstance(v, bool) for v in crop)):
+            errors.append(f"{name}: crop_box must be four integers [x0, y0, x1, y1], got {crop!r}")
+            continue
+        x0, y0, x1, y1 = crop
+        if not (0 <= x0 < x1 <= C06_FRAME and 0 <= y0 < y1 <= C06_FRAME):
+            errors.append(f"{name}: crop_box {crop} is not half-open within the "
+                          f"{C06_FRAME} x {C06_FRAME} frame")
+            continue
+        if image.get("width") != x1 - x0 or image.get("height") != y1 - y0:
+            errors.append(f"{name}: width/height must equal the crop_box size "
+                          f"({x1 - x0} x {y1 - y0})")
+        if full and crop != [0, 0, C06_FRAME, C06_FRAME]:
+            errors.append(f"{name}: a full-image file must have crop_box "
+                          f"[0, 0, {C06_FRAME}, {C06_FRAME}], got {crop}")
+    if errors:
+        raise ContractValidationError(f"C06 {p.name} (TA-22): " + "; ".join(errors))
 
     return data
 

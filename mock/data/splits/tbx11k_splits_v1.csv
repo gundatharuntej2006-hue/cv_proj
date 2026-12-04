@@ -1,0 +1,16 @@
+image_id,rel_path,official_split,split,category,tb_label,active_tb_label,has_boxes,n_boxes,dup_of,split_version,seed
+mock_dup1,imgs/mock/mock_dup1.png,train,excluded_duplicate,healthy,0,0,False,0,mock_h1,v1,20260921
+mock_h1,imgs/mock/mock_h1.png,train,train,healthy,0,0,False,0,,v1,20260921
+mock_h2,imgs/mock/mock_h2.png,train,development,healthy,0,0,False,0,,v1,20260921
+mock_h3,imgs/mock/mock_h3.png,train,calibration,healthy,0,0,False,0,,v1,20260921
+mock_s1,imgs/mock/mock_s1.png,train,train,sick_non_tb,0,0,False,0,,v1,20260921
+mock_s2,imgs/mock/mock_s2.png,train,development,sick_non_tb,0,0,False,0,,v1,20260921
+mock_s3,imgs/mock/mock_s3.png,train,calibration,sick_non_tb,0,0,False,0,,v1,20260921
+mock_sealed1,imgs/mock/mock_sealed1.png,val,internal_test,healthy,0,0,False,0,,v1,20260921
+mock_sealed2,imgs/mock/mock_sealed2.png,test,challenge_test,unknown,-1,,False,0,,v1,20260921
+mock_tba1,imgs/mock/mock_tba1.png,train,train,active_tb,1,1,True,2,,v1,20260921
+mock_tba2,imgs/mock/mock_tba2.png,train,development,active_tb,1,1,True,2,,v1,20260921
+mock_tba3,imgs/mock/mock_tba3.png,train,calibration,active_tb,1,1,True,2,,v1,20260921
+mock_tbl1,imgs/mock/mock_tbl1.png,train,train,latent_tb,1,0,True,1,,v1,20260921
+mock_tbl2,imgs/mock/mock_tbl2.png,train,development,latent_tb,1,0,True,1,,v1,20260921
+mock_tbl3,imgs/mock/mock_tbl3.png,train,calibration,latent_tb,1,0,True,1,,v1,20260921
