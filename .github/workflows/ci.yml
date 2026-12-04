@@ -2,7 +2,7 @@ name: TB Screening CI
 
 on:
   push:
-    branches: [ main, tharun, atul, ritika, kunal, "codex/**" ]
+    branches: [ main, p1, p2, p3, p4, tharun, atul, ritika, kunal, 'codex/**' ]
   pull_request:
     branches: [ main ]
 
