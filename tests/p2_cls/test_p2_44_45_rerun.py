@@ -62,7 +62,9 @@ def test_development_scores_match_builder_path(tmp_path):
     sys.path.insert(0, str(ROOT / "src"))
     from tbcore.validators import validate_c08_scores
     validate_c08_scores(tmp_path / "c08.parquet")
-    assert json.loads((tmp_path / "c08.parquet.json").read_text())["head_sha256"] == side["head_sha256"]
+    sidecar = json.loads((tmp_path / "c08.parquet.json").read_text())
+    assert sidecar["head_sha256"] == side["head_sha256"]
+    assert sidecar["model_status"].startswith("provisional")
 
 
 def test_sealed_and_calibration_guards(tmp_path):

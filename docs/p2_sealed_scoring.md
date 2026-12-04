@@ -2,7 +2,8 @@
 
 **Owner:** Person 2 · **Date:** 2026-10-14 · **Covers:** P2-14 · **Status:** machinery built
 and rehearsed; the real one-shot read is still pending (needs P1's C01 and P4's fitted
-thresholds)
+thresholds). **2026-12-04:** every C01 v0 internal_test image has already been through a P2
+model, so that read would not be a clean sealed test for P2; see `p2_c01_v0_exposure.md`.
 
 ## Why this exists
 

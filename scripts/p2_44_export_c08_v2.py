@@ -56,7 +56,8 @@ def export(bundle, splits, split, out, caches, allow_calibration=False, c01_sha2
     if split in SEALED:
         raise SystemExit("refusing to score %s" % split)
     if split == "calibration" and not allow_calibration:
-        raise SystemExit("calibration scores need --allow-calibration (team decision)")
+        raise SystemExit("calibration scores need --allow-calibration (team decision; every C01 v0 calibration "
+                         "image was already seen by a P2 model, see docs/p2_c01_v0_exposure.md)")
     s_sha = sha(splits)
     if c01_sha256 and s_sha != c01_sha256.strip().lower():
         raise SystemExit("C01 SHA-256 mismatch: file is %s, expected %s" % (s_sha, c01_sha256))
@@ -97,6 +98,7 @@ def export(bundle, splits, split, out, caches, allow_calibration=False, c01_sha2
     side = {"contract": "C08", "split": split, "rows": len(recs), "model_id": meta["model"]["model_id"],
             "head_sha256": head_sha, "splits_file": Path(splits).name, "splits_sha256": s_sha,
             "score": "seed-mean of per-seed max region logit; p_tb_raw = sigmoid(logit_tb), not calibrated",
+            "model_status": "provisional; outside D14 until registered",
             "model_id_note": "radino_regional_g12_max_bin is the served v2 head; it is not yet an entry in "
                              "decisions/p2_model_registry.json (D14), which still lists the global head",
             "model_sha_convention": "full SHA-256 of the bundle's head.npz (all five seeds); seed = first seed",
