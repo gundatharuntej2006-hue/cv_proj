@@ -160,7 +160,10 @@ def main():
                            {"note": "not measured for this head. The external figures in the provisional-split bundle "
                                     "belong to that head, not to this one."}),
         "fusion": "fusion.json (optional; EXPLORATORY)",
-        "attribution": "image logit = max over 144 regions of the region logit; the arg-max region is exactly the decision region",
+        "attribution": ("image logit = mean over the five seeds of each seed's max region logit. Each seed's "
+                        "arg-max region is exactly that seed's decision region; when the seeds' arg-max regions "
+                        "differ, the ensemble score draws on several regions, so no single region explains it "
+                        "exactly"),
         "provisional": True,
         "note": (("v2 bundle. Split is the provisional C01; " if Path(args.splits).resolve() == C01.resolve()
                   else "v2 bundle. Split file %s (sha256 %s); " % (Path(args.splits).name, splits_sha))
