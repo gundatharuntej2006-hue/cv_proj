@@ -18,3 +18,11 @@
 ## Gate and sealed-run boundary
 
 P4 will review integrated outputs and CI evidence. A sealed token may be issued only after the gate accepts all required decision records, evidence, provenance, and approvals. This note does not authorize a token or sealed evaluation.
+
+## C01 exposure decision for team review (2026-12-04)
+
+**Status:** P4 proposal pending team agreement. Atul's audit records a 14 October rehearsal that scored the 901-image provisional `internal_test` partition. His analyses also used the provisional 899-image `calibration` partition. Tharun's C01 v0 validation records 900 images in each partition. The overlap with the rehearsed partition is unverified because P1's C01 v0 CSV is held locally. [P2 exposure audit, sections 2–3 and 8](https://github.com/gundatharuntej2006-hue/cv_proj/blob/763fc8a3467be9171b6d45ed5d8e3f6090dc1670/artifacts/active_tb_label_raydino_20261024_1254/PHASE0_STATE_AND_PROVENANCE.md) · [P1 split record, section 3](https://github.com/gundatharuntej2006-hue/cv_proj/blob/40e447ba36b675ce76827709ad85160dd9841524/docs/p1_datasets.md#3-c01-split-manifest)
+
+- **Calibration.** Label the provisional and v0 results as historical or exploratory. Use the reviewed C01 v1 `calibration` split and its matching C08 outputs for D22/D23 under the approved fitting protocol. Record prior use and keep calibration metrics separate from independent test claims.
+- **Internal test.** Hold the blind claim and sealed run pending the exposure review. Keep the October rehearsal out of confirmatory tables and disclose it as prior scoring. Carry exposure forward for the same images and confirmed duplicate groups across split versions. If the team cannot substantiate an untouched cohort, report the limitation and omit blind internal-test results until an untouched cohort has an approved protocol.
+- **Evidence and approval.** Tharun and Atul should compare the split manifests and confirmed duplicate groups using existing authorized access, without opening images or scoring cases. Record manifest versions, full SHA-256 hashes, any uncertainty about the rehearsal manifest, and aggregate counts of known or uncertain overlap for each candidate v1 partition. P4 reviews the evidence with the team and records the approved disposition before any sealed evaluation.
