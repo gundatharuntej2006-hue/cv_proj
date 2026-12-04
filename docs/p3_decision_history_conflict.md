@@ -16,6 +16,11 @@ The earlier records use placeholder-looking provenance (`git_sha: c0ffee1`); som
 later than their containing commit. This suggests scaffold records, but is not sufficient evidence to
 silently discard them or claim that the current criteria were registered before every result.
 
+For D18, the historical `reviewed_by: p4` and `guide_ack: true` fields
+accompany that same placeholder SHA. The current P3 rule-only record is
+unlocked and has no guide acknowledgement. Review the new development
+threshold and record the guide's acknowledgement of that value before locking.
+
 ## Implemented handling
 
 - The history verifier continues to report FAIL. It does not delete, hide, or reinterpret old commits.

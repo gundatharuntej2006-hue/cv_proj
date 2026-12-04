@@ -8,12 +8,17 @@ logit operating points. The original Grad-CAM protocol cannot be claimed unchang
 
 ## Proposed reproducible target
 
-- Use the pinned encoder and image processor from the actual served v2/v3 bundle.
+- Use the served v2 bundle `artifacts/p2/bundle_v2_regional/` and model
+  `radino_regional_g12_max_bin`. P2 identified commit `8013b42` for provisional
+  compatibility work. The final bundle needs C01 v1, a refreeze with new
+  checksums, and P2 review.
 - Prepare the same full512 lungs-only image as `pipeline_v2.lungs_only`; do not apply the
-  detector's crop to classifier input. Detector preprocessing still follows D08/D09 separately.
+  detector's crop or CLAHE to classifier input. The detector follows its separate D24 protocol
+  once the team approves it.
 - Reproduce the served region pooling, per-region normalisation and feature precision.
 - Explain the **mean of each seed's maximum region logit**. This generally differs from the
   maximum of the seed-mean displayed region map. Report any per-seed argmax disagreement.
+- Use the image logit before optional clinical fusion as the differentiable target.
 - Select and document the inspected transformer target layer, token layout and full512 mapping.
   `p3_xai.regional` supplies a differentiable adapter, not validation of that choice.
 - Verify actual development-image scores against the served bundle before interpreting a CAM.
@@ -36,3 +41,26 @@ logit operating points. The original Grad-CAM protocol cannot be claimed unchang
 Record the agreed target, preprocessing, layer, sanity rule, evidence paths and protocol version
 in the reviewed decision record. Resolve conflicting legacy D19 history first; preserve the
 existing historical evidence and dates.
+
+`python -m p3_xai.regional --bundle <local-v2-bundle> --data-root <P1-root> --limit 20`
+reports the raw served logit, differentiable target, and seed argmax disagreement
+on authorized C01 development images. Run it with the compatible P2 code installed.
+The score report is provisional. For sealed export,
+`p3_ops.sealed_run --regional-bundle <path>` requires the reviewed regional D19,
+guide acknowledgement, and the existing P4 gate. The proposed regional D19 value
+names the `model_id` and `target_layer`, sets `target` to
+`mean_seed_max_region_logit` and `input_mode` to `full512_lungs_only_clahe_off`,
+and records the exact SHA-256 digests for `bundle.json` and `head.npz` under
+`bundle_sha256`. The sealed export checks these fields before consuming the token.
+
+Use the same verified release and bundle with `python -m p3_xai.regional
+--bundle <bundle> --randomisation` for the seeded development sanity check.
+It masks each selected input with the serving code before comparing head and
+head-plus-last-block randomisation, and records the bundle hashes. For the
+40-case guide review, run `python -m p3_xai.review select --c12 <reviewed-development-table>`
+followed by `python -m p3_xai.review render --regional-bundle <bundle>`.
+Once regional D19 is locked, `python -m p3_xai.regional --bundle <bundle>
+--model-id <approved-model> --export-c11 <output-root>` writes the validated
+development C11 table, its heatmaps, and a summary JSON beside the table.
+The summary records pointing accuracy, energy-in-box, sample and box counts,
+95% intervals using the approved D21 settings, and the table checksum.

@@ -27,6 +27,7 @@ import csv
 import datetime as dt
 import gc
 import json
+import math
 import os
 import platform
 import subprocess
@@ -256,7 +257,8 @@ def run(args: argparse.Namespace) -> dict:
 
     amp = not args.no_amp
     results = {"env": environment(dfine_dir, args.seed, seed_util),
-               "settings": {"amp": amp, "peak_limit_gb": PEAK_LIMIT_GB, "num_classes": NUM_CLASSES,
+               "settings": {"amp": amp, "peak_limit_gb": args.peak_limit_gb, "probe_only": args.probe_only,
+                            "num_classes": NUM_CLASSES,
                             "n_mock_images": n_mock, "n_train_for_extrapolation": args.n_train,
                             "n_dev_for_extrapolation": args.n_dev,
                             "workers": args.workers, "pretrained": not args.no_pretrained},
@@ -279,11 +281,14 @@ def run(args: argparse.Namespace) -> dict:
             _reset_cuda()
             ok = [p for p in probes if p["ok"]]
             within = [p for p in ok if p["peak_reserved_gb"] is None
-                      or p["peak_reserved_gb"] <= PEAK_LIMIT_GB]
+                      or p["peak_reserved_gb"] <= args.peak_limit_gb]
             entries.append({"model": model, "size": size, "max_train_scale": scale, "probes": probes,
                             "largest_workable_batch": max((p["batch"] for p in ok), default=None),
                             "chosen_batch": max((p["batch"] for p in within), default=None),
                             "largest_tried_batch": args.batches[-1]})
+        if args.probe_only:
+            results["runs"].extend(entries)
+            continue
         chosen = [e["chosen_batch"] for e in entries]
         common = min(chosen) if None not in chosen else None    # one schedule for every size (D16)
         for e in entries:                                         # phase 2: time real epochs at the common batch
@@ -307,7 +312,7 @@ def run(args: argparse.Namespace) -> dict:
                     "epoch_peak_alloc_gb": peaks["peak_alloc_gb"],
                     "epoch_peak_reserved_gb": peaks["peak_reserved_gb"],
                     "epoch_within_limit": peaks["peak_reserved_gb"] is None
-                    or peaks["peak_reserved_gb"] <= PEAK_LIMIT_GB,
+                    or peaks["peak_reserved_gb"] <= args.peak_limit_gb,
                 })
             print(f"  -> {({k: v for k, v in e.items() if k != 'probes'})}", flush=True)
             results["runs"].append(e)
@@ -348,8 +353,15 @@ def parse_args(argv=None) -> argparse.Namespace:
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--no-amp", action="store_true")
     ap.add_argument("--no-pretrained", action="store_true", help="skip HGNetV2 weight download")
+    ap.add_argument("--probe-only", action="store_true", help="Record memory probes without doing timed epochs")
+    ap.add_argument("--peak-limit-gb", type=float, default=PEAK_LIMIT_GB,
+                    help="Reserved-memory budget in decimal GB (default: 14 for T4)")
     ap.add_argument("--smoke", action="store_true", help="tiny CPU run to check plumbing")
     args = ap.parse_args(argv)
+    if not math.isfinite(args.peak_limit_gb) or args.peak_limit_gb <= 0:
+        ap.error("--peak-limit-gb must be positive and finite")
+    if not args.probe_only and args.peak_limit_gb != PEAK_LIMIT_GB:
+        ap.error("Changing the memory budget requires --probe-only")
     if args.smoke:
         args.models, args.sizes, args.batches = ["n"], [512, 640], [2]
         args.n_mock, args.epochs, args.workers, args.device = 8, 1, 0, "cpu"
@@ -364,7 +376,11 @@ def main(argv=None) -> int:
     results = run(args)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    stem = "smoke_cpu" if args.smoke else "dfine_t4_" + dt.datetime.now().strftime("%Y%m%d_%H%M%S")
+    if args.smoke:
+        stem = "smoke_cpu"
+    else:
+        prefix = "dfine_local_probe_" if args.probe_only else "dfine_t4_"
+        stem = prefix + dt.datetime.now().strftime("%Y%m%d_%H%M%S")
     (out / f"{stem}.json").write_text(json.dumps(results, indent=2))
     rows = summarise(results)
     with open(out / f"{stem}.csv", "w", newline="") as f:

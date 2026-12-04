@@ -28,6 +28,19 @@ for the true label.
 Tool: `python -m p3_xai.review select` (writes `artifacts/p3/review/selection.csv`), then
 `python -m p3_xai.review render` (40 overlays + `review_sheet.html`).
 
+For the guide session, prepare a private packet after P2 and P4 have reviewed
+the bundle, development tables and explanation configuration:
+
+```text
+python -m p3_xai.review package --regional-bundle <reviewed-bundle> --c12 <reviewed-development-c12> --c10 <approved-development-c10> --out <new-private-dir>
+```
+
+The packet records the selection seed and order, the release index, C10 and
+C12 hashes, bundle hashes, and the input image and rendered overlay SHA-256
+for each of the 40 cases. `case_index.json` records `awaiting_guide_review`.
+Keep the packet in the approved private location. Record the date, findings
+and guide acknowledgement after the session.
+
 ## 2. Session
 
 | | |

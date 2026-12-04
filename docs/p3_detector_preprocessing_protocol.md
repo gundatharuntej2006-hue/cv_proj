@@ -2,14 +2,34 @@
 
 **Status: D24 draft for team review, 30 November 2026.** Under TA-31(a), D24
 is proposed as a separate P3-owned detector preprocessing decision. Atul
-confirmed P2 approval for the registry and gate addition. Tharun asked P3
-to circulate the draft and identified the full-image, CLAHE-off arm as the
-only arm P1 can currently support. P4 reviewed the study design and proposed
+confirmed P2 approval for the registry and gate addition. Tharun asked P3 to
+circulate the draft and confirmed
+the full-image, CLAHE-off baseline is feasible after the C04 refresh. The
+full-image CLAHE-on arm needs approval before P1 builds its store. Crop arms
+also need approved D24 detector margins, C05 and matching cropped C06.
+P4 reviewed the study design and proposed
 D24 in [PR #4](https://github.com/gundatharuntej2006-hue/cv_proj/pull/4), subject
 to team approval. Confirm P4's position on the final proposal, the P1 input
 plan, and explicit D16/D17 re-pre-registration before seeking team approval.
 Keep the registry and gate unchanged and hold all real detector comparisons
 until the team explicitly approves.
+
+### Proposed registry and gate change for P4 review
+
+- Register one P3-owned D24 decision with `development` as its study evidence
+  split. Require the selected view, CLAHE setting, applicable detector crop
+  margin and the reviewed evidence references. Record the approved study arms,
+  protocol commit, P1 release and input digests, D21 settings, comparison
+  artifacts and runtime/interface evidence.
+- Apply the same D24 record requirements in both C16 schema copies and the
+  decision validation used by `p4_eval.gate`. Update the gate's required list,
+  decision-count messages and sealed access help together. Validate D24's
+  approval state and evidence before sealed token issuance. Review how the
+  approved record is included in `tbcore.version` decision provenance.
+- Test missing, unlocked, malformed and duplicate D24 records with synthetic
+  fixtures. Check that a complete fixture set passes decision validation and
+  that changing the approved D24 record changes the composite decision digest.
+  Run issuance tests with fixture split hashes and isolated token paths.
 
 ## Scope
 
@@ -44,6 +64,10 @@ confirm how the CLAHE image is generated and the ROI fallback policy.
 For a crop candidate, apply the same P1 geometry and fallback
 rule consistently across train and development. Record the CLAHE settings and
 whether it is applied before crop generation.
+
+Retain eligible C05 `fallback_full` cases in the development cohort. Their
+crop is `[0, 0, 512, 512]`. The comparison records the fallback count
+among retained development cases for each arm.
 
 Keep the same train/development split, starting weights, input size, seed,
 optimizer, epochs, batch size, augmentation, and model evaluation settings.
@@ -111,6 +135,13 @@ detector configuration, and initialization are comparable. Submit the resulting
 choice and evidence for review. The real detector loader reads the selected D24
 value after approval. The value records `view` (`full` or `lung`), `margin`
 (`null` for full-image inference), and Boolean `clahe`.
+
+Before D24 sign-off, run `python -m p3_det.profile_preprocessing --arm full-off
+--out <new-json>` on the verified release. Repeat `--arm` for every feasible arm
+and pass `--bundle <compatible-p2-bundle>` for crop arms. The check compares
+the serving provider's pixels and crop against C04/C05 on a fixed development
+sample and records warmed-up median and p95. Share the aggregate report for
+interface review alongside the AP50 evidence.
 
 ## Proposed P1 release index interface
 

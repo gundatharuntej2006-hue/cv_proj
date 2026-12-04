@@ -6,6 +6,16 @@ section 10).*
 
 ## Adapting Grad-CAM to a Vision Transformer
 
+The workflow below describes the original CLS classifier protocol. The proposed regional D19
+uses the served pre-fusion mean of the five seed-specific maximum region logits and maps the
+heatmap to the full 512 × 512 lungs-only input. It reuses the serving mask, feature precision,
+and regional pooling. First compare the differentiable target with the served logit on the
+same verified development images and record seed-specific peak-cell disagreement. Record the
+reviewed target layer, input mode, model ID and bundle hashes with the explanation evidence.
+Score parity, randomisation, peak memory, localisation, and guide review remain pending on
+the refrozen bundle.
+[Regional D19 protocol](../docs/p3_regional_protocol_draft.md)
+
 Grad-CAM was designed for convolutional networks, which produce a 2-D feature map. RAD-DINO is a Vision
 Transformer: each block outputs a list of tokens, namely one CLS token, possibly some register tokens, and one
 token per image patch. We adapted it in three steps [src/p3_xai/gradcam.py; decisions/p3_gradcam_config.json, D19]:
@@ -33,6 +43,11 @@ model (Adebayo et al., 2018). Pre-registered check [decisions/p3_gradcam_config.
   crop only [decisions/p3_gradcam_config.json];
 - report the maximum |rho| and the per-image values, and the same check with the head and last block re-initialised.
 
+The regional draft draws 20 development images with the same 10 TB and 10 non-TB balance,
+applies the serving mask and records signed and absolute correlations and constant-map counts.
+The reviewed regional rule and real-bundle results are pending.
+[Regional D19 protocol](../docs/p3_regional_protocol_draft.md)
+
 | Randomised part | Mean abs Spearman (rule) | Max abs Spearman | Mean signed Spearman (not the rule) | n images | Pass (below the pre-registered limit) | Source |
 |---|---|---|---|---|---|---|
 | Head | TBD | TBD | TBD | TBD | TBD | TBD: waiting on artifacts/p3/xai/sanity/randomisation_<model_id>.json |
@@ -57,10 +72,12 @@ CIs are percentile bootstrap over images. The development split has only about 6
 | Primary (lung crop) | TBD | TBD | TBD | TBD: waiting on artifacts/p3/xai/loc_summary_development.json |
 | Full-image comparator | TBD | TBD | TBD | TBD: waiting on artifacts/p3/xai/loc_summary_development.json |
 
-## Does lung cropping help? (methodology section 14)
+## Planned crop comparison (methodology section 14)
 
-We compare the two models on the same images, with paired bootstrap CIs of the difference (crop − full)
-[src/p3_xai/export_c11.py].
+The original comparison calls for two approved models on the same images, with paired
+bootstrap CIs of the difference (crop − full). The regional D19 proposal uses the served
+full-frame lungs-only classifier. Confirm the comparator with P2 and P4 before filling
+this table. [Localisation exporter](../src/p3_xai/export_c11.py)
 
 | Difference (crop − full) | Value | 95% CI | n images | Source |
 |---|---|---|---|---|
@@ -73,8 +90,12 @@ artifacts/p3/xai/loc_<model_id>_internal_test_v1.parquet and P4's C18 table t12_
 ## Grad-CAM review with the guide
 
 The pending review will use 40 development cases with the guide: 20 classified correctly and 20 incorrectly, 10 per cell (true
-and false positives, true and false negatives) [docs/p3_gradcam_review.md, section 1]. They were drawn with a pre-registered seeded rule, without
-looking at the heatmaps, and shown in shuffled order [docs/p3_gradcam_review.md, section 1].
+and false positives, true and false negatives) [docs/p3_gradcam_review.md, section 1]. The seeded rule selects
+cases before heatmap inspection and shuffles the display order. The final selection awaits the reviewed
+development C12 table. The private review packet records the release, C10, C12, bundle,
+selection and per-case input and overlay hashes. The guide’s signed record supplies the
+session date, selection method, findings and sign-off.
+[Guide review protocol](../docs/p3_gradcam_review.md)
 
 Session date, attendees, the guide's comments and agreed actions: TBD: waiting on the signed minutes in
 docs/p3_gradcam_review.md. Summary of findings (attention on lesions vs. outside the lungs, patterns on errors,

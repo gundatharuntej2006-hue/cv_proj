@@ -144,7 +144,8 @@ Symptoms: "Session stopped", "Kernel died", a quota or time limit, or a frozen t
 
 ## 8. GPU quota and limits (check the live numbers on Kaggle)
 - **Weekly GPU quota:** Kaggle gives a fixed number of GPU hours per week, historically around **30 h/week**. Your remaining hours are shown in the notebook's session panel and on your profile (*Settings / Quotas*). The counter resets once a week; hover it to see when.
-- **Session limit:** one session can run for at most about **12 h**, after which it is stopped. Plan epochs so that a checkpoint is written well within that.
+- **Session limit:** Kaggle lists **12 hours** per CPU or GPU notebook session. This is separate from the account's weekly GPU quota. [Kaggle Notebook technical specifications](https://www.kaggle.com/docs/notebooks#technical-specifications)
+- **P3 training plan:** Atul agreed to launch both sizes on his Kaggle account and reports a 30 h weekly quota, resetting Saturdays at 05:30 IST. Check the available quota and schedule once C01 v1 and the D21/D24 approvals are ready. Tharun must explicitly authorise the R-7 upload of the approved real C01/C04/C06 files to Kaggle, including private datasets. Stop the first session at 60 completed epochs using `STOP_AFTER_EPOCHS = 60` in the notebook or `--stop-after-epochs 60` on the CLI. Verify the checkpoint reached the approved storage location. In a fresh session use the same run config and set `STOP_AFTER_EPOCHS = None` or omit the CLI option to resume to the configured 75 epochs. Adjust the pause point to leave margin based on observed epoch and checkpoint time.
 - **Idle interactive sessions** are stopped after a period of inactivity. Use *Save & Run All* for anything long.
 - Time with the accelerator switched on counts against the quota **even when idle**. Turn the GPU off (or stop the session) when you're just reading or editing.
 - `/kaggle/working` holds about 20 GB of output; `/kaggle/temp` is not saved.
@@ -179,9 +180,12 @@ so the `RCLONE_CONF` secret exists.
 3. **Part A (automatic):** run **Cell 4**. It kills its own training process half-way through epoch 4, deletes
    the local checkpoints and resumes from Drive. It prints a one-row table.
 4. **Part B (the I3 acceptance test):** run **Cell 5**. When the output shows `epoch   4` (or later), stop the
-   whole session: top-right power button → **Stop session**. Write down the last `epoch N` number you saw.
-5. Open the notebook again (*Edit*). Run **Cells 1-3**, set `LAST_PRINTED_B = N` in Cell 1 and re-run Cell 1,
-   then run **Cell 6** (resume; it lists the checkpoints on Drive first) and **Cell 7**. Do not run Cell 5 again.
+   whole session: top-right power button → **Stop session**. Save the run name printed by Cell 5 and the last
+   `epoch N` number you saw.
+5. Open the notebook again (*Edit*). Set `RUN_B_OVERRIDE` to that exact run name and `LAST_PRINTED_B = N`
+   in Cell 1. Run **Cells 1-3**, then **Cell 6** to resume from Drive. Cell 6
+   uses a fresh local checkpoint folder to verify Drive recovery. Run **Cell 7**
+   to collect the results.
 6. Copy everything Cell 7 prints (the table and the `KILLTEST_RESULT` lines) and paste it back to Claude Code,
    or log it yourself: save it to a file and run
    `python -m p3_ops.kill_test_log --paste <file>` (shows the rows), then the same command with `--write`
@@ -199,5 +203,6 @@ session after `epoch   4`, reopen, re-run sections 2-4a and the same command, an
 |---|---|---|---|---|---|---|---|---|---|
 | | Kaggle / T4 | | | Stop session | | | | | |
 | | Colab / T4 (optional) | | | Runtime → Disconnect and delete runtime | | | | | |
+| 2026-12-03 | Kaggle / no GPU (CPU) | `killtest_B_2026-12-03` | 6 | Stop session | `ckpt_best.pt`, `ckpt_epoch0005.pt`, `ckpt_epoch0006.pt` | `start at epoch 7 (resumed from ckpt_epoch0006.pt)` | 1 | yes | Part B finished at epoch 19. |
 
 CPU simulation (automated, `tests/p3_ops/`): kills at epochs 0, 1, 3 and 5 plus a double kill. Each time the run resumes at the killed epoch, and the final weights are bit-identical to a run that was never killed. Passed on 2026-10-07.

@@ -1,0 +1,3 @@
+model,size,max_train_scale,largest_workable_batch,chosen_batch,chosen_peak_reserved_gb,common_batch,epoch_peak_reserved_gb,epoch_within_limit,s_per_epoch_mock,s_per_image,s_per_epoch_extrapolated,eval_s_per_image,eval_s_extrapolated
+s,512,640,32,24,11.532,20,10.421,True,14.97,0.0468,277.9,0.0128,8.5
+s,640,800,20,20,13.17,20,14.185,False,18.85,0.0589,349.9,0.0182,12.0

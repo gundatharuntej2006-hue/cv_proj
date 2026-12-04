@@ -21,8 +21,9 @@ Tests cover the 7 CaseResult scenario types [tests/p3_ops/test_pdf_report.py]:
   in the text or metadata;
 - every file is below 2 MB [tests/p3_ops/test_pdf_report.py].
 
-Those tests used stand-ins for P4's fixtures and for `tbcore`. Re-run on P4's fixtures: TBD: waiting on P4's
-CaseResult fixtures (P4-02) and tbcore.
+The integration tests also exercise a synthetic P4 CaseResult through the current
+contract validators, PDF generation and C15 logging. The real development output
+and dashboard review are pending. [Integration checks](../tests/p3_ops/test_pipeline_integration.py)
 
 ## Prediction log (no PHI)
 
@@ -42,10 +43,14 @@ CaseResult fixtures (P4-02) and tbcore.
 **Targets.** Under 2 s per image on a GPU and under 10 s per image CPU-only [README.md, project summary].
 
 **Protocol** [src/p3_ops/latency.py; docs/p3_latency_e6.md]:
-- P4's full pipeline (`run_batch`) on 100 development images, after 3 warm-up images [src/p3_ops/latency.py];
+- P4's configured full pipeline (`run_batch`) on 100 readable images from the verified C01 development
+  split, after 3 warm-up images from the same seeded sample;
 - each image timed on its own;
 - median and p95 for every stage and for wall-clock;
-- the verdict uses the median, taking the larger of pipeline total and wall-clock.
+- the verdict uses the median, taking the larger of pipeline total and wall-clock;
+- the aggregate CSV and Markdown identify the C01 version and full pipeline commit. Per-image
+  outputs stay on the authorised laptop. CPU testing records peak process memory against the
+  8 GB limit. [E6 runbook](../docs/p3_latency_e6.md)
 
 | Mode | Machine | Median total | p95 total | Median wall-clock | n | Target | Verdict | Source |
 |---|---|---|---|---|---|---|---|---|
