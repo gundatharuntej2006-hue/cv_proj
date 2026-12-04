@@ -144,12 +144,59 @@ def _crop_errors(doc: dict, **kwargs) -> list[str]:
     kwargs.setdefault("split", "development")
     kwargs.setdefault("margin", 0.10)
     kwargs.setdefault("c05", mocks.c05_frame())
+    kwargs.setdefault("full", _full(kwargs["split"]))
     return _errors(doc, **kwargs)
 
 
-def test_a_cropped_file_needs_c05():
+def test_a_cropped_file_needs_c05_and_the_full_file():
     with pytest.raises(ValueError, match="needs C05"):
-        boxes.validate_c06(_cropped(), split="development", c01=_c01(), margin=0.10)
+        boxes.validate_c06(_cropped(), split="development", c01=_c01(), margin=0.10,
+                           full=_full("development"))
+    with pytest.raises(ValueError, match="needs the full-image file"):
+        boxes.validate_c06(_cropped(), split="development", c01=_c01(), margin=0.10,
+                           c05=mocks.c05_frame())
+
+
+def _two_box_annotations(doc: dict) -> tuple[dict, dict]:
+    """The two kept annotations of one image (the mock active_tb images have two boxes)."""
+    by_image: dict[int, list[dict]] = {}
+    for ann in doc["annotations"]:
+        by_image.setdefault(ann["image_id"], []).append(ann)
+    pair = next(anns for anns in by_image.values() if len(anns) == 2)
+    return pair[0], pair[1]
+
+
+def test_an_omitted_box_replaced_by_a_duplicate_is_caught():
+    """Regression (P3 review of 63e9df1): drop one original and repeat another under a new
+    annotation id. The per-image count still matches C01, but the originals do not."""
+    doc = _cropped("development", 0.10)
+    first, second = _two_box_annotations(doc)
+    second.update({k: copy.deepcopy(v) for k, v in first.items() if k != "id"})
+    errors = _crop_errors(doc)
+    assert not any("!= C01 n_boxes" in e for e in errors)
+    assert any("do not match the full-image originals" in e and "1 original box(es) missing"
+               in e and "1 unmatched or repeated" in e for e in errors), errors
+
+
+def test_a_changed_subtype_in_a_cropped_file_is_caught():
+    doc = _cropped("train", 0.05)
+    first, _ = _two_box_annotations(doc)  # an active_tb image, so 'latent' passes the C01 rule
+    first["tb_subtype"] = "latent"
+    assert any("do not match the full-image originals" in e for e in
+               _crop_errors(doc, split="train", margin=0.05)), "subtype change not caught"
+
+
+def test_a_cropped_file_without_its_full_file_is_an_error_in_the_tree(tmp_path):
+    for rel in (mocks.C01_PATH, mocks.C05_PATH):
+        target = tmp_path / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes((MOCK / rel).read_bytes())
+    box_dir = tmp_path / "data/boxes/v1"
+    box_dir.mkdir(parents=True)
+    (box_dir / "coco_train_m0.10.json").write_text(json.dumps(_cropped("train", 0.10)),
+                                                    encoding="utf-8")
+    [report] = boxes.validate_tree(tmp_path)
+    assert not report.ok and "no coco_train_full.json" in report.errors[0]
 
 
 def test_a_valid_cropped_mock_passes():
@@ -165,10 +212,58 @@ def test_crop_box_must_equal_c05_and_set_width_and_height():
     assert any("width/height must equal" in e for e in errors)
 
 
-def test_crop_box_must_be_half_open_inside_the_frame():
+@pytest.mark.parametrize("crop_box", [
+    [10, 10, 10, 50],          # x0 == x1: not half-open
+    [0, 0, 513, 512],          # leaves the frame
+    [-1, 0, 100, 100],         # negative start
+    [0, 0, 100],               # three values
+    [0, 0, 100, 100, 5],       # five values
+    [0.0, 0, 100, 100],        # float, not integer
+    [True, 0, 100, 100],       # bool is not an integer here
+    ["0", 0, 100, 100],        # string
+    None,                      # missing
+    "0,0,100,100",             # not a list
+])
+def test_a_malformed_crop_box_is_reported_not_raised(crop_box):
+    """Regression (P4 review of 63e9df1): a bad crop_box is an error, never an exception,
+    in both file families, even though the image still has boxes."""
+    for doc, kwargs in ((_cropped(), {}), (_full(), {"split": "train"})):
+        target = next(i for i in doc["images"]
+                      if any(a["image_id"] == i["id"] for a in doc["annotations"]))
+        target["crop_box"] = crop_box
+        errors = (_crop_errors(doc) if not kwargs
+                  else _errors(doc, **kwargs))
+        assert any("crop_box" in e and "must be four integers" in e for e in errors), errors
+
+
+@pytest.mark.parametrize("orig", [
+    [10.0, 10.0, 0.0, 20.0],    # zero width
+    [10.0, 10.0, 20.0, 0.0],    # zero height
+    [10.0, 10.0, -5.0, 20.0],   # negative width
+    [600.0, 10.0, 20.0, 20.0],  # outside the frame
+])
+def test_a_zero_area_or_out_of_frame_original_box_is_reported_not_raised(orig):
+    """Regression (P4 review of 63e9df1): a zero-area orig_bbox_512 in a cropped file used to
+    divide by zero in the visible_frac check."""
     doc = _cropped()
-    doc["images"][0]["crop_box"] = [10, 10, 10, 50]
-    assert any("not half-open" in e for e in _crop_errors(doc))
+    _boxed_annotation(doc)["orig_bbox_512"] = orig
+    errors = _crop_errors(doc)
+    assert any("orig_bbox_512" in e and "not a positive box" in e for e in errors), errors
+    doc = _full()
+    ann = _boxed_annotation(doc)
+    ann["orig_bbox_512"] = orig
+    assert any("not a positive box" in e for e in _errors(doc)), _errors(doc)
+
+
+def test_non_object_entries_are_reported_not_raised():
+    doc = _full()
+    doc["images"].append("not an image")
+    doc["annotations"].append(42)
+    errors = _errors(doc)
+    assert any("image entry" in e for e in errors) and any("annotation entry" in e for e in errors)
+    doc = _full()
+    doc["images"] = {}
+    assert _errors(doc) == ["images and annotations must be lists"]
 
 
 def test_bbox_must_be_the_clipped_and_shifted_original():
@@ -184,6 +279,21 @@ def test_visible_frac_must_be_the_clipped_share():
 
 
 # Outside-crop boxes, on a hand-built one-image fixture ----------------------------------------
+
+def _outside_full(inside, outside_box) -> dict:
+    return {"categories": copy.deepcopy(boxes.CATEGORIES),
+            "images": [{"id": 1, "file_name": "img1", "width": 512, "height": 512,
+                        "crop_box": [0, 0, 512, 512]}],
+            "annotations": [
+                {"id": 1, "image_id": 1, "category_id": 1, "iscrowd": 0, "bbox": inside,
+                 "area": inside[2] * inside[3], "orig_bbox_512": inside, "tb_subtype": "active"},
+                {"id": 2, "image_id": 1, "category_id": 1, "iscrowd": 0, "bbox": outside_box,
+                 "area": outside_box[2] * outside_box[3], "orig_bbox_512": outside_box,
+                 "tb_subtype": "latent"}]}
+
+
+FULL_FIXTURE = _outside_full([10.0, 10.0, 20.0, 20.0], [200.0, 200.0, 10.0, 10.0])
+
 
 def _outside_fixture():
     c01 = pd.DataFrame([{"image_id": "img1", "split": "development", "category": "active_tb",
@@ -205,7 +315,7 @@ def _outside_fixture():
 
 def test_kept_plus_outside_boxes_must_equal_c01_n_boxes():
     c01, c05, doc, outside = _outside_fixture()
-    kwargs = dict(split="development", c01=c01, margin=0.10, c05=c05)
+    kwargs = dict(split="development", c01=c01, margin=0.10, c05=c05, full=FULL_FIXTURE)
     report = boxes.validate_c06(doc, outside=outside, **kwargs)
     assert report.ok and report.n_outside == 1
     assert any("1 kept + 0 outside boxes != C01 n_boxes 2" in e
@@ -216,15 +326,56 @@ def test_an_outside_box_that_overlaps_the_crop_is_rejected():
     c01, c05, doc, outside = _outside_fixture()
     outside.loc[0, ["orig_x", "orig_y"]] = [95.0, 95.0]
     errors = boxes.validate_c06(doc, split="development", c01=c01, margin=0.10, c05=c05,
-                                outside=outside).errors
+                                outside=outside, full=FULL_FIXTURE).errors
     assert any("overlaps the crop" in e for e in errors)
+
+
+@pytest.mark.parametrize("change, message", [
+    ({"orig_w": 0.0}, "not a positive box"),
+    ({"orig_h": -3.0}, "not a positive box"),
+    ({"orig_x": 600.0}, "not a positive box"),
+    ({"orig_x": float("nan")}, "not a positive box"),
+    ({"orig_x": "abc"}, "not a positive box"),
+    ({"tb_subtype": "uncertain"}, "tb_subtype"),
+    ({"image_id": "img_other"}, "is not an image of split"),
+    ({"orig_x": 95.0, "orig_y": 95.0}, "overlaps the crop"),
+])
+def test_an_invalid_outside_row_is_rejected_and_not_counted(change, message):
+    """Regression (P4 review of 63e9df1): invalid outside rows are rejected before they count
+    toward the C01 totals, so they cannot make a short annotation list look complete."""
+    c01, c05, doc, outside = _outside_fixture()
+    outside = outside.astype(object)
+    for column, value in change.items():
+        outside.loc[0, column] = value
+    report = boxes.validate_c06(doc, split="development", c01=c01, margin=0.10, c05=c05,
+                                outside=outside, full=FULL_FIXTURE)
+    assert any(message in e and "row not counted" in e for e in report.errors), report.errors
+    assert report.n_outside == 0
+    assert any("1 kept + 0 outside boxes != C01 n_boxes 2" in e for e in report.errors)
+
+
+def test_an_outside_row_without_a_c05_crop_is_not_counted():
+    c01, c05, doc, outside = _outside_fixture()
+    report = boxes.validate_c06(doc, split="development", c01=c01, margin=0.10,
+                                c05=c05.assign(margin=0.05), outside=outside, full=FULL_FIXTURE)
+    assert any("no C05 crop" in e and "row not counted" in e for e in report.errors)
+    assert report.n_outside == 0
+
+
+def test_an_outside_row_with_moved_coordinates_does_not_match_the_original():
+    """Regression (P3 review): an outside row must be one of the full-image originals."""
+    c01, c05, doc, outside = _outside_fixture()
+    outside.loc[0, ["orig_x", "orig_y"]] = [300.0, 300.0]  # still outside the crop, but moved
+    errors = boxes.validate_c06(doc, split="development", c01=c01, margin=0.10, c05=c05,
+                                outside=outside, full=FULL_FIXTURE).errors
+    assert any("do not match the full-image originals" in e for e in errors), errors
 
 
 def test_outside_rows_of_other_splits_or_margins_are_ignored():
     c01, c05, doc, outside = _outside_fixture()
     other = outside.assign(margin=0.05)
     errors = boxes.validate_c06(doc, split="development", c01=c01, margin=0.10, c05=c05,
-                                outside=pd.concat([outside, other])).errors
+                                outside=pd.concat([outside, other]), full=FULL_FIXTURE).errors
     assert errors == []
 
 

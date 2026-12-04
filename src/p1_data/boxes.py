@@ -18,6 +18,7 @@ import argparse
 import json
 import math
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -79,6 +80,42 @@ def _box(value: object) -> list[float] | None:
     return None
 
 
+def _crop_box(value: object) -> tuple[int, int, int, int] | None:
+    """A well-formed half-open crop box inside the 512 frame (TA-22), or None."""
+    if not (isinstance(value, list) and len(value) == 4
+            and all(isinstance(v, int) and not isinstance(v, bool) for v in value)):
+        return None
+    x0, y0, x1, y1 = value
+    if not (0 <= x0 < x1 <= SIZE and 0 <= y0 < y1 <= SIZE):
+        return None
+    return (x0, y0, x1, y1)
+
+
+def _positive_in_frame(box: list[float]) -> bool:
+    return (box[2] > 0 and box[3] > 0 and box[0] >= -TOL and box[1] >= -TOL
+            and box[0] + box[2] <= SIZE + TOL and box[1] + box[3] <= SIZE + TOL)
+
+
+def _key(box: list[float], subtype: object) -> tuple:
+    """One original box as a comparable key: coordinates to 1e-6, plus subtype."""
+    return (*(round(float(v), 6) for v in box), subtype)
+
+
+def _full_originals(full: dict) -> dict[str, Counter]:
+    """Per file_name, the multiset of (box, subtype) in a full-image C06 document."""
+    names = {img.get("id"): img.get("file_name") for img in full.get("images", [])
+             if isinstance(img, dict)}
+    originals: dict[str, Counter] = {}
+    for ann in full.get("annotations", []):
+        if not isinstance(ann, dict):
+            continue
+        box = _box(ann.get("bbox"))
+        name = names.get(ann.get("image_id"))
+        if box is not None and name is not None:
+            originals.setdefault(name, Counter())[_key(box, ann.get("tb_subtype"))] += 1
+    return originals
+
+
 def _clip(orig: list[float], crop: tuple[int, int, int, int]) -> list[float] | None:
     """The original [x, y, w, h] box clipped to the half-open crop, in crop coordinates."""
     x0, y0, x1, y1 = crop
@@ -105,32 +142,44 @@ def _c05_crops(c05: pd.DataFrame, margin: float) -> dict[str, tuple[tuple[int, i
 
 
 def validate_c06(doc: dict, *, split: str, c01: pd.DataFrame, margin: float | None = None,
-                 c05: pd.DataFrame | None = None,
-                 outside: pd.DataFrame | None = None) -> C06Report:
+                 c05: pd.DataFrame | None = None, outside: pd.DataFrame | None = None,
+                 full: dict | None = None) -> C06Report:
     """Validate one C06 document. ``margin=None`` means the full-image file.
 
-    Cropped files need ``c05``. ``outside`` is ``outside_crop_v1.csv`` (all splits and margins;
-    only this split and margin are used); leave it ``None`` when the file does not exist yet,
-    which means no box is outside its crop.
+    Cropped files need ``c05`` and ``full``, the full-image document of the same split: the
+    kept boxes (by ``orig_bbox_512``) plus the outside-crop boxes must reproduce its originals
+    per image, in coordinates, subtype and multiplicity. ``outside`` is
+    ``outside_crop_v1.csv`` (all splits and margins; only this split and margin are used);
+    leave it ``None`` when the file does not exist yet, which means no box is outside its crop.
     """
     report = C06Report(split=split, margin=margin)
     err = report.errors.append
     if margin is not None and c05 is None:
         raise ValueError("a cropped C06 file needs C05 to check crop_box")
+    if margin is not None and full is None:
+        raise ValueError("a cropped C06 file needs the full-image file of its split to check "
+                         "the original boxes")
 
     if not isinstance(doc, dict) or not {"images", "annotations", "categories"} <= set(doc):
         err("document is not a COCO object with images, annotations and categories")
         return report
     if doc["categories"] != CATEGORIES:
         err(f"categories must be {CATEGORIES}")
+    if not isinstance(doc["images"], list) or not isinstance(doc["annotations"], list):
+        err("images and annotations must be lists")
+        return report
 
     expected = _expected_images(c01, split)
     crops = _c05_crops(c05, margin) if margin is not None else {}
 
     # Images: one per expected C01 row, file_name = image_id, frame and crop_box.
     by_coco_id: dict[object, dict] = {}
+    valid_crops: dict[object, tuple[int, int, int, int]] = {}  # coco image id -> checked crop_box
     seen_names: set[str] = set()
     for image in doc["images"]:
+        if not isinstance(image, dict):
+            err(f"image entry {image!r} is not an object")
+            continue
         name, coco_id = image.get("file_name"), image.get("id")
         if coco_id in by_coco_id:
             err(f"duplicate image id {coco_id!r}")
@@ -141,15 +190,14 @@ def validate_c06(doc: dict, *, split: str, c01: pd.DataFrame, margin: float | No
         if name not in expected.index:
             err(f"{name}: not a C01 image of split {split!r} with tb_label 0 or 1")
             continue
-        crop = image.get("crop_box")
-        if not (isinstance(crop, list) and len(crop) == 4 and all(isinstance(v, int) and
-                                                                    not isinstance(v, bool)
-                                                                    for v in crop)):
-            err(f"{name}: crop_box must be four integers")
+        crop = _crop_box(image.get("crop_box"))
+        if crop is None:
+            err(f"{name}: crop_box {image.get('crop_box')!r} must be four integers "
+                f"[x0, y0, x1, y1] with 0 <= x0 < x1 <= {SIZE} and 0 <= y0 < y1 <= {SIZE} "
+                "(TA-22); its boxes are not checked against it")
             continue
+        valid_crops[coco_id] = crop
         x0, y0, x1, y1 = crop
-        if not (0 <= x0 < x1 <= SIZE and 0 <= y0 < y1 <= SIZE):
-            err(f"{name}: crop_box {crop} is not half-open inside [0, {SIZE}] (TA-22)")
         if margin is None:
             if tuple(crop) != FULL_FRAME:
                 err(f"{name}: full-image file must have crop_box {list(FULL_FRAME)}")
@@ -157,8 +205,8 @@ def validate_c06(doc: dict, *, split: str, c01: pd.DataFrame, margin: float | No
             c05_crop = crops.get(name)
             if c05_crop is None:
                 err(f"{name}: no C05 row for margin {margin:.2f}")
-            elif tuple(crop) != c05_crop[0]:
-                err(f"{name}: crop_box {crop} differs from C05 {list(c05_crop[0])}")
+            elif crop != c05_crop[0]:
+                err(f"{name}: crop_box {list(crop)} differs from C05 {list(c05_crop[0])}")
             elif c05_crop[1]:
                 report.n_fallback += 1
         if image.get("width") != x1 - x0 or image.get("height") != y1 - y0:
@@ -168,7 +216,7 @@ def validate_c06(doc: dict, *, split: str, c01: pd.DataFrame, margin: float | No
     report.n_images = len(doc["images"])
 
     # Outside-crop boxes for this file.
-    outside_rows: dict[str, list[list[float]]] = {}
+    outside_rows: dict[str, list[tuple]] = {}
     if margin is not None and outside is not None and len(outside):
         missing = set(OUTSIDE_COLUMNS) - set(outside.columns)
         if missing:
@@ -176,22 +224,39 @@ def validate_c06(doc: dict, *, split: str, c01: pd.DataFrame, margin: float | No
         else:
             mine = outside[(outside["split"] == split) & _margin_mask(outside, margin)]
             for row in mine.itertuples(index=False):
-                box = [float(row.orig_x), float(row.orig_y), float(row.orig_w), float(row.orig_h)]
-                outside_rows.setdefault(row.image_id, []).append(box)
-                report.n_outside += 1
+                # Each row is checked first; only valid rows count toward the C01 totals.
+                where = f"outside_crop_v1.csv: {row.image_id}"
+                try:
+                    box = [float(row.orig_x), float(row.orig_y), float(row.orig_w),
+                           float(row.orig_h)]
+                except (TypeError, ValueError):
+                    box = None
                 crop = crops.get(row.image_id)
                 if row.image_id not in expected.index:
-                    err(f"outside_crop_v1.csv: {row.image_id} is not an image of split {split!r}")
+                    err(f"{where} is not an image of split {split!r}; row not counted")
+                elif (box is None or not all(math.isfinite(v) for v in box)
+                      or not _positive_in_frame(box)):
+                    err(f"{where}: box {box} is not a positive box inside [0, {SIZE}]; "
+                        "row not counted")
                 elif row.tb_subtype not in SUBTYPES:
-                    err(f"outside_crop_v1.csv: {row.image_id}: tb_subtype {row.tb_subtype!r}")
-                elif crop is not None and _clip(box, crop[0]) is not None:
-                    err(f"outside_crop_v1.csv: {row.image_id}: box {box} overlaps the crop")
+                    err(f"{where}: tb_subtype {row.tb_subtype!r}; row not counted")
+                elif crop is None:
+                    err(f"{where}: no C05 crop for margin {margin:.2f}; row not counted")
+                elif _clip(box, crop[0]) is not None:
+                    err(f"{where}: box {box} overlaps the crop; row not counted")
+                else:
+                    outside_rows.setdefault(row.image_id, []).append(_key(box, row.tb_subtype))
+                    report.n_outside += 1
 
     # Annotations.
     counts: dict[str, int] = {}
+    kept_originals: dict[str, Counter] = {}
     subtypes: dict[str, int] = {s: 0 for s in SUBTYPES}
     ann_ids: set[object] = set()
     for ann in doc["annotations"]:
+        if not isinstance(ann, dict):
+            err(f"annotation entry {ann!r} is not an object")
+            continue
         ann_id = ann.get("id")
         if ann_id in ann_ids:
             err(f"duplicate annotation id {ann_id!r}")
@@ -217,23 +282,26 @@ def validate_c06(doc: dict, *, split: str, c01: pd.DataFrame, margin: float | No
         if bbox is None or orig is None:
             err(f"{where}: bbox and orig_bbox_512 must be four finite numbers")
             continue
-        width, height = image.get("width", SIZE), image.get("height", SIZE)
         if bbox[2] <= 0 or bbox[3] <= 0:
             err(f"{where}: bbox has no positive area")
-        if bbox[0] < -TOL or bbox[1] < -TOL or bbox[0] + bbox[2] > width + TOL \
-                or bbox[1] + bbox[3] > height + TOL:
-            err(f"{where}: bbox {bbox} leaves the {width} x {height} frame")
-        if orig[2] <= 0 or orig[3] <= 0 or orig[0] < -TOL or orig[1] < -TOL \
-                or orig[0] + orig[2] > SIZE + TOL or orig[1] + orig[3] > SIZE + TOL:
-            err(f"{where}: orig_bbox_512 {orig} is not a positive box inside [0, {SIZE}]")
         if not _number(ann.get("area")) or not _close(ann["area"], bbox[2] * bbox[3]):
             err(f"{where}: area must equal w x h of bbox")
+        kept_originals.setdefault(name, Counter())[_key(orig, subtype)] += 1
+        orig_ok = _positive_in_frame(orig)
+        if not orig_ok:
+            err(f"{where}: orig_bbox_512 {orig} is not a positive box inside [0, {SIZE}]")
+        crop = valid_crops.get(ann.get("image_id"))
+        if crop is None:
+            continue  # the image's crop_box error is already reported
+        width, height = crop[2] - crop[0], crop[3] - crop[1]
+        if (bbox[0] < -TOL or bbox[1] < -TOL or bbox[0] + bbox[2] > width + TOL
+                or bbox[1] + bbox[3] > height + TOL):
+            err(f"{where}: bbox {bbox} leaves the {width} x {height} frame")
         if margin is None:
             if any(not _close(a, b) for a, b in zip(bbox, orig)):
                 err(f"{where}: in the full-image file orig_bbox_512 must equal bbox")
-        else:
-            crop = image.get("crop_box")
-            expected_box = _clip(orig, tuple(crop)) if isinstance(crop, list) else None
+        elif orig_ok:
+            expected_box = _clip(orig, crop)
             if expected_box is None or any(not _close(a, b) for a, b in zip(bbox, expected_box)):
                 err(f"{where}: bbox {bbox} is not orig_bbox_512 clipped to crop_box and shifted")
             frac = ann.get("visible_frac")
@@ -251,6 +319,19 @@ def validate_c06(doc: dict, *, split: str, c01: pd.DataFrame, margin: float | No
             err(f"{name}: {kept} kept + {total - kept} outside boxes != C01 n_boxes {int(row['n_boxes'])}")
         if bool(row["has_boxes"]) != (int(row["n_boxes"]) > 0):
             err(f"{name}: C01 has_boxes disagrees with n_boxes")
+
+    # Cropped files: kept + outside boxes reproduce the full-image originals exactly.
+    if margin is not None:
+        originals = _full_originals(full)
+        for name in expected.index:
+            have = kept_originals.get(name, Counter()) + Counter(outside_rows.get(name, []))
+            want = originals.get(name, Counter())
+            if have != want:
+                missing = sum((want - have).values())
+                extra = sum((have - want).values())
+                err(f"{name}: kept + outside boxes do not match the full-image originals "
+                    f"({missing} original box(es) missing, {extra} unmatched or repeated; "
+                    "coordinates, subtype and multiplicity are compared)")
     return report
 
 
@@ -277,15 +358,26 @@ def validate_tree(root: str | Path, *, c01: str = "data/splits/tbx11k_splits_v1.
     c05_frame = pd.read_parquet(root / c05) if (root / c05).exists() else None
     outside_path = root / boxes / "outside_crop_v1.csv"
     outside = pd.read_csv(outside_path, dtype={"image_id": str}) if outside_path.exists() else None
-    reports = []
-    for path in sorted((root / boxes).glob("coco_*.json")):
+    paths = sorted((root / boxes).glob("coco_*.json"))
+    parsed = []
+    for path in paths:
         match = FILE_PATTERN.match(path.name)
         if match is None:
             raise ValueError(f"unexpected C06 file name: {path.name}")
-        margin = float(match["margin"]) if match["margin"] else None
+        parsed.append((path, match["split"], float(match["margin"]) if match["margin"] else None))
+    fulls = {split: json.loads(path.read_text(encoding="utf-8"))
+             for path, split, margin in parsed if margin is None}
+    reports = []
+    for path, split, margin in parsed:
         doc = json.loads(path.read_text(encoding="utf-8"))
-        reports.append(validate_c06(doc, split=match["split"], c01=c01_frame, margin=margin,
-                                    c05=c05_frame, outside=outside))
+        if margin is not None and split not in fulls:
+            report = C06Report(split=split, margin=margin)
+            report.errors.append(f"no coco_{split}_full.json beside {path.name}: the original "
+                                 "boxes cannot be checked (CCR-001 1.1 requires the full file)")
+            reports.append(report)
+            continue
+        reports.append(validate_c06(doc, split=split, c01=c01_frame, margin=margin,
+                                    c05=c05_frame, outside=outside, full=fulls.get(split)))
     return reports
 
 

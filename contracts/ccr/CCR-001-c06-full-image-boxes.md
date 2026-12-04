@@ -116,7 +116,20 @@ field, TA-35 option (c) is proposed: `"not_applicable"` plus the `built_from` C0
   - also: `categories`, `area = w × h`, `tb_subtype` in {`active`, `latent`} (a `latent_tb` image carries no `active` box), `visible_frac` equals the clipped share, and each `outside_crop_v1.csv` box really lies outside its crop.
 
   It reports, per file, the image and box counts, the boxes per subtype, the number of full-image fallback images and the number of outside boxes.
-- [ ] Validators in `tbcore`: P4 decides whether `tbcore` checks `crop_box` (TA-22).
+
+  After P4's review of `63e9df1`:
+  - malformed `crop_box` values and zero-area or out-of-frame `orig_bbox_512` are reported as errors, never raised;
+  - invalid `outside_crop_v1.csv` rows are rejected before they count toward the C01 totals.
+
+  After P3's review of `63e9df1`: for each image, a cropped file's kept boxes (by `orig_bbox_512`) plus its
+  outside-crop boxes must reproduce the originals in `coco_{split}_full.json`, in coordinates, subtype and
+  multiplicity. A cropped file without the full file of its split is an error.
+
+  All of these are covered by regression tests.
+- [ ] Validators in `tbcore`: **P4 decided (2026-12-04): yes.** `tbcore.validate_c06_coco` checks what the C06
+  file itself shows: `crop_box` is four integers, half-open within the 512 frame, `width`/`height` match the
+  crop, and full-image files use `[0, 0, 512, 512]`. P1's publish validator keeps checking each crop against
+  C05. Who implements it in `tbcore` is to be confirmed by P4.
 - [x] C06 entries in `contracts/specs/README.md` and `contracts/README.md` updated in the same change as this
   file; C06 stays v1 (an added file, no field removed).
 
