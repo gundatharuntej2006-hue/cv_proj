@@ -21,9 +21,10 @@
 - **Fields:** `image_id`, `mask_path`, `lung_area_frac`, `n_components`, `lung_x0..y1`, `sanity_pass`, `margin`, `crop_x0..y1`, `fallback_full`
 
 ### C06 — Lesion Boxes (COCO)
-- **Files:** `data/boxes/v1/coco_{split}_m{margin}.json` + `outside_crop_v1.csv`
+- **Files:** `data/boxes/v1/coco_{split}_full.json` (every original box, uncropped 512 frame) + `data/boxes/v1/coco_{split}_m{margin:.2f}.json` (only for a D24-approved crop arm at its detector margin) + `outside_crop_v1.csv`. See CCR-001.
 - **Producer:** P1 | **Consumers:** P3, P4
 - **Format:** COCO JSON object with `images`, `annotations` (category_id=1 `tb_lesion`), `categories`.
+- **Fields (CCR-001):** `images[].file_name` = C01 `image_id`; `images[].crop_box` = half-open `[x0, y0, x1, y1]` in the 512 frame (TA-22; `[0, 0, 512, 512]` in full files and fallback rows); `annotations[].bbox` = `[x, y, w, h]` (corners clipped, then `w`, `h`, `area` recomputed); `annotations[].orig_bbox_512`; `annotations[].tb_subtype` (`active` / `latent`); `annotations[].visible_frac` (cropped files only).
 
 ### C07 — RAD-DINO Embeddings
 - **Files:** `artifacts/p2/emb/radino_{dataset}_{variant}_v1.npz`

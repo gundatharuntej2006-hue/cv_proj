@@ -24,7 +24,7 @@
 | **C03** | `data/splits/ood_heldout_v1.csv` | P2 | P4, P1 | CSV | `specs/c03_ood.md` |
 | **C04** | `data/processed/v1/...` | P1 | P2, P3 | PNG + Parquet | `specs/c04_processed_store.md` |
 | **C05** | `data/processed/v1/lung_roi.parquet` | P1 | P2, P3, P4 | Parquet | `specs/c05_lung_roi.md` |
-| **C06** | `data/boxes/v1/coco_{split}_m{margin}.json` | P1 | P3, P4 | JSON (COCO) | `specs/c06_coco_boxes.md` |
+| **C06** | `data/boxes/v1/coco_{split}_full.json` + `coco_{split}_m{margin:.2f}.json` (CCR-001) | P1 | P3, P4 | JSON (COCO) | `specs/c06_coco_boxes.md` |
 | **C07** | `artifacts/p2/emb/radino_{dataset}_{variant}_v1.npz` | P2 | P2, P1 | NPZ | `specs/c07_embeddings.md` |
 | **C08** | `artifacts/p2/scores/scores_{dataset}_{split}_v1.parquet` | P2 | P4 | Parquet | `specs/c08_classifier_scores.md` |
 | **C09** | `artifacts/p2/gate/gate_{dataset}_{split}_v1.parquet` | P2 | P4 | Parquet | `specs/c09_gate_scores.md` |
