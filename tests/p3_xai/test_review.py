@@ -5,9 +5,12 @@ P4's C12 (and its mock) are not in the repo yet, so a test-only C12 is built fro
 from __future__ import annotations
 
 import csv
+import hashlib
+import json
 import re
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -117,9 +120,15 @@ def test_render_40_overlays_and_sheet(data, monkeypatch):
     p = review.write_selection(sel, out)
     sel2 = review.read_selection(p)
     assert [s["image_id"] for s in sel2] == [s["image_id"] for s in sel]
-    sheet = review.render(sel2, paths=DataPaths(data["root"]), out_dir=out, decisions_dir=data["tmp"] / "nodec")
+    index = []
+    sheet = review.render(sel2, paths=DataPaths(data["root"]), out_dir=out, decisions_dir=data["tmp"] / "nodec",
+                          case_index=index)
     pngs = sorted(out.glob("R*.png"))
     assert len(pngs) == 40
+    assert [row["image_id"] for row in index] == [row["image_id"] for row in sel]
+    assert all(row["output_sha256"] == hashlib.sha256((out / row["overlay"]).read_bytes()).hexdigest()
+               for row in index)
+    assert all(len(row["input_sha256"]) == 64 for row in index)
     html_text = sheet.read_text(encoding="utf-8")
     assert html_text.count('<section class="case">') == 40
     assert html_text.count('<div class="comment"></div>') == 40           # empty guide-comment boxes
@@ -132,9 +141,60 @@ def test_render_40_overlays_and_sheet(data, monkeypatch):
 
 
 def test_c10_boxes_above_threshold_only(tmp_path):
-    import json
     p = tmp_path / "detections_tbx11k_development_v1.json"
     p.write_text(json.dumps({"conf_threshold": 0.4, "images": [
         {"image_id": "tb0001", "boxes": [[1, 1, 20, 20, 0.9], [30, 30, 50, 50, 0.1]]}]}))
     f = review.boxes_from_c10(p)
     assert f("tb0001") == [{"xyxy": [1, 1, 20, 20], "score": 0.9}] and f("h0002") == []
+
+
+def test_guide_packet_records_input_provenance(tmp_path, monkeypatch):
+    from p3_det import c10
+    from p3_xai import regional
+
+    labels = {}
+    rows = []
+    for cell, tb, correct in review.CELLS:
+        for i in range(10):
+            iid = f"{cell}{i}"
+            labels[iid] = {"tb_label": str(tb), "category": "fixture"}
+            positive = bool(tb) == correct
+            label = "TB" if positive else "NOT_TB"
+            rows.append({"image_id": iid, "split": "development", "model_id": "regional_fixture",
+                         "gate_pass": True, "screen_positive": positive, "p_tb_cal": 0.5,
+                         "category_final": label, "category_pre_link": label, "link_fired": False})
+    c12 = tmp_path / "development.parquet"
+    c12.write_bytes(b"synthetic C12")
+    detector = tmp_path / "detections_tbx11k_development_v1.json"
+    detector.write_text(json.dumps({"model_id": "det_fixture", "conf_threshold": 0.5,
+                                    "images": [{"image_id": iid, "boxes": []} for iid in labels]}))
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    for name in ("bundle.json", "head.npz"):
+        (bundle / name).write_bytes(name.encode())
+    monkeypatch.setattr(review, "load_c01", lambda paths: labels)
+    monkeypatch.setattr(review, "load_c12", lambda path: rows)
+    monkeypatch.setattr(c10, "validate_c10", lambda path: None)
+    monkeypatch.setitem(sys.modules, "p2_cls.pipeline_v2", SimpleNamespace(load_bundle_v2=lambda path: {}))
+    explainer = SimpleNamespace(module=SimpleNamespace(model_id="regional_fixture",
+                                                      head=SimpleNamespace(out_features=5)),
+                               spec=SimpleNamespace(as_record=lambda: {"target_layer": "fixture"}))
+    monkeypatch.setattr(regional, "RegionalExplainer", lambda bundle: explainer)
+
+    def render(selection, *, out_dir, case_index, **kwargs):
+        case_index.extend({"image_id": case["image_id"]} for case in selection)
+        sheet = out_dir / "review_sheet.html"
+        sheet.write_text("synthetic review sheet")
+        return sheet
+
+    monkeypatch.setattr(review, "render", render)
+    paths = DataPaths(tmp_path, release=SimpleNamespace(sha256="fixture-release"))
+    out = tmp_path / "review"
+    index = json.loads(review.package(paths, c12, detector, bundle, out).read_bytes())
+    assert index["status"] == "awaiting_guide_review" and len(index["cases"]) == 40
+    assert index["c12_sha256"] == hashlib.sha256(c12.read_bytes()).hexdigest()
+    assert index["selection_sha256"] == hashlib.sha256((out / "selection.csv").read_bytes()).hexdigest()
+    assert index["model_id"] == "regional_fixture"
+    rows[0]["model_id"] = "wrong model"
+    with pytest.raises(ValueError, match="C12 model ID"):
+        review.package(paths, c12, detector, bundle, tmp_path / "wrong-model")

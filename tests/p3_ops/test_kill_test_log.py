@@ -92,3 +92,36 @@ def test_notebook_is_plain_python_and_prints_results_last():
     for src in code:
         compile(src, "<cell>", "exec")
     assert "ktl.TAG" in code[-1] and "p.kill()" in code[0]
+
+
+def test_resume_cell_replaces_local_checkpoint_root_before_restoring(monkeypatch, tmp_path):
+    import os
+    import sys
+    import tempfile
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    notebook = json.loads((REPO / "notebooks/p3/kill_resume_test.ipynb").read_text(encoding="utf-8"))
+    resume = next("".join(c["source"]) for c in notebook["cells"] if c["cell_type"] == "code"
+                  and c["source"][0].startswith("# Cell 6"))
+    fresh = tmp_path / "fresh"
+    fresh.mkdir()
+    monkeypatch.setenv("TB_CKPT_ROOT", str(tmp_path / "stale"))
+    monkeypatch.setenv("TB_CKPT_SEED_DIR", str(tmp_path / "seed"))
+    monkeypatch.setattr(tempfile, "mkdtemp", lambda **kwargs: str(fresh))
+
+    def stream(command):
+        assert Path(os.environ["TB_CKPT_ROOT"]) == fresh
+        assert not list(fresh.iterdir())
+        assert "TB_CKPT_SEED_DIR" not in os.environ
+        return _out(5, 19)
+
+    context = {"SMOKE": False, "RUN_B_OVERRIDE": "killtest_B_2026-12-03",
+               "RUN_B": "killtest_B_2026-12-03", "LAST_PRINTED_B": 4,
+               "EPOCHS": 20, "PLATFORM": "kaggle", "GPU": None, "TODAY": "2026-12-03",
+               "ktl": ktl, "json": json, "os": os, "sys": sys, "Path": Path,
+               "subprocess": SimpleNamespace(run=lambda *a, **kw: SimpleNamespace(stdout='"gdrive:checkpoint"')),
+               "drive_listing": lambda remote: ["ckpt_epoch0004.pt"], "demo_cmd": lambda run: [run],
+               "stream": stream}
+    exec(compile(resume, "<resume cell>", "exec"), context)
+    assert context["RESULT_B"]["pass"]

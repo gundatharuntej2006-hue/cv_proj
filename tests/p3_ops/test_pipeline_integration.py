@@ -2,6 +2,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 
 from p3_det.result import DetResult
 from p3_ops import latency
@@ -80,3 +81,22 @@ def test_actual_c14_can_be_exported_and_logged_with_real_tbcore(tmp_path, monkey
     assert record["run_id"] == "integration"
     assert record["case_id"] == result.case_id
     assert _tbcore_adapter.validate("C15", tmp_path / "predictions.jsonl")
+
+
+def test_development_reports_exports_one_pdf_and_log_row(tmp_path, monkeypatch):
+    import json
+    from pypdf import PdfReader
+    from p3_ops import development_reports
+
+    source = tmp_path / "unreadable.png"
+    source.touch()
+    monkeypatch.delenv("TB_DET_ALLOW_UNLOCKED", raising=False)
+    monkeypatch.setattr(development_reports, "development_inputs", lambda *args, **kwargs: [source])
+    monkeypatch.setattr(development_reports, "_p4_run_batch",
+                        lambda factory: TriagePipelineOrchestrator().process_batch)
+    output = development_reports.export(tmp_path / "reports", orchestrator_factory="fixture:factory")
+    record = json.loads((output / "predictions.jsonl").read_text(encoding="utf-8"))
+    assert record["status"] == "UNREADABLE"
+    assert len(PdfReader(output / f"{record['case_id']}.pdf").pages) == 1
+    with pytest.raises(FileExistsError):
+        development_reports.export(output, orchestrator_factory="fixture:factory")

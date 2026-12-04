@@ -1,9 +1,14 @@
+import hashlib
+import json
+import sys
 from types import SimpleNamespace
 
 import numpy as np
+import pytest
 import torch
 from torch import nn
 
+from p3_xai import regional
 from p3_xai.regional import RegionalClassifier
 
 
@@ -34,3 +39,131 @@ def test_regional_score_matches_p2_mean_of_seed_maxima_and_has_gradients():
     assert not np.isclose(score.item(), logits.mean(axis=0).max())
     score.sum().backward()
     assert backbone.tokens.grad.abs().sum() > 0
+
+
+def test_score_parity_and_cam_share_the_served_full_frame_mask():
+    explainer = regional.RegionalExplainer.__new__(regional.RegionalExplainer)
+    image = np.zeros((512, 512), np.uint8)
+    masked = np.full_like(image, 1)
+    explainer.bundle = {}
+    seen = []
+    explainer.pipeline = SimpleNamespace(
+        lungs_only=lambda image, bundle: (masked, {}),
+        regional_features=lambda image, bundle: image,
+        head=lambda features, bundle: (3.0, np.array([1.5, 2.0]), None),
+    )
+    explainer.cam = lambda image, crop: seen.append((image, crop))
+    explainer.cam.device = "cpu"
+    explainer.spec = SimpleNamespace(preprocess=lambda image: torch.from_numpy(image.copy()))
+    explainer.module = SimpleNamespace(seed_region_logits=lambda x: torch.tensor([[[3., 0.], [0., 3.]]]))
+    assert explainer.score_parity(image) == {
+        "served_logit": 3.0, "target_logit": 3.0, "absolute_error": 0.0,
+        "seed_argmax_regions": [0, 1], "displayed_argmax_region": 1, "seed_argmax_disagreement": True,
+    }
+    explainer(image)
+    assert seen[0][0] is masked and seen[0][1] == regional.FULL_CROP
+    with pytest.raises(ValueError, match="uint8"):
+        explainer(image.astype(float))
+
+
+def test_approved_loader_requires_exact_bundle_and_review(tmp_path, monkeypatch):
+    from p3_det import decisions
+
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    digests = {}
+    for name in ("bundle.json", "head.npz"):
+        raw = name.encode()
+        (bundle / name).write_bytes(raw)
+        digests[name] = hashlib.sha256(raw).hexdigest()
+    decision = tmp_path / "d19.json"
+    value = {"target": regional.TARGET, "input_mode": regional.INPUT, "model_id": "v2",
+             "target_layer": "last.norm1", "bundle_sha256": digests}
+    record = {"decision_id": "D19", "value": value, "guide_ack": True, "locked": False,
+              "git_sha": "a" * 40, "reviewed_by": "P4", "locked_at": "2026-12-02", "evidence": ["synthetic"]}
+    decision.write_text(json.dumps(record))
+    with pytest.raises(PermissionError, match="approved value"):
+        regional.load_approved(bundle, "v2", decision_path=decision)
+
+    record["locked"] = True
+    decision.write_text(json.dumps(record))
+    monkeypatch.setattr(decisions, "verify_order", lambda path: (True, "checked"))
+    fake_p2 = SimpleNamespace(load_bundle_v2=lambda path: path)
+    monkeypatch.setitem(sys.modules, "p2_cls.pipeline_v2", fake_p2)
+    mock = SimpleNamespace(module=SimpleNamespace(model_id="v2"), spec=SimpleNamespace(target_layer_name="last.norm1"))
+    monkeypatch.setattr(regional, "RegionalExplainer", lambda path: mock)
+    assert regional.load_approved(bundle, "v2", decision_path=decision).approval["bundle_sha256"] == digests
+
+    (bundle / "head.npz").write_bytes(b"changed")
+    with pytest.raises(PermissionError, match="checksums differ"):
+        regional.load_approved(bundle, "v2", decision_path=decision)
+
+
+def test_development_audit_reads_only_unmodified_full_frame_development_images(tmp_path, monkeypatch):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    from PIL import Image
+    from p3_det.data.config import DataPaths
+
+    paths = DataPaths(tmp_path)
+    paths.splits.parent.mkdir(parents=True)
+    paths.splits.write_text("image_id,split\ndev,development\nsealed,internal_test\n")
+    paths.manifest.parent.mkdir(parents=True)
+    manifest = pa.Table.from_pylist([
+        {"image_id": "dev", "dataset": "tbx11k", "decode_status": "ok", "path_img512": "dev.png"},
+        {"image_id": "sealed", "dataset": "tbx11k", "decode_status": "ok", "path_img512": "sealed.png"},
+    ])
+    with paths.manifest.open("wb") as stream:
+        pq.write_table(manifest, stream)
+    Image.new("L", (512, 512), color=6).save(tmp_path / "dev.png")
+    monkeypatch.setitem(sys.modules, "p2_cls.pipeline_v2", SimpleNamespace(load_bundle_v2=lambda path: path))
+    monkeypatch.setattr(regional, "RegionalExplainer", lambda bundle: SimpleNamespace(
+        module=SimpleNamespace(model_id="v2"),
+        score_parity=lambda image: {"absolute_error": 0.1, "served_logit": float(image[0, 0])},
+    ))
+    report = regional.development_parity(tmp_path, paths=paths, limit=1)
+    assert report["split"] == "development" and report["status"] == "provisional"
+    assert report["images"] == [{"image_id": "dev", "absolute_error": 0.1, "served_logit": 6.0}]
+
+
+def test_regional_export_writes_reportable_summary_with_locked_d21(tmp_path, monkeypatch):
+    from PIL import Image
+    from p3_det.metrics import stats
+    from p3_xai import export_c11
+
+    decision = tmp_path / "d21.json"
+    record = {"decision_id": "D21", "locked": True, "guide_ack": True, "reviewed_by": "p4",
+              "locked_at": "2026-12-03", "git_sha": "c0ffee1", "evidence": ["plan.md"],
+              "value": {"bootstrap_replicates": 30, "seed": 42}}
+    decision.write_text(json.dumps(record), encoding="utf-8")
+    read_settings = stats.approved_bootstrap_settings
+
+    def settings():
+        return read_settings(decision)
+    monkeypatch.setattr(stats, "approved_bootstrap_settings", settings)
+    monkeypatch.setattr(export_c11, "approved_bootstrap_settings", settings)
+    with pytest.raises(RuntimeError, match="placeholder git_sha"):
+        regional.export_development(tmp_path, "v2", None, tmp_path / "c11")
+    record["git_sha"] = "a" * 40
+    decision.write_text(json.dumps(record), encoding="utf-8")
+    image = tmp_path / "dev.png"
+    Image.new("L", (512, 512)).save(image)
+    monkeypatch.setattr(export_c11, "development_items", lambda paths, *, full_frame: [
+        {"image_id": "dev", "path": image, "boxes": np.array([[0, 0, 20, 20]]), "tb_subtype": "active"},
+    ])
+    heatmap = np.zeros((512, 512), dtype=np.float16)
+    heatmap[5, 5] = 1
+
+    class Explainer:
+        approval = {"decision_id": "D19"}
+
+        def __call__(self, frame):
+            return heatmap
+
+    monkeypatch.setattr(regional, "load_approved", lambda bundle, model_id: Explainer())
+    table = regional.export_development(tmp_path, "v2", None, tmp_path / "c11")
+    summary = json.loads(table.with_suffix(".summary.json").read_text(encoding="utf-8"))
+    assert summary["approval"] == Explainer.approval
+    assert summary["bootstrap"] == {"B": 30, "seed": 42, "source": "D21"}
+    assert summary["c11_sha256"] == hashlib.sha256(table.read_bytes()).hexdigest()
+    assert summary["models"]["v2"]["pointing_accuracy"]["value"] == 1

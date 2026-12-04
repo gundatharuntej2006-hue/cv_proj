@@ -5,10 +5,19 @@ randomisation checks on real development images before reporting these maps.
 """
 from __future__ import annotations
 
+import argparse
+import hashlib
+import json
+from pathlib import Path
+
 import numpy as np
 import torch
 import torch.nn.functional as F
 from torch import nn
+
+FULL_CROP = (0, 0, 512, 512)
+TARGET = "mean_seed_max_region_logit"
+INPUT = "full512_lungs_only_clahe_off"
 
 
 class RegionalClassifier(nn.Module):
@@ -34,7 +43,7 @@ class RegionalClassifier(nn.Module):
         rgb = np.repeat(image[:, :, None], 3, axis=2) if image.ndim == 2 else image
         return self.processor(images=[rgb], return_tensors="pt")["pixel_values"]
 
-    def forward(self, x):
+    def seed_region_logits(self, x):
         # No inference_mode: Grad-CAM needs gradients through the real score.
         dtype = next(self.backbone.parameters()).dtype
         tokens = self.backbone(pixel_values=x.to(dtype=dtype)).last_hidden_state
@@ -47,7 +56,10 @@ class RegionalClassifier(nn.Module):
         regions = regions.to(torch.float16).float()
         regions = regions / regions.norm(dim=-1, keepdim=True).clamp_min(1e-9)
         regions = regions.to(torch.float16).float()
-        logits = self.head(regions).permute(0, 2, 1)
+        return self.head(regions).permute(0, 2, 1)
+
+    def forward(self, x):
+        logits = self.seed_region_logits(x)
         # Ensemble score is mean(seed maxima), NOT max(mean region logits).
         return logits.max(dim=-1).values.mean(dim=-1, keepdim=True)
 
@@ -64,9 +76,210 @@ def from_bundle(bundle):
     return RegionalClassifier(model, processor, bundle["W"], bundle["b"]).to(device).eval()
 
 
+class RegionalExplainer:
+    """Reuse the served P2 model and apply its full-frame lung mask for every CAM."""
+
+    def __init__(self, bundle):
+        from p2_cls import pipeline_v2
+        from .gradcam import GradCamExplainer
+
+        self.bundle = bundle
+        self.pipeline = pipeline_v2
+        module = from_bundle(bundle)
+        module.model_id = bundle["meta"]["model"]["model_id"]
+        self.cam = GradCamExplainer(module)
+        self.module = module
+        self.spec = self.cam.spec
+
+    def _mask(self, image512):
+        image = np.asarray(image512)
+        if image.shape != (512, 512) or image.dtype != np.uint8:
+            raise ValueError("Regional Grad-CAM requires a full 512 × 512 uint8 image")
+        return self.pipeline.lungs_only(image, self.bundle)[0]
+
+    def __call__(self, image512):
+        return self.cam(self._mask(image512), FULL_CROP)
+
+    def score_parity(self, image512):
+        """Compare the differentiable target with P2's raw served score on one development image."""
+        masked = self._mask(image512)
+        served, displayed, _ = self.pipeline.head(self.pipeline.regional_features(masked, self.bundle), self.bundle)
+        with torch.no_grad():
+            x = self.spec.preprocess(masked).to(self.cam.device)
+            logits = self.module.seed_region_logits(x)[0]
+            peaks, regions = logits.max(dim=1)
+            score = float(peaks.mean().item())
+        if not np.isfinite([served, score]).all() or not np.isfinite(displayed).all():
+            raise ValueError("Non-finite regional classifier output")
+        seed_argmax = regions.tolist()
+        return {"served_logit": float(served), "target_logit": score, "absolute_error": abs(score - served),
+                "seed_argmax_regions": seed_argmax, "displayed_argmax_region": int(np.argmax(displayed)),
+                "seed_argmax_disagreement": len(set(seed_argmax)) > 1}
+
+
 def explain(image512, bundle):
-    """Use P2's actual lung mask and full-frame geometry; never crop a v2 input."""
-    from p2_cls import pipeline_v2 as p2
-    from .gradcam import GradCamExplainer
-    masked, _ = p2.lungs_only(image512, bundle)
-    return GradCamExplainer(from_bundle(bundle))(masked, [0, 0, 512, 512])
+    """Explain one full image using the provisional regional protocol."""
+    return RegionalExplainer(bundle)(image512)
+
+
+def load_approved(bundle_path: Path, model_id: str, *, decision_path: Path | None = None) -> RegionalExplainer:
+    """Require a reviewed regional D19 and the exact bundle before sealed inference."""
+    from p3_det import decisions
+
+    decision_path = decision_path or decisions.REPO / "decisions/p3_gradcam_config.json"
+    problem = decisions.reviewed_lock_problem(decision_path)
+    if problem:
+        raise PermissionError(problem)
+    record = json.loads(decision_path.read_text(encoding="utf-8"))
+    value = record["value"]
+    if (record.get("decision_id") != "D19" or record.get("guide_ack") is not True
+            or (value.get("target"), value.get("input_mode"), value.get("model_id")) != (TARGET, INPUT, model_id)):
+        raise PermissionError("Regional Grad-CAM requires reviewed D19 approval for this model, target and input")
+    ordered, detail = decisions.verify_order(decision_path)
+    if not ordered:
+        raise PermissionError(f"Regional D19 history is unresolved: {detail}")
+    files = ("bundle.json", "head.npz")
+    digests = {name: hashlib.sha256((bundle_path / name).read_bytes()).hexdigest() for name in files}
+    if value.get("bundle_sha256") != digests:
+        raise PermissionError("Regional bundle checksums differ from the reviewed D19")
+
+    from p2_cls.pipeline_v2 import load_bundle_v2
+
+    explainer = RegionalExplainer(load_bundle_v2(bundle_path))
+    if explainer.module.model_id != model_id or explainer.spec.target_layer_name != value.get("target_layer"):
+        raise PermissionError("Loaded regional model or target layer differs from the reviewed D19")
+    explainer.approval = {"decision_id": "D19", "evidence_git_sha": record["git_sha"], "bundle_sha256": digests,
+                          "target": TARGET, "input_mode": INPUT}
+    return explainer
+
+
+def development_randomisation(bundle_path: Path, paths) -> dict:
+    """Generate review evidence with the served full-frame mask and classifier."""
+    from p2_cls.pipeline_v2 import load_bundle_v2
+    from .sanity import run, sample_images
+
+    explainer = RegionalExplainer(load_bundle_v2(bundle_path))
+    if explainer.module.head.out_features != 5:
+        raise ValueError("D19 review expects the five-seed regional classifier")
+    result = run(explainer.module, sample_images(paths, full_frame=True), prepare=explainer._mask)
+    for row in result["per_image"]:
+        for key, value in row.items():
+            if isinstance(value, float) and not np.isfinite(value):
+                row[key] = None
+    return dict(result, split="development", status="provisional", model_id=explainer.module.model_id,
+                target=TARGET, input_mode=INPUT,
+                bundle_sha256={name: hashlib.sha256((bundle_path / name).read_bytes()).hexdigest()
+                               for name in ("bundle.json", "head.npz")})
+
+
+def export_development(bundle_path: Path, model_id: str, paths, out_root: Path) -> Path:
+    from p3_det.metrics.stats import approved_bootstrap_settings
+    from .export_c11 import development_items, export_maps, summarise
+
+    approved_bootstrap_settings()
+    explainer = load_approved(bundle_path, model_id)
+    items = development_items(paths, full_frame=True)
+    if not items:
+        raise ValueError("No annotated development cases for regional C11")
+    table = export_maps(model_id, lambda image, crop: explainer(image), items, out_root, role="full")
+    summary = summarise({model_id: table}, require_approved=True)
+    summary["c11_sha256"] = hashlib.sha256(table.read_bytes()).hexdigest()
+    summary["approval"] = explainer.approval
+    output = table.with_suffix(".summary.json")
+    temporary = output.with_suffix(".tmp")
+    temporary.write_text(json.dumps(summary, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    temporary.replace(output)
+    return table
+
+
+def development_parity(bundle_path: Path, *, paths=None, limit: int | None = None) -> dict:
+    """Audit the differentiable target on the C01 development split only."""
+    from PIL import Image
+    from p2_cls.pipeline_v2 import load_bundle_v2
+    from p3_det.data.config import DataPaths
+    from p3_det.export_c10 import split_images
+
+    if limit is not None and limit < 1:
+        raise ValueError("Development image limit must be positive")
+    items, skipped = split_images(paths or DataPaths.default(require_release=True), "development", "tbx11k", None, False)
+    if not items:
+        raise ValueError("No readable C01 development images")
+    explainer = RegionalExplainer(load_bundle_v2(bundle_path))
+    rows = []
+    for image_id, path, _ in items[:limit]:
+        with Image.open(path) as image:
+            report = explainer.score_parity(np.asarray(image.convert("L"), dtype=np.uint8))
+        rows.append({"image_id": image_id, **report})
+    return {"split": "development", "model_id": explainer.module.model_id, "status": "provisional",
+            "n_images": len(rows), "n_available": len(items), "n_skipped_decode": skipped,
+            "max_absolute_error": max(row["absolute_error"] for row in rows), "images": rows}
+
+
+def development_vram(bundle_path: Path, paths) -> dict:
+    """Measure one warmed-up regional explanation on the development split."""
+    from PIL import Image
+    from p3_det.export_c10 import split_images
+    from .sanity import VRAM_LIMIT_GB
+
+    if not torch.cuda.is_available():
+        raise RuntimeError("Regional VRAM measurement requires CUDA")
+    from p2_cls.pipeline_v2 import load_bundle_v2
+
+    items, _ = split_images(paths, "development", "tbx11k", None, False)
+    if not items:
+        raise ValueError("No readable C01 development images")
+    _, path, _ = min(items, key=lambda item: item[0])
+    explainer = RegionalExplainer(load_bundle_v2(bundle_path))
+    device = explainer.cam.device
+    if device.type != "cuda" or explainer.module.head.out_features != 5:
+        raise ValueError("VRAM measurement requires the five-seed regional classifier on CUDA")
+    with Image.open(path) as image:
+        frame = np.asarray(image.convert("L"), dtype=np.uint8)
+    explainer(frame)
+    torch.cuda.synchronize(device)
+    torch.cuda.reset_peak_memory_stats(device)
+    explainer(frame)
+    torch.cuda.synchronize(device)
+    peak = torch.cuda.max_memory_reserved(device) / 1e9
+    return {
+        "split": "development", "status": "provisional", "n": 1, "warmup": 1,
+        "model_id": explainer.module.model_id, "device": torch.cuda.get_device_name(device),
+        "torch": str(torch.__version__), "target": TARGET, "input_mode": INPUT,
+        "peak_gb": round(peak, 3), "peak_allocated_gb": round(torch.cuda.max_memory_allocated(device) / 1e9, 3),
+        "limit_gb": VRAM_LIMIT_GB, "passed": peak <= VRAM_LIMIT_GB,
+        "bundle_sha256": {name: hashlib.sha256((bundle_path / name).read_bytes()).hexdigest()
+                          for name in ("bundle.json", "head.npz")},
+    }
+
+
+def main(argv=None) -> int:
+    from p3_det.data.config import DataPaths
+
+    parser = argparse.ArgumentParser(description="Audit regional Grad-CAM score parity on C01 development images.")
+    parser.add_argument("--bundle", required=True, type=Path)
+    parser.add_argument("--data-root", type=Path, help="P1 contract root")
+    parser.add_argument("--limit", type=int)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--randomisation", action="store_true", help="Run the 20-case D19 development check")
+    mode.add_argument("--vram", action="store_true", help="Measure one warmed-up regional Grad-CAM on CUDA")
+    mode.add_argument("--export-c11", type=Path, metavar="OUTPUT_ROOT", help="Export with approved regional D19")
+    parser.add_argument("--model-id", help="Approved D19 model ID for C11 export")
+    args = parser.parse_args(argv)
+    paths = DataPaths.default(root=args.data_root, require_release=True)
+    if args.export_c11:
+        if not args.model_id:
+            parser.error("--export-c11 requires --model-id")
+        print(export_development(args.bundle, args.model_id, paths, args.export_c11))
+        return 0
+    if args.vram:
+        result = development_vram(args.bundle, paths)
+    elif args.randomisation:
+        result = development_randomisation(args.bundle, paths)
+    else:
+        result = development_parity(args.bundle, paths=paths, limit=args.limit)
+    print(json.dumps(result, indent=2, allow_nan=False))
+    return int(args.vram and not result["passed"])
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

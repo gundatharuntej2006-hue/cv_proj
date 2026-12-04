@@ -1,7 +1,7 @@
 """P3-16: latency experiment E6 (full pipeline, P4's R4 run_batch) on development images.
 
-    python -m p3_ops.latency --mode gpu --orchestrator-factory module:factory
-    python -m p3_ops.latency --mode cpu --orchestrator-factory module:factory
+    python -m p3_ops.latency --mode gpu --orchestrator-factory module:factory --out-dir LOCAL_DIR
+    python -m p3_ops.latency --mode cpu --orchestrator-factory module:factory --out-dir LOCAL_DIR
 
 Protocol (fixed before measuring; nothing is tuned to pass):
 * Images: development split only (C01), readable (C04 decode_status ok), seeded sample (seed 0) of
@@ -16,8 +16,7 @@ Protocol (fixed before measuring; nothing is tuned to pass):
   the larger of the pipeline total and the wall-clock median; p95 is shown alongside.
 * CPU mode also records the process's peak memory and flags it if above 8 GB.
 
-Outputs (artifacts/p3/latency/): e6_<mode>.csv (summary), e6_<mode>_per_image.csv (case_id + timings,
-no paths), e6_<mode>.md (table to paste into the report).
+Outputs: e6_<mode>.csv and e6_<mode>.md (aggregates), and e6_<mode>_per_image.csv (local only).
 """
 from __future__ import annotations
 
@@ -42,7 +41,7 @@ STAGES = ("standardise", "gate", "segment", "classify", "detect", "explain", "to
 TARGET_MS = {"gpu": 2000.0, "cpu": 10000.0}
 N_WARMUP, N_MEASURE, SEED = 3, 100, 0
 RAM_BUDGET_GB = 8.0
-SUMMARY_FIELDS = ["mode", "stage", "median_ms", "p95_ms", "n", "machine", "date", "git_sha"]
+SUMMARY_FIELDS = ["mode", "stage", "median_ms", "p95_ms", "n", "machine", "date", "git_sha", "c01_version"]
 
 
 # --- statistics ------------------------------------------------------------------------------------
@@ -68,13 +67,13 @@ class Summary:
 
 
 def summarise(mode: str, per_image: list[dict], machine: str, git_sha: str, today: str | None = None,
-              peak_rss_gb: float | None = None) -> Summary:
+              peak_rss_gb: float | None = None, *, c01_version: str | None = None) -> Summary:
     today = today or date.today().isoformat()
     rows = []
     for stage in (*STAGES, "wall_clock"):
         med, p95, n = median_p95([r.get(stage) for r in per_image])
         rows.append({"mode": mode, "stage": stage, "median_ms": round(med, 1), "p95_ms": round(p95, 1), "n": n,
-                     "machine": machine, "date": today, "git_sha": git_sha})
+                     "machine": machine, "date": today, "git_sha": git_sha, "c01_version": c01_version})
     by = {r["stage"]: r for r in rows}
     decisive = max(by["total"]["median_ms"], by["wall_clock"]["median_ms"])
     target = TARGET_MS[mode]
@@ -85,8 +84,11 @@ def summarise(mode: str, per_image: list[dict], machine: str, git_sha: str, toda
 
 def table_markdown(s: Summary) -> str:
     lines = [f"**E6 latency, {s.mode.upper()}** - {s.machine}",
-             "",
-             "| Stage | Median (ms) | p95 (ms) | n |", "|---|---:|---:|---:|"]
+             ""]
+    provenance = s.rows[0]
+    if provenance["c01_version"] is not None:
+        lines.extend([f"C01 version `{provenance['c01_version']}`, pipeline commit `{provenance['git_sha']}`.", ""])
+    lines.extend(["| Stage | Median (ms) | p95 (ms) | n |", "|---|---:|---:|---:|"])
     for r in s.rows:
         name = "wall-clock (cross-check)" if r["stage"] == "wall_clock" else r["stage"]
         lines.append(f"| {name} | {r['median_ms']:.0f} | {r['p95_ms']:.0f} | {r['n']} |")
@@ -179,7 +181,7 @@ def machine_description(mode: str) -> str:
 
 def git_sha() -> str:
     try:
-        return subprocess.run(["git", "-C", str(REPO), "rev-parse", "--short", "HEAD"], capture_output=True,
+        return subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True,
                               text=True, check=True).stdout.strip() or "unknown"
     except (OSError, subprocess.CalledProcessError):
         return "unknown"
@@ -187,21 +189,37 @@ def git_sha() -> str:
 
 # --- inputs + run -------------------------------------------------------------------------------------
 
-def development_inputs(n: int, seed: int = SEED, root: Path | None = None) -> list[Path]:
+def development_inputs(n: int | None, seed: int = SEED, root: Path | None = None, *,
+                       require_release: bool = False) -> list[Path]:
     """Seeded sample of readable development images, as original input files."""
+    inputs, _ = _development_sample(n, seed, root, require_release=require_release)
+    return inputs
+
+
+def _development_sample(n: int | None, seed: int = SEED, root: Path | None = None, *,
+                        require_release: bool = False) -> tuple[list[Path], str | None]:
     import pyarrow.parquet as pq
 
     from p3_det.data.config import DataPaths, check_split
     check_split("development")
-    paths = DataPaths(root) if root else DataPaths.default()
-    with open(paths.splits, newline="") as f:
+    paths = DataPaths.default(root=root, require_release=require_release)
+    with paths.open_splits() as f:
         rows = [r for r in csv.DictReader(f) if r["split"] == "development"]
-    ok = {r["image_id"] for r in pq.read_table(paths.manifest).to_pylist() if r["decode_status"] == "ok"}
+    versions = {row.get("split_version") for row in rows}
+    version = next(iter(versions)) if len(versions) == 1 else None
+    if require_release and (not version or not version.strip()):
+        raise ValueError("C01 development rows must identify one nonempty split_version")
+    ok = {r["image_id"] for r in pq.read_table(paths.manifest_source()).to_pylist() if r["decode_status"] == "ok"}
     rows = sorted((r for r in rows if r["image_id"] in ok), key=lambda r: r["image_id"])
-    if len(rows) < n:
+    if n is not None and len(rows) < n:
         raise RuntimeError(f"only {len(rows)} readable development images, need {n}")
-    pick = np.random.default_rng(seed).choice(len(rows), size=n, replace=False)
-    return [paths.root / "data" / "raw" / "tbx11k" / rows[i]["rel_path"] for i in pick]
+    if n is not None:
+        rows = [rows[i] for i in np.random.default_rng(seed).choice(len(rows), size=n, replace=False)]
+    raw_root = (paths.root / "data/raw/tbx11k").resolve()
+    inputs = [(raw_root / row["rel_path"]).resolve() for row in rows]
+    if any(not path.is_relative_to(raw_root) for path in inputs):
+        raise ValueError("C01 rel_path must stay under the TBX11K raw input root")
+    return inputs, version
 
 
 def measure(inputs: Sequence[Path], run_batch: Callable, n_warmup: int = N_WARMUP) -> list[dict]:
@@ -229,6 +247,8 @@ def measure(inputs: Sequence[Path], run_batch: Callable, n_warmup: int = N_WARMU
 def _p4_run_batch(factory: str | None = None) -> Callable:
     if os.environ.get("TB_MOCK") == "1":
         raise RuntimeError("Reported E6 measurements cannot use TB_MOCK=1")
+    if os.environ.get("TB_DET_ALLOW_UNLOCKED") == "1":
+        raise RuntimeError("Reported E6 measurements require the locked detector")
     if factory is None:
         try:
             from p4_pipeline.api import get_default_orchestrator
@@ -244,6 +264,13 @@ def _p4_run_batch(factory: str | None = None) -> Callable:
                if getattr(orch, name, None) is None]
     if missing:
         raise RuntimeError(f"R4 has unconfigured stages {missing}; refusing to time fallback outputs")
+    info = getattr(orch.r3_det, "detector_info", None)
+    if callable(info):
+        detector = info()
+        if detector.get("mock") or not detector.get("locked"):
+            raise RuntimeError("R4 requires the real locked detector")
+        if hasattr(orch, "r3_detector_input_provider") and not callable(orch.r3_detector_input_provider):
+            raise RuntimeError("R4 requires a D24 detector input provider")
     if not callable(getattr(orch, "process_batch", None)):
         raise TypeError("R4 orchestrator must expose process_batch")
     return orch.process_batch
@@ -279,16 +306,35 @@ def write_outputs(s: Summary, per_image: list[dict], out_dir: Path = OUT_DIR) ->
 
 
 def run(mode: str, *, inputs: Sequence[Path] | None = None, run_batch: Callable | None = None,
-        n_warmup: int = N_WARMUP, out_dir: Path = OUT_DIR, orchestrator_factory: str | None = None) -> Summary:
+        n_warmup: int = N_WARMUP, out_dir: Path | None = None, orchestrator_factory: str | None = None) -> Summary:
     if mode not in TARGET_MS:
         raise ValueError("mode must be 'gpu' or 'cpu'")
+    if inputs is None:
+        if out_dir is None:
+            raise ValueError("E6 timing requires --out-dir on non-synced local storage")
+        out_dir = out_dir.resolve()
+        onedrive_roots = (Path(os.environ[key]).resolve() for key in ("OneDrive", "OneDriveCommercial", "OneDriveConsumer")
+                          if os.environ.get(key))
+        named_onedrive = any(part == "onedrive" or part.startswith("onedrive - ")
+                             for part in map(str.casefold, out_dir.parts))
+        if named_onedrive or any(out_dir.is_relative_to(root) for root in onedrive_roots):
+            raise ValueError("E6 --out-dir must be outside OneDrive")
     _force_mode(mode)
     batch = run_batch if run_batch is not None else _p4_run_batch(orchestrator_factory)
-    inputs = list(inputs) if inputs is not None else development_inputs(N_WARMUP + N_MEASURE)
+    commit = git_sha()
+    c01_version = None
+    if inputs is None:
+        if commit == "unknown":
+            raise RuntimeError("E6 requires an identifiable pipeline Git commit")
+        inputs, c01_version = _development_sample(N_WARMUP + N_MEASURE, require_release=True)
+        if not all(path.is_file() for path in inputs):
+            raise FileNotFoundError("E6 requires every selected raw development input")
+    else:
+        inputs = list(inputs)
     per_image = measure(inputs, batch, n_warmup)
-    s = summarise(mode, per_image, machine_description(mode), git_sha(),
-                  peak_rss_gb=peak_rss_gb() if mode == "cpu" else None)
-    write_outputs(s, per_image, out_dir)
+    s = summarise(mode, per_image, machine_description(mode), commit,
+                  peak_rss_gb=peak_rss_gb() if mode == "cpu" else None, c01_version=c01_version)
+    write_outputs(s, per_image, out_dir if out_dir is not None else OUT_DIR)
     return s
 
 
@@ -297,8 +343,9 @@ def main(argv=None) -> int:
     ap.add_argument("--mode", choices=sorted(TARGET_MS), required=True)
     ap.add_argument("--orchestrator-factory", metavar="MODULE:CALLABLE",
                     help="Create the fully configured R4 orchestrator after setting CPU/GPU mode")
+    ap.add_argument("--out-dir", type=Path, required=True, help="Output directory on non-synced local storage")
     a = ap.parse_args(argv)
-    s = run(a.mode, orchestrator_factory=a.orchestrator_factory)
+    s = run(a.mode, orchestrator_factory=a.orchestrator_factory, out_dir=a.out_dir)
     print(table_markdown(s))
     return 0
 

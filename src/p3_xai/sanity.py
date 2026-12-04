@@ -30,7 +30,8 @@ import numpy as np
 from PIL import Image
 
 from p3_det import decisions as dec
-from p3_det.data.config import DataPaths, check_split, resolve_preprocessing
+from p3_det.data.config import DataPaths, check_split
+from .classifier_preprocessing import classifier_preprocessing
 
 from .d19 import CRITERION, D19_PATH
 from .gradcam import GradCamExplainer, randomised_copy
@@ -45,15 +46,18 @@ NOT_EVIDENCE_LABEL = "stub, not evidence"
 
 
 def sample_images(paths: DataPaths, n_tb: int = 10, n_non_tb: int = 10, seed: int = 0,
-                  decisions_dir: Path | None = None, dataset: str = "tbx11k"):
+                  decisions_dir: Path | None = None, dataset: str = "tbx11k", *, full_frame: bool = False):
     """Seeded sample of development images: [(image_id, tb_label, image path, crop_box)]."""
     import pyarrow.parquet as pq
     check_split(SPLIT, dataset)
-    margin, clahe, _ = resolve_preprocessing(decisions_dir=decisions_dir)
-    with open(paths.splits, newline="") as f:
+    margin, clahe = (None, False) if full_frame else classifier_preprocessing(decisions_dir)
+    with paths.open_splits() as f:
         rows = [r for r in csv.DictReader(f) if r["split"] == SPLIT]
-    man = {r["image_id"]: r for r in pq.read_table(paths.manifest).to_pylist() if r["dataset"] == dataset}
-    roi = {r["image_id"]: r for r in pq.read_table(paths.lung_roi).to_pylist() if abs(r["margin"] - margin) < 1e-6}
+    man = {r["image_id"]: r for r in pq.read_table(paths.manifest_source()).to_pylist() if r["dataset"] == dataset}
+    roi = {}
+    if not full_frame:
+        roi = {r["image_id"]: r for r in pq.read_table(paths.parquet_source("c05", paths.lung_roi)).to_pylist()
+               if abs(r["margin"] - margin) < 1e-6}
     ok = [r for r in rows if r["image_id"] in man and man[r["image_id"]]["decode_status"] == "ok"]
     rng = np.random.default_rng(seed)
     out = []
@@ -62,10 +66,13 @@ def sample_images(paths: DataPaths, n_tb: int = 10, n_non_tb: int = 10, seed: in
         if len(pool) < n:
             raise RuntimeError(f"only {len(pool)} development images with tb_label={label}, need {n}")
         for iid in rng.choice(pool, size=n, replace=False):
-            m, ro = man[iid], roi[iid]
+            m = man[iid]
+            crop = [0, 0, 512, 512]
+            if not full_frame:
+                ro = roi[iid]
+                crop = [ro["crop_x0"], ro["crop_y0"], ro["crop_x1"], ro["crop_y1"]]
             rel = Path(m["path_img512_clahe"] if clahe else m["path_img512"])
-            out.append((str(iid), label, rel if rel.is_absolute() else paths.root / rel,
-                        [ro["crop_x0"], ro["crop_y0"], ro["crop_x1"], ro["crop_y1"]]))
+            out.append((str(iid), label, rel if rel.is_absolute() else paths.root / rel, crop))
     return out
 
 
@@ -79,12 +86,14 @@ def spearman_inside(a: np.ndarray, b: np.ndarray, crop_box) -> float:
     return float(spearmanr(u, v).statistic)
 
 
-def run(module, items, scopes=("head", "head+last_block"), seed: int = 0) -> dict:
+def run(module, items, scopes=("head", "head+last_block"), seed: int = 0, *, prepare=None) -> dict:
     base = GradCamExplainer(module)
     rand = {s: GradCamExplainer(randomised_copy(module, s, seed)) for s in scopes}
     per_image = []
     for iid, label, path, crop in items:
         img = np.asarray(Image.open(path).convert("L"))
+        if prepare is not None:
+            img = prepare(img)
         h0 = base(img, crop)
         row = {"image_id": iid, "tb_label": label, "crop_box": crop}
         for s, e in rand.items():

@@ -28,8 +28,10 @@ from PIL import Image
 
 from p3_det import decisions as dec
 from p3_det.data.boxes import original_boxes
-from p3_det.data.config import DataPaths, check_split, resolve_preprocessing
+from p3_det.data.config import DataPaths, check_split
+from .classifier_preprocessing import classifier_preprocessing
 from p3_det.metrics import MetricResult, bootstrap_ci, bootstrap_settings
+from p3_det.metrics.stats import approved_bootstrap_settings
 
 from . import c11
 from .gradcam import GradCamExplainer
@@ -94,18 +96,21 @@ def check_registry(model_ids: list[str], registry: Path = REGISTRY) -> str:
     return "D14"
 
 
-def development_items(paths: DataPaths, decisions_dir: Path | None = None, dataset: str = "tbx11k") -> list[dict]:
+def development_items(paths: DataPaths, decisions_dir: Path | None = None, dataset: str = "tbx11k", *, full_frame: bool = False) -> list[dict]:
     """Development TB images with >= 1 original box: image path, lung crop, boxes, subtype."""
     import pyarrow.parquet as pq
     check_split(SPLIT, dataset)
-    margin, clahe, _ = resolve_preprocessing(decisions_dir=decisions_dir)
-    with open(paths.splits, newline="") as f:
+    margin, clahe = (None, False) if full_frame else classifier_preprocessing(decisions_dir)
+    with paths.open_splits() as f:
         rows = [r for r in csv.DictReader(f) if r["split"] == SPLIT and int(r["tb_label"]) == 1]
-    man = {r["image_id"]: r for r in pq.read_table(paths.manifest).to_pylist() if r["dataset"] == dataset}
-    roi = {r["image_id"]: r for r in pq.read_table(paths.lung_roi).to_pylist() if abs(r["margin"] - margin) < 1e-6}
+    man = {r["image_id"]: r for r in pq.read_table(paths.manifest_source()).to_pylist() if r["dataset"] == dataset}
+    roi = {}
+    if not full_frame:
+        roi = {r["image_id"]: r for r in pq.read_table(paths.parquet_source("c05", paths.lung_roi)).to_pylist()
+               if abs(r["margin"] - margin) < 1e-6}
     with warnings.catch_warnings():
         warnings.simplefilter("default")
-        gt = original_boxes(paths, SPLIT)
+        gt = original_boxes(paths, SPLIT, required=full_frame)
     items = []
     for r in rows:
         iid = r["image_id"]
@@ -119,26 +124,32 @@ def development_items(paths: DataPaths, decisions_dir: Path | None = None, datas
         if subtype is None:
             raise ValueError(f"{iid}: cannot determine tb_subtype (C01 category {r['category']!r})")
         rel = Path(m["path_img512_clahe"] if clahe else m["path_img512"])
-        ro = roi[iid]
+        crop = FULL_CROP
+        if not full_frame:
+            ro = roi[iid]
+            crop = [ro["crop_x0"], ro["crop_y0"], ro["crop_x1"], ro["crop_y1"]]
         items.append({"image_id": iid, "path": rel if rel.is_absolute() else paths.root / rel,
-                      "crop_box": [ro["crop_x0"], ro["crop_y0"], ro["crop_x1"], ro["crop_y1"]],
+                      "crop_box": crop,
                       "boxes": g["boxes"], "tb_subtype": subtype})
     return items
 
 
 def export_model(run: ModelRun, items: list[dict], out_root: Path = OUT_ROOT) -> Path:
-    explainer = GradCamExplainer(run.provider())
+    return export_maps(run.model_id, GradCamExplainer(run.provider()), items, out_root, role=run.role)
+
+
+def export_maps(model_id, explainer, items, out_root, *, role):
     rows = []
     for it in items:
         img = np.asarray(Image.open(it["path"]).convert("L"))
-        crop = it["crop_box"] if run.role == "crop" else FULL_CROP
+        crop = it["crop_box"] if role == "crop" else FULL_CROP
         h = explainer(img, crop)
-        hp = c11.heatmap_path(out_root, run.model_id, SPLIT, it["image_id"])
+        hp = c11.heatmap_path(out_root, model_id, SPLIT, it["image_id"])
         hp.parent.mkdir(parents=True, exist_ok=True)
         np.save(hp, h)
         c11.validate_heatmap(hp, crop)
-        rows.append(localisation_row(it["image_id"], run.model_id, h, it["boxes"], it["tb_subtype"]).__dict__)
-    return c11.write_table(c11.table_path(out_root, run.model_id, SPLIT), rows)
+        rows.append(localisation_row(it["image_id"], model_id, h, it["boxes"], it["tb_subtype"]).__dict__)
+    return c11.write_table(c11.table_path(out_root, model_id, SPLIT), rows)
 
 
 def _result(name: str, values: np.ndarray, n_boxes: int, B: int, seed: int) -> MetricResult:
@@ -147,11 +158,13 @@ def _result(name: str, values: np.ndarray, n_boxes: int, B: int, seed: int) -> M
                         n_non_tb_images=0, n_boxes=n_boxes, ci_method="bootstrap_percentile")
 
 
-def summarise(tables: dict[str, Path], *, crop_model: str | None = None, full_model: str | None = None) -> dict:
+def summarise(tables: dict[str, Path], *, crop_model: str | None = None, full_model: str | None = None,
+              require_approved: bool = False) -> dict:
     """Pointing accuracy and mean energy-in-box per model (n + bootstrap 95% CI), and the paired
     crop - full difference on the images both models share."""
     import pyarrow.parquet as pq
-    B, seed, source = bootstrap_settings()
+    B, seed, source = ((*approved_bootstrap_settings(), "D21")
+                       if require_approved else bootstrap_settings())
     data = {m: pq.read_table(p).to_pydict() for m, p in tables.items()}
     out = {"split": SPLIT, "bootstrap": {"B": B, "seed": seed, "source": source}, "models": {}}
     for m, d in data.items():

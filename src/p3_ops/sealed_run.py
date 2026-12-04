@@ -30,7 +30,8 @@ from . import _tbcore_adapter as shared
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def run(split, *, dataset="tbx11k", model_id, full_model_id=None, paths=None, out_root=None, token_dir=None):
+def run(split, *, dataset="tbx11k", model_id, full_model_id=None, paths=None, out_root=None, token_dir=None,
+        regional_bundle=None):
     model_ids = [model_id] + ([full_model_id] if full_model_id else [])
     if any(not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", mid) for mid in model_ids):
         raise ValueError("Unsafe model id")
@@ -48,7 +49,7 @@ def run(split, *, dataset="tbx11k", model_id, full_model_id=None, paths=None, ou
                                         "--", *code_paths], text=True).strip()
     if dirty or untracked:
         raise PermissionError("Commit reviewed code and decisions before a sealed run; token SHA must identify the code")
-    paths = paths or DataPaths.default()
+    paths = paths or DataPaths.default(require_release=True)
     out_root = Path(out_root or ROOT / "artifacts/p3")
     gate = Path(token_dir or ROOT / "artifacts/p4/gate")
     if split == "challenge_test":
@@ -65,7 +66,13 @@ def run(split, *, dataset="tbx11k", model_id, full_model_id=None, paths=None, ou
     info = detector.detector_info()  # verifies checkpoint before consuming a token
     if info.get("mock") or not info.get("locked"):
         raise PermissionError("Sealed export requires the real locked detector")
-    explainer = xai.explainer()  # requires a real P2 provider before the token is consumed
+    regional = regional_bundle is not None
+    if regional:
+        from p3_xai.regional import load_approved
+
+        explainer = load_approved(Path(regional_bundle), model_id)
+    else:
+        explainer = xai.explainer()  # requires a real P2 provider before the token is consumed
     explainers = {model_id: explainer}
     if full_model_id:
         from p3_xai.gradcam import GradCamExplainer
@@ -76,9 +83,11 @@ def run(split, *, dataset="tbx11k", model_id, full_model_id=None, paths=None, ou
         if loaded_id != mid:
             raise PermissionError(f"Loaded explanation model {loaded_id!r} does not match registered model {mid!r}")
         explanation_specs[mid] = loaded.spec.as_record()
+    if regional:
+        explanation_specs[model_id]["regional_approval"] = explainer.approval
     # Provider/specification errors must occur before the single-use token is consumed.
     json.dumps(explanation_specs, allow_nan=False)
-    if split != "challenge_test" and not (paths.root / f"data/boxes/v1/coco_{split}_full.json").is_file():
+    if split != "challenge_test" and not paths.full_boxes(split).is_file():
         raise FileNotFoundError("All original full-image boxes are required for sealed localisation")
     sha = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
     audit_path = out_root / "sealed" / f"{split}.json"
@@ -94,10 +103,17 @@ def run(split, *, dataset="tbx11k", model_id, full_model_id=None, paths=None, ou
             images, skipped = split_images(paths, split, dataset, margin, clahe)
             if not images:
                 raise ValueError("No readable images in the selected sealed split")
+            from p3_xai.classifier_preprocessing import classifier_preprocessing
+
+            classifier_margin, classifier_clahe = (None, False) if regional else classifier_preprocessing()
+            classifier_images, _ = split_images(paths, split, dataset, classifier_margin, classifier_clahe)
+            classifier_inputs = {iid: (path, crop) for iid, path, crop in classifier_images}
+            if classifier_inputs.keys() != {iid for iid, _, _ in images}:
+                raise ValueError("Classifier input images do not match the detector cohort")
             # Challenge labels/boxes are withheld. Export predictions and heatmaps
             # without trying to manufacture or read challenge ground truth.
-            gt = {} if split == "challenge_test" else original_boxes(paths, split)
-            with paths.splits.open(newline="") as f:
+            gt = {} if split == "challenge_test" else original_boxes(paths, split, required=True)
+            with paths.open_splits() as f:
                 labels = {r["image_id"]: r for r in csv.DictReader(f) if r["split"] == split}
             entries, rows = [], {mid: [] for mid in model_ids}
             heatmap_paths = []
@@ -105,6 +121,9 @@ def run(split, *, dataset="tbx11k", model_id, full_model_id=None, paths=None, ou
                 img = np.asarray(Image.open(path).convert("L"), dtype=np.uint8)
                 result = detector.detect(img, crop)
                 entries.append(c10.entry(iid, crop, result.boxes_full512, result.scores, info["conf_threshold"]))
+                classifier_path, classifier_crop = classifier_inputs[iid]
+                with Image.open(classifier_path) as classifier_image:
+                    classifier_img = np.asarray(classifier_image.convert("L"), dtype=np.uint8)
                 boxes = gt.get(iid, {}).get("boxes", [])
                 subtype = None
                 if len(boxes):
@@ -115,8 +134,15 @@ def run(split, *, dataset="tbx11k", model_id, full_model_id=None, paths=None, ou
                     if subtype is None:
                         raise ValueError(f"{iid}: unknown localisation subtype")
                 for mid, loaded in explainers.items():
-                    model_crop = [0, 0, 512, 512] if mid == full_model_id else crop
-                    heatmap = xai.explain(img, crop) if mid == model_id else loaded(img, model_crop)
+                    if mid == model_id and regional:
+                        model_crop = [0, 0, 512, 512]
+                        heatmap = loaded(classifier_img)
+                    elif mid == model_id:
+                        model_crop = classifier_crop
+                        heatmap = xai.explain(classifier_img, model_crop)
+                    else:
+                        model_crop = [0, 0, 512, 512]
+                        heatmap = loaded(classifier_img, model_crop)
                     hp = c11.heatmap_path(out_root / "xai", mid, split, iid)
                     hp.parent.mkdir(parents=True, exist_ok=True)
                     np.save(hp, heatmap)
@@ -148,9 +174,11 @@ def main():
     ap.add_argument("--split", choices=("internal_test", "challenge_test", "external_test"), required=True)
     ap.add_argument("--model-id", required=True)
     ap.add_argument("--full-model-id", help="Registered full-image comparator, exported under the same token")
+    ap.add_argument("--regional-bundle", type=Path, help="P2 v2 bundle pinned by a reviewed regional D19")
     ap.add_argument("--dataset", default="tbx11k")
     a = ap.parse_args()
-    print(run(a.split, dataset=a.dataset, model_id=a.model_id, full_model_id=a.full_model_id))
+    print(run(a.split, dataset=a.dataset, model_id=a.model_id, full_model_id=a.full_model_id,
+              regional_bundle=a.regional_bundle))
 
 
 if __name__ == "__main__":

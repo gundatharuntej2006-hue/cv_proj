@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import html
+import io
 import json
 import sys
 from pathlib import Path
@@ -21,7 +23,8 @@ import numpy as np
 from PIL import Image
 
 from p3_det import decisions as dec
-from p3_det.data.config import DataPaths, resolve_preprocessing
+from p3_det.data.config import DataPaths
+from .classifier_preprocessing import classifier_preprocessing
 
 SEED = 20261009
 PER_CELL = 10
@@ -93,7 +96,7 @@ def load_c12(path: Path) -> list[dict]:
 
 
 def load_c01(paths: DataPaths) -> dict[str, dict]:
-    with open(paths.splits, newline="") as f:
+    with paths.open_splits() as f:
         return {r["image_id"]: r for r in csv.DictReader(f) if r["split"] == SPLIT}
 
 
@@ -129,7 +132,8 @@ def boxes_from_c10(path: Path) -> Callable[[str], list]:
 
 def render(selection: list[dict], *, paths: DataPaths | None = None, out_dir: Path = OUT_DIR,
            decisions_dir: Path | None = None, heatmap_fn: Callable | None = None,
-           boxes_fn: Callable | None = None) -> Path:
+           boxes_fn: Callable | None = None, full_frame: bool = False,
+           case_index: list[dict] | None = None) -> Path:
     """40 overlays (P3-11 renderer) + review_sheet.html. Defaults: R3 explain() for heatmaps; C10 boxes
     (or R3 detect() if the C10 development file does not exist)."""
     import pyarrow.parquet as pq
@@ -138,25 +142,99 @@ def render(selection: list[dict], *, paths: DataPaths | None = None, out_dir: Pa
 
     from . import api as xai_api
     paths = paths or DataPaths.default()
-    margin, clahe, _ = resolve_preprocessing(decisions_dir=decisions_dir)
-    man = {r["image_id"]: r for r in pq.read_table(paths.manifest).to_pylist()}
-    roi = {r["image_id"]: r for r in pq.read_table(paths.lung_roi).to_pylist() if abs(r["margin"] - margin) < 1e-6}
+    margin, clahe = (None, False) if full_frame else classifier_preprocessing(decisions_dir)
+    man = {r["image_id"]: r for r in pq.read_table(paths.manifest_source()).to_pylist()}
+    roi = {}
+    if not full_frame:
+        roi = {r["image_id"]: r for r in pq.read_table(paths.parquet_source("c05", paths.lung_roi)).to_pylist()
+               if abs(r["margin"] - margin) < 1e-6}
     heatmap_fn = heatmap_fn or xai_api.explain
     if boxes_fn is None and C10_PATH.exists():
         c10_boxes = boxes_from_c10(C10_PATH)
         boxes_fn = lambda img, crop, iid: c10_boxes(iid)  # noqa: E731
-    boxes_fn = boxes_fn or (lambda img, crop, iid: det_api.detect(img, crop))
+    if boxes_fn is None:
+        if full_frame:
+            boxes_fn = lambda img, crop, iid: []  # Pre-lock guide review can run before C10.
+        else:
+            boxes_fn = lambda img, crop, iid: det_api.detect(img, crop)
     out_dir.mkdir(parents=True, exist_ok=True)
     for r in selection:
         iid = r["image_id"]
         rel = Path(man[iid]["path_img512_clahe"] if clahe else man[iid]["path_img512"])
-        img = np.asarray(Image.open(rel if rel.is_absolute() else paths.root / rel).convert("L"))
-        ro = roi[iid]
-        crop = [ro["crop_x0"], ro["crop_y0"], ro["crop_x1"], ro["crop_y1"]]
+        raw = (rel if rel.is_absolute() else paths.root / rel).read_bytes()
+        with Image.open(io.BytesIO(raw)) as source:
+            img = np.asarray(source.convert("L"))
+        crop = [0, 0, 512, 512]
+        if not full_frame:
+            ro = roi[iid]
+            crop = [ro["crop_x0"], ro["crop_y0"], ro["crop_x1"], ro["crop_y1"]]
         r["overlay"] = f"{r['review_no']}_{iid}.png"
+        overlay = out_dir / r["overlay"]
         xai_api.render_overlay_to(img, heatmap_fn(img, crop), boxes_fn(img, crop, iid),
-                               out_path=out_dir / r["overlay"], case_id=iid)
+                               out_path=overlay, case_id=iid)
+        if case_index is not None:
+            case_index.append({"review_no": r["review_no"], "image_id": iid, "cell": r["cell"],
+                               "input_sha256": hashlib.sha256(raw).hexdigest(),
+                               "overlay": overlay.name,
+                               "output_sha256": hashlib.sha256(overlay.read_bytes()).hexdigest()})
     return write_sheet(selection, out_dir)
+
+
+def package(paths: DataPaths, c12: Path, c10: Path, bundle: Path, out_dir: Path) -> Path:
+    """Prepare the private 40-case packet from the reviewed development inputs."""
+    from p3_det.c10 import validate_c10
+
+    if paths.release is None:
+        raise ValueError("Guide review requires a verified P1 release")
+    if out_dir.exists():
+        raise FileExistsError(out_dir)
+    c12_digest = hashlib.sha256(c12.read_bytes()).hexdigest()
+    eligible_rows = eligible(load_c12(c12), load_c01(paths))
+    selection = select(eligible_rows)
+    ids = {row["image_id"] for row in selection}
+    if len(selection) != 40 or len(ids) != 40:
+        raise ValueError(f"Guide review requires 40 distinct development cases, found {len(ids)}")
+    if not c10.name.startswith("detections_tbx11k_development_"):
+        raise ValueError("Guide review requires TBX11K development C10")
+    validate_c10(c10)
+    c10_bytes = c10.read_bytes()
+    detections = json.loads(c10_bytes)
+    by_id = {row["image_id"]: row["boxes"] for row in detections["images"]}
+    if ids - by_id.keys():
+        raise ValueError("Development C10 must cover all 40 selected cases")
+    threshold = detections["conf_threshold"]
+    from p2_cls.pipeline_v2 import load_bundle_v2
+    from .regional import RegionalExplainer, TARGET
+
+    explainer = RegionalExplainer(load_bundle_v2(bundle))
+    if explainer.module.head.out_features != 5:
+        raise ValueError("Guide review requires the five-seed regional classifier")
+    if {row.get("model_id") for row in eligible_rows} != {explainer.module.model_id}:
+        raise ValueError("Development C12 model ID must match the reviewed regional bundle")
+    selection_path = write_selection(selection, out_dir)
+    rows: list[dict] = []
+
+    def case_boxes(image, crop, image_id):
+        return [{"xyxy": box[:4], "score": box[4]} for box in by_id[image_id] if box[4] >= threshold]
+
+    sheet = render(selection, paths=paths, out_dir=out_dir, heatmap_fn=lambda img, crop: explainer(img),
+                   boxes_fn=case_boxes, full_frame=True, case_index=rows)
+    index = {
+        "status": "awaiting_guide_review", "split": SPLIT, "n": len(rows),
+        "seed": SEED, "selection_rule": "docs/p3_gradcam_review.md#1-case-selection-rule",
+        "release_index_sha256": paths.release.sha256, "c12_sha256": c12_digest,
+        "c10_sha256": hashlib.sha256(c10_bytes).hexdigest(),
+        "selection_sha256": hashlib.sha256(selection_path.read_bytes()).hexdigest(),
+        "review_sheet_sha256": hashlib.sha256(sheet.read_bytes()).hexdigest(),
+        "model_id": explainer.module.model_id, "detector_model_id": detections["model_id"],
+        "detector_threshold": threshold, "target": TARGET, "gradcam_spec": explainer.spec.as_record(),
+        "bundle_sha256": {name: hashlib.sha256((bundle / name).read_bytes()).hexdigest()
+                          for name in ("bundle.json", "head.npz")},
+        "cases": rows,
+    }
+    index_path = out_dir / "case_index.json"
+    index_path.write_text(json.dumps(index, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+    return index_path
 
 
 def _label(tb: int, category: str) -> str:
@@ -225,19 +303,35 @@ def write_sheet(selection: list[dict], out_dir: Path) -> Path:
 def main(argv=None) -> int:
     import os
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["select", "render"])
+    ap.add_argument("cmd", choices=["select", "render", "package"])
+    ap.add_argument("--regional-bundle", type=Path, help="Use the regional pre-fusion logit for guide review")
+    ap.add_argument("--c12", type=Path, help="P4 development triage table for the reviewed model")
+    ap.add_argument("--c10", type=Path, help="Approved development C10 for the guide packet")
+    ap.add_argument("--out", type=Path, help="New private local directory for the guide packet")
     a = ap.parse_args(argv)
-    paths = DataPaths.default()
+    if a.cmd == "package":
+        if not all((a.regional_bundle, a.c12, a.c10, a.out)):
+            ap.error("package requires --regional-bundle, --c12, --c10 and --out")
+        print(package(DataPaths.default(require_release=True), a.c12, a.c10, a.regional_bundle, a.out))
+        return 0
+    paths = DataPaths.default(require_release=a.regional_bundle is not None)
     c12 = C12_PATH if os.environ.get("TB_MOCK") != "1" else \
         dec.REPO / "mock" / "artifacts" / "p4" / "triage" / "triage_tbx11k_development_v1.parquet"
     if a.cmd == "select":
-        sel = select(eligible(load_c12(c12), load_c01(paths)))
+        sel = select(eligible(load_c12(a.c12 or c12), load_c01(paths)))
         p = write_selection(sel, OUT_DIR)
         cells = {n: sum(r["cell"] == n for r in sel) for n, _, _ in CELLS}
         print(f"selected {len(sel)} cases {cells} -> {p}")
         return 0
     sel = read_selection(OUT_DIR / "selection.csv")
-    sheet = render(sel, paths=paths)
+    if a.regional_bundle:
+        from p2_cls.pipeline_v2 import load_bundle_v2
+        from .regional import RegionalExplainer
+
+        explainer = RegionalExplainer(load_bundle_v2(a.regional_bundle))
+        sheet = render(sel, paths=paths, heatmap_fn=lambda image, crop: explainer(image), full_frame=True)
+    else:
+        sheet = render(sel, paths=paths)
     print(f"{len(sel)} overlays + {sheet}")
     return 0
 

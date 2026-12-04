@@ -46,6 +46,7 @@ class TriagePipelineOrchestrator:
         r2_gate_module: Optional[Any] = None,
         r3_det_module: Optional[Any] = None,
         r3_xai_module: Optional[Any] = None,
+        r3_detector_input_provider: Optional[Any] = None,
     ):
         self.temperature = float(temperature)
         self.t_lower = float(t_lower)
@@ -58,6 +59,7 @@ class TriagePipelineOrchestrator:
         self.r2_gate = r2_gate_module
         self.r3_det = r3_det_module
         self.r3_xai = r3_xai_module
+        self.r3_detector_input_provider = r3_detector_input_provider
 
     @staticmethod
     def _generate_case_id(file_path: str | Path) -> str:
@@ -259,13 +261,18 @@ class TriagePipelineOrchestrator:
 
         try:
             if self.r3_det is not None and hasattr(self.r3_det, "detect"):
-                det_res = self.r3_det.detect(img512, crop_box)
                 if hasattr(self.r3_det, "detector_info"):
                     info = self.r3_det.detector_info()
                     det_model_id = info["model_id"]
                     threshold = float(info["conf_threshold"])
+                    if info.get("locked") and not info.get("mock") and self.r3_detector_input_provider is None:
+                        raise ValueError("Locked R3 detector requires its D24 input provider")
                 else:
                     threshold = self.det_conf_threshold
+                det_img, det_crop = img512, crop_box
+                if self.r3_detector_input_provider is not None:
+                    det_img, det_crop = self.r3_detector_input_provider(img512)
+                det_res = self.r3_det.detect(det_img, det_crop)
                 det_model_id = getattr(det_res, "model_id", det_model_id)
                 raw_boxes = getattr(det_res, "boxes_full512", [])
                 scores = getattr(det_res, "scores", [])

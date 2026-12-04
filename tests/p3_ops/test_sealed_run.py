@@ -59,7 +59,9 @@ def test_runner_refuses_mock_before_accessing_data(monkeypatch, tmp_path):
 
 @pytest.mark.parametrize("split", ["internal_test", "challenge_test"])
 @pytest.mark.parametrize("with_comparator", [False, True])
-def test_runner_exports_audited_artifacts_without_inventing_challenge_ground_truth(tmp_path, monkeypatch, split, with_comparator):
+@pytest.mark.parametrize("use_regional", [False, True])
+def test_runner_exports_audited_artifacts_without_inventing_challenge_ground_truth(
+        tmp_path, monkeypatch, split, with_comparator, use_regional):
     import hashlib
     from types import SimpleNamespace
     import numpy as np
@@ -69,6 +71,7 @@ def test_runner_exports_audited_artifacts_without_inventing_challenge_ground_tru
     from p3_det.result import DetResult
     from p3_xai import export_c11
     from p3_xai import gradcam
+    from p3_xai import regional
 
     monkeypatch.delenv("TB_MOCK", raising=False)
     monkeypatch.delenv("TB_DET_ALLOW_UNLOCKED", raising=False)
@@ -77,7 +80,7 @@ def test_runner_exports_audited_artifacts_without_inventing_challenge_ground_tru
                         lambda args, **kw: "abc" if "rev-parse" in args else "")
     monkeypatch.setattr(ad, "validate_gate", lambda: None)
     monkeypatch.setattr(export_c11, "check_registry", lambda models: "D14")
-    monkeypatch.setattr(runner, "resolve_preprocessing", lambda: (0.1, False, False))
+    monkeypatch.setattr(runner, "resolve_preprocessing", lambda: (0.1, use_regional, False))
     monkeypatch.setattr(runner.detector, "detector_info", lambda: {
         "model_id": "test_detector", "conf_threshold": 0.5, "input_size": 512,
         "locked": True, "mock": False})
@@ -101,8 +104,26 @@ def test_runner_exports_audited_artifacts_without_inventing_challenge_ground_tru
     monkeypatch.setattr(export_c11, "p2_provider", lambda mid, role: lambda: SimpleNamespace(model_id=mid))
     monkeypatch.setattr(gradcam, "GradCamExplainer", FullExplainer)
     image_path = tmp_path / "image.png"
-    Image.new("L", (512, 512)).save(image_path)
-    monkeypatch.setattr(runner, "split_images", lambda *args: ([("tb0001", image_path, [0, 0, 512, 512])], 0))
+    original_path = tmp_path / "original.png"
+    Image.new("L", (512, 512), color=2).save(image_path)
+    Image.new("L", (512, 512), color=1).save(original_path)
+    monkeypatch.setattr(runner, "split_images", lambda *args: (
+        [("tb0001", image_path if args[-1] else original_path, [1, 1, 512, 512])], 0))
+    regional_calls = []
+
+    class Regional:
+        module = SimpleNamespace(model_id="test_classifier")
+        spec = SimpleNamespace(as_record=lambda: {"fixture": "regional"})
+        approval = {"decision_id": "D19"}
+
+        def __call__(self, image):
+            regional_calls.append(int(image[0, 0]))
+            return np.ones((512, 512), np.float16)
+
+    if not use_regional:
+        heatmap = np.zeros((512, 512), np.float16)
+        heatmap[1:, 1:] = 1
+        monkeypatch.setattr(runner.xai, "explain", lambda *args: heatmap)
     paths = DataPaths(tmp_path)
     paths.splits.parent.mkdir(parents=True)
     paths.splits.write_text("image_id,split,category\ntb0001," + split +
@@ -119,13 +140,27 @@ def test_runner_exports_audited_artifacts_without_inventing_challenge_ground_tru
         prior.write_text(json.dumps({"status": "complete"}))
     gate = tmp_path / "gate"
     gate.mkdir()
-    (gate / f"token_{split}.json").write_text(json.dumps(
+    token_path = gate / f"token_{split}.json"
+    token_path.write_text(json.dumps(
         {"token_id": "test", "split": split, "git_sha": "abc", "consumed": False}))
+    if use_regional:
+        def reject_unapproved(*args):
+            raise PermissionError("reviewed D19 required")
+
+        monkeypatch.setattr(regional, "load_approved", reject_unapproved)
+        with pytest.raises(PermissionError, match="reviewed D19"):
+            runner.run(split, model_id="test_classifier", paths=paths, out_root=out,
+                       token_dir=gate, regional_bundle=tmp_path)
+        assert json.loads(token_path.read_text())["consumed"] is False
+        monkeypatch.setattr(regional, "load_approved", lambda *args: Regional())
     audit = json.loads(runner.run(split, model_id="test_classifier", paths=paths,
                                   full_model_id="test_full" if with_comparator else None,
-                                  out_root=out, token_dir=gate).read_text())
+                                  out_root=out, token_dir=gate,
+                                  regional_bundle=tmp_path if use_regional else None).read_text())
     assert audit["status"] == "complete"
-    assert audit["explanation_spec"] == {"fixture": "synthetic"}
+    assert audit["explanation_spec"] == ({"fixture": "regional", "regional_approval": {"decision_id": "D19"}}
+                                         if use_regional else {"fixture": "synthetic"})
+    assert regional_calls == ([1] if use_regional else [])
     assert audit["localisation_evaluable"] == (split == "internal_test")
     assert len(audit["artifact_sha256"]) == (5 if with_comparator else 3)
     assert full_calls == ([[0, 0, 512, 512]] if with_comparator else [])

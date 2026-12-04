@@ -12,7 +12,9 @@ from __future__ import annotations
 import sys
 import hashlib
 import json
+import os
 import subprocess
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -41,8 +43,9 @@ def build(out: Path = OUT, repo: Path = REPO) -> Path:
     if bad:
         raise RuntimeError(f"unexpected file types in the bundle: {bad}")
     out.parent.mkdir(parents=True, exist_ok=True)
+    contents = {p.relative_to(repo).as_posix(): p.read_bytes() for p in files}
     manifest = {"format": "p3_code_snapshot_v1", "files": {
-        p.relative_to(repo).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in files},
+        name: hashlib.sha256(raw).hexdigest() for name, raw in contents.items()},
         "note": "Configuration snapshot; does not establish decision approval or pre-registration"}
     try:
         manifest["git_sha"] = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
@@ -50,11 +53,32 @@ def build(out: Path = OUT, repo: Path = REPO) -> Path:
             ["git", "-C", str(repo), "status", "--porcelain"], text=True).strip())
     except (OSError, subprocess.CalledProcessError):
         manifest["git_sha"], manifest["working_tree_dirty"] = None, None
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
-        for p in files:
-            z.write(p, p.relative_to(repo).as_posix())
-        z.writestr("p3_bundle_manifest.json", json.dumps(manifest, indent=2))
+    with tempfile.NamedTemporaryFile(dir=out.parent, suffix=".zip", delete=False) as f:
+        temporary = Path(f.name)
+    try:
+        with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as archive:
+            for name, raw in contents.items():
+                archive.writestr(name, raw)
+            archive.writestr("p3_bundle_manifest.json", json.dumps(manifest, indent=2))
+        os.replace(temporary, out)
+    finally:
+        temporary.unlink(missing_ok=True)
     return out
+
+
+def verify(repo: Path) -> dict:
+    """Verify the extracted files before a notebook uses a bundled snapshot."""
+    manifest = json.loads((repo / "p3_bundle_manifest.json").read_text(encoding="utf-8"))
+    if not isinstance(manifest, dict) or manifest.get("format") != "p3_code_snapshot_v1":
+        raise ValueError("Unsupported P3 code snapshot")
+    expected = manifest.get("files")
+    paths = {p.relative_to(repo).as_posix(): p for p in bundle_files(repo) if p.is_file()}
+    if not isinstance(expected, dict) or paths.keys() != expected.keys():
+        raise ValueError("P3 code snapshot files differ from the manifest")
+    for name, path in paths.items():
+        if hashlib.sha256(path.read_bytes()).hexdigest() != expected[name]:
+            raise ValueError(f"P3 code snapshot hash mismatch: {name}")
+    return manifest
 
 
 def main() -> int:

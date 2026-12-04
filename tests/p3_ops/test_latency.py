@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import copy
 import csv
+import hashlib
+import json
 import sys
 from pathlib import Path
 
@@ -105,6 +107,47 @@ def test_development_inputs_only_and_seeded(tmp_path):
     assert all(p.relative_to(root / "data" / "raw" / "tbx11k").as_posix() in dev for p in a)
     with pytest.raises(RuntimeError, match="need"):
         latency.development_inputs(500, root=root)
+
+
+def test_gpu_release_reports_provenance_without_case_details(tmp_path, monkeypatch):
+    pytest.importorskip("pyarrow")
+    from p3_det.data.config import DataPaths
+    from p3_det.data.fake_p1 import make_fake_p1_tree
+
+    root = make_fake_p1_tree(tmp_path / "p1", n_per_split=6)
+    paths = DataPaths(root)
+    files = {
+        key: {"path": path.relative_to(root).as_posix(), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+        for key, path in (("c01", paths.splits), ("c04", paths.manifest))
+    }
+    index = tmp_path / "release.json"
+    index.write_text(json.dumps({"format": "tbx11k_release_v1", "files": files}), encoding="utf-8")
+    monkeypatch.delenv("TB_MOCK", raising=False)
+    monkeypatch.setenv("TB_DATA_ROOT", str(root))
+    monkeypatch.setenv("TB_P1_RELEASE_INDEX", str(index))
+    monkeypatch.setattr(latency, "N_MEASURE", 2)
+    monkeypatch.setattr(latency, "_force_mode", lambda mode: None)
+    monkeypatch.setattr(latency, "machine_description", lambda mode: "fixture")
+    commit = "f" * 40
+    monkeypatch.setattr(latency, "git_sha", lambda: commit)
+    for path in latency.development_inputs(5, require_release=True):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+
+    out = tmp_path / "local"
+    batch = fake_run_batch()
+    with pytest.raises(ValueError, match="--out-dir"):
+        latency.run("gpu", run_batch=batch)
+    with pytest.raises(ValueError, match="outside OneDrive"):
+        latency.run("cpu", run_batch=batch, out_dir=tmp_path / "OneDrive" / "E6")
+    summary = latency.run("gpu", run_batch=batch, out_dir=out)
+    assert len(batch.calls) == 5 and summary.n_images == 2
+    with (out / "e6_gpu.csv").open(newline="") as f:
+        rows = list(csv.DictReader(f))
+    assert all(row["c01_version"] == "v1" and row["git_sha"] == commit and "case_id" not in row for row in rows)
+    markdown = (out / "e6_gpu.md").read_text(encoding="utf-8")
+    assert f"C01 version `v1`, pipeline commit `{commit}`" in markdown
+    assert all(str(call[0]) not in markdown for call in batch.calls)
 
 
 def test_missing_r4_and_gpu_guard(monkeypatch):

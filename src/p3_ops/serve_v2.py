@@ -1,7 +1,7 @@
 """Launch Atul's existing v2 service with the opt-in P3 detector bridge.
 
 python -m p3_ops.serve_v2 --p2-root PATH --input-provider module:function
-The provider returns (D08-prepared uint8 full512 image, D09 crop_box).
+The provider returns (D24-prepared uint8 full512 image, D24 crop_box).
 Use a checkout containing Atul's pipeline_v2.py and scripts/serve_v2.py.
 """
 import argparse
