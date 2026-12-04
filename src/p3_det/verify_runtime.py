@@ -46,7 +46,7 @@ def verify(*, device="cuda", source=None, out=None, paths=None):
         raise RuntimeError("CUDA is required; no CPU substitution for the GPU acceptance test")
     margin, clahe, provisional = resolve_preprocessing()
     if provisional:
-        raise PermissionError("Runtime acceptance requires locked D08/D09")
+        raise PermissionError("Runtime acceptance requires locked D24")
     info = api.detector_info()
     if info.get("mock") or info.get("locked") is not True:
         raise PermissionError("Runtime acceptance requires a real locked detector")
@@ -57,7 +57,7 @@ def verify(*, device="cuda", source=None, out=None, paths=None):
         if doc[key] != info[key]:
             raise ValueError(f"C10 {key} differs from the loaded detector")
     expected = {row["image_id"]: row for row in doc["images"]}
-    items, _ = split_images(paths or DataPaths.default(), "development", "tbx11k", margin, clahe)
+    items, _ = split_images(paths or DataPaths.default(require_release=True), "development", "tbx11k", margin, clahe)
     if len(items) < 50:
         raise ValueError("At least 50 readable development images are required")
     items = [items[int(i)] for i in np.random.default_rng(0).choice(len(items), size=50, replace=False)]

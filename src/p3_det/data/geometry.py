@@ -46,7 +46,7 @@ def clip_boxes(boxes, width: float, height: float, min_size: float = 1.0,
     c[:, [0, 2]] = c[:, [0, 2]].clip(0, width)
     c[:, [1, 3]] = c[:, [1, 3]].clip(0, height)
     w, h = c[:, 2] - c[:, 0], c[:, 3] - c[:, 1]
-    keep = (w >= min_size) & (h >= min_size)
+    keep = (w > 0) & (h > 0) & (w >= min_size) & (h >= min_size)
     if min_visible > 0:
         keep &= (w * h) >= min_visible * np.maximum(area, 1e-12)
     return c[keep], keep

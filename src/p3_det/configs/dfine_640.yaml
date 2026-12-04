@@ -12,8 +12,8 @@ model:
 
 schedule:
   seed: 0
-  epochs: null                                 # set from the P3-01 T4 run (docs/p3_dfine_feasibility.md); training refuses while null
-  batch_size: null                             # min(chosen batch at 512, at 640) from docs/p3_dfine_feasibility.md
+  epochs: 75                                   # P3-01 Kaggle T4 run 2026-12-03: same epochs for 512 and 640 (p3_det.fill_training_config)
+  batch_size: 16                               # P3-01 Kaggle T4 run 2026-12-03: common batch for 512 and 640 (p3_det.fill_training_config)
   eval_batch_size: 16
   num_workers: 2
   amp: true
@@ -22,8 +22,8 @@ schedule:
   multiscale_stop_epoch: null                  # null = about the last 10% of epochs at the native size, as D-FINE does
 
 data:
-  margin: null                                 # null -> locked D09, else PROVISIONAL 0.10
-  clahe: null                                  # null -> locked D08, else PROVISIONAL off
+  margin: null                                 # null -> locked D24, else PROVISIONAL 0.10
+  clahe: null                                  # null -> locked D24, else PROVISIONAL off
   augment:
     scale: [0.9, 1.1]
     translate: 0.05

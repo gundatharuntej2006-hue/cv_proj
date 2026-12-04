@@ -82,8 +82,9 @@ def make_fake_p1_tree(root: str | Path, n_per_split: int = 12, seed: int = 0, *,
                 img_id = len(doc["images"]) + 1
                 doc["images"].append({"id": img_id, "file_name": iid, "width": 512, "height": 512})
                 for x0, y0, x1, y1 in lesions:
+                    bbox = [x0, y0, x1 - x0, y1 - y0]
                     doc["annotations"].append({"id": len(doc["annotations"]) + 1, "image_id": img_id,
-                                               "category_id": 1, "bbox": [x0, y0, x1 - x0, y1 - y0],
+                                               "category_id": 1, "bbox": bbox, "orig_bbox_512": bbox,
                                                "area": (x1 - x0) * (y1 - y0), "iscrowd": 0,
                                                "tb_subtype": "active"})
             rel = f"data/processed/v1/tbx11k/img512/{iid}.png"
@@ -119,9 +120,11 @@ def make_fake_p1_tree(root: str | Path, n_per_split: int = 12, seed: int = 0, *,
                     c = [max(bx0, cx0) - cx0, max(by0, cy0) - cy0, min(bx1, cx1) - cx0, min(by1, cy1) - cy0]
                     if c[2] <= c[0] or c[3] <= c[1]:
                         continue                          # fully outside: C06 drops it
+                    area = (c[2] - c[0]) * (c[3] - c[1])
                     doc["annotations"].append({
                         "id": ann_id, "image_id": img_id, "bbox": [c[0], c[1], c[2] - c[0], c[3] - c[1]],
-                        "area": (c[2] - c[0]) * (c[3] - c[1]), "category_id": 1, "iscrowd": 0,
+                        "area": area, "category_id": 1, "iscrowd": 0,
+                        "visible_frac": area / ((bx1 - bx0) * (by1 - by0)),
                         "tb_subtype": "active", "orig_bbox_512": [bx0, by0, bx1 - bx0, by1 - by0],
                         "clipped": c != [bx0 - cx0, by0 - cy0, bx1 - cx0, by1 - cy0]})
                     ann_id += 1

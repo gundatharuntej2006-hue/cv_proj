@@ -41,12 +41,22 @@ def test_final_training_and_preflight_require_a_detector_protocol(tmp_path, monk
 
     monkeypatch.setattr(setup, "setup", no_checkout)
     checks = {c["check"]: c for c in preflight.inspect(tmp_path, check_cuda=False, stage="training")}
-    assert not checks["detector preprocessing protocol"]["ready"]
-    assert "P2 D08/D09 apply to classification" in checks["detector preprocessing protocol"]["detail"]
+    assert not checks["D24 review and history"]["ready"]
+    assert not checks["P1 release index"]["ready"]
+    study = {c["check"]: c for c in preflight.inspect(tmp_path, check_cuda=False, stage="study")}
+    assert not study["D21 bootstrap"]["ready"]
+    assert "D24 review and history" not in study
 
-    monkeypatch.setattr(training, "REPO", tmp_path)
+    from p3_det.data.config import RELEASE_INDEX
+
+    index = tmp_path / RELEASE_INDEX
+    index.parent.mkdir(parents=True)
+    index.write_text('{"format": "tbx11k_release_v1", "files": {}}')
+    monkeypatch.setenv("TB_DATA_ROOT", str(tmp_path))
+    monkeypatch.setenv("TB_DECISIONS_DIR", str(decision_dir))
+    monkeypatch.delenv("TB_P1_RELEASE_INDEX", raising=False)
     monkeypatch.delenv("TB_MOCK", raising=False)
     with pytest.raises(SystemExit) as exc:
         training.main(["--config", "dfine_512.yaml"])
     assert exc.value.code == 2
-    assert "agreed detector preprocessing protocol" in capsys.readouterr().err
+    assert "Final training requires locked D24" in capsys.readouterr().err

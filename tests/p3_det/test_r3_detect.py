@@ -188,8 +188,9 @@ def test_export_refuses_other_splits(setup, split):
 def test_export_refuses_preprocessing_mismatch(setup, tmp_path):
     dd = tmp_path / "dec"
     dd.mkdir()
-    (dd / "p2_crop_margin.json").write_text(json.dumps({"value": {"margin": 0.05}, "locked": True}))
-    (dd / "p2_clahe.json").write_text(json.dumps({"value": {"clahe": False}, "locked": True}))
+    from test_det_data import write_locked_d24
+
+    write_locked_d24(dd, margin=0.05, clahe=False)
     with pytest.raises(RuntimeError, match="trained with margin"):
         export_c10.export("development", paths=DataPaths(setup["data"]), out_dir=tmp_path, decisions_dir=dd)
 

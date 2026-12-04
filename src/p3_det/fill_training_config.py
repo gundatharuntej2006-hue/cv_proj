@@ -1,7 +1,7 @@
-"""P3-01 -> P3-06: turn the pasted Kaggle T4 feasibility JSON into batch_size and epochs.
+"""P3-01 -> P3-06: turn Kaggle T4 feasibility JSON into batch_size and epochs.
 
 The last cell of notebooks/p3/p3_01_dfine_feasibility.ipynb prints one JSON block (``paste_block``).
-Save it to a file, then:
+Use that block or the raw notebook results JSON:
 
     python -m p3_det.fill_training_config --json t4.json --hours-per-session H            # shows the diff only
     python -m p3_det.fill_training_config --json t4.json --hours-per-session H --write    # saves it
@@ -62,6 +62,10 @@ def paste_block(results: dict, model: str | None = None) -> dict:
            "date_utc": env.get("timestamp_utc"), "peak_limit_gb": st["peak_limit_gb"],
            "n_mock": st["n_mock_images"], "n_train": st.get("n_train_for_extrapolation"),
            "n_dev": st.get("n_dev_for_extrapolation"), "sizes": {}}
+    if "code_snapshot" in results:
+        out["code_snapshot"] = results["code_snapshot"]
+    if st.get("probe_only"):
+        out["probe_only"] = True
     for r in (r for r in runs if r["model"] == model):
         peaks = {str(p["batch"]): (p["peak_reserved_gb"] if p["ok"] else "OOM") for p in r["probes"]}
         fit = r["chosen_batch"]
@@ -84,21 +88,35 @@ def paste_block(results: dict, model: str | None = None) -> dict:
 
 def _num(d: dict, key: str, where: str, *, positive: bool = True) -> float:
     v = d.get(key)
-    if isinstance(v, bool) or not isinstance(v, (int, float)) or (positive and not v > 0):
+    if (isinstance(v, bool) or not isinstance(v, (int, float))
+            or not math.isfinite(v) or (positive and not v > 0)):
         raise Refused(f"{where}.{key} must be a positive number, got {v!r}")
     return float(v)
 
 
 def load_paste(text: str) -> dict:
-    """Parse and validate the pasted block. Raises Refused with the first problem found."""
+    """Parse raw feasibility results or the compact notebook block and validate the schedule inputs."""
     if not text or not text.strip():
         raise Refused("no JSON given (empty input)")
     try:
         d = json.loads(text)
     except json.JSONDecodeError as e:
         raise Refused(f"malformed JSON: {e}") from None
+    if isinstance(d, dict) and "schema" not in d and {"env", "settings", "runs"} <= d.keys():
+        try:
+            models = {run["model"] for run in d["runs"]}
+            if len(models) != 1:
+                raise Refused("For a multi-model report, use the notebook's compact JSON for the selected model")
+            sizes = [run["size"] for run in d["runs"]]
+            if len(sizes) != len(set(sizes)):
+                raise Refused("Raw feasibility results repeat an input size")
+            d = paste_block(d, next(iter(models)))
+        except (KeyError, TypeError, AttributeError) as exc:
+            raise Refused(f"malformed raw feasibility results: {exc}") from None
     if not isinstance(d, dict) or d.get("schema") != SCHEMA:
-        raise Refused(f"not a P3-01 paste block (schema must be {SCHEMA!r})")
+        raise Refused(f"not P3-01 feasibility JSON (compact schema must be {SCHEMA!r})")
+    if d.get("probe_only") is True:
+        raise Refused("Memory probes alone cannot set the schedule. Supply a report with timed epochs.")
     for k, t in (("model", str), ("gpu", str), ("amp", bool), ("seed", int), ("sizes", dict)):
         if not isinstance(d.get(k), t) or (t is int and isinstance(d.get(k), bool)):
             raise Refused(f"field {k!r} missing or not {t.__name__}")
@@ -138,12 +156,13 @@ def choose_batch(d: dict) -> tuple[int, list[str]]:
     notes = [f"largest batch that fits: 512 -> {fits[512]}, 640 -> {fits[640]}; common batch_size = min = {b}"]
     for s in SIZES:
         peak = d["sizes"][str(s)]["peak_by_batch_gb"].get(str(b))
-        if not isinstance(peak, (int, float)) or isinstance(peak, bool) or peak > PEAK_LIMIT_GB:
+        if (not isinstance(peak, (int, float)) or isinstance(peak, bool) or not math.isfinite(peak)
+                or not 0 < peak <= PEAK_LIMIT_GB):
             raise Refused(f"batch {b} has no measured peak <= {PEAK_LIMIT_GB} GB at size {s} (got {peak!r})")
         notes.append(f"peak at batch {b}, size {s}: {peak} GB (<= {PEAK_LIMIT_GB} GB)")
         if d["sizes"][str(s)]["timed_at_batch"] != b:
-            notes.append(f"WARNING: size {s} was timed at batch {d['sizes'][str(s)]['timed_at_batch']}, not {b}; "
-                         "its seconds per epoch are approximate")
+            raise Refused(f"size {s} was timed at batch {d['sizes'][str(s)]['timed_at_batch']}; "
+                          f"time both sizes at the proposed common batch {b} before setting the schedule")
     ratio = max(fits.values()) / b
     if ratio >= DIFFER_A_LOT:
         big = max(fits, key=fits.get)
@@ -303,7 +322,7 @@ def plan(d: dict, hours_per_session: float, sessions_per_size: int, setup_minute
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--json", required=True, type=Path, help="file holding the pasted JSON block ('-' = stdin)")
+    ap.add_argument("--json", required=True, type=Path, help="raw results or compact JSON block ('-' = stdin)")
     ap.add_argument("--hours-per-session", required=True, type=float,
                     help="YOUR time budget per Kaggle session for one training run (no default on purpose)")
     ap.add_argument("--sessions-per-size", type=int, default=1, help="sessions you allow per input size (default 1)")

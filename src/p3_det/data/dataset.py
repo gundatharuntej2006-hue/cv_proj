@@ -1,7 +1,7 @@
 """P3-04: TBX11K detector dataset: lung crop on the fly, C06 boxes, resize, box-safe augmentation.
 
 Per sample:
-  1. read the C04 512x512 PNG (CLAHE variant per D08) and the C05 crop for the D09 margin;
+  1. read the C04 512x512 PNG and optional C05 crop selected by D24;
   2. take C06 ``orig_bbox_512`` boxes, shift into the crop, clip, drop boxes fully outside;
   3. resize crop -> input_size x input_size and scale the boxes;
   4. (train) box-safe augmentation, re-seeded per (seed, epoch, index) for reproducibility.
@@ -17,9 +17,11 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import warnings
 from collections import Counter
 from dataclasses import dataclass, field
+from io import BytesIO
 from pathlib import Path
 
 import numpy as np
@@ -39,8 +41,8 @@ LABEL = 0
 class DetDataConfig:
     split: str
     input_size: int = 512
-    margin: float | None = None        # None: locked D09, else PROVISIONAL 0.10
-    clahe: bool | None = None          # None: locked D08, else PROVISIONAL off
+    margin: float | None = None        # None: use D24 or provisional default
+    clahe: bool | None = None          # None: use D24 or provisional default
     augment: bool | None = None        # None: on for train only
     aug: AugmentConfig = AugmentConfig()
     seed: int = 0
@@ -60,7 +62,7 @@ class Sample:
     subtypes: list[str] = field(default_factory=list)
 
 
-def _read_parquet(path: Path) -> list[dict]:
+def _read_parquet(path: Path | BytesIO) -> list[dict]:
     import pyarrow.parquet as pq
     return pq.read_table(path).to_pylist()
 
@@ -83,7 +85,7 @@ class TBDetectionDataset(Dataset):
         if cfg.input_size not in INPUT_SIZES:
             raise ValueError(f"input_size must be one of {INPUT_SIZES}")
         self.cfg = cfg
-        self.paths = paths or DataPaths.default()
+        self.paths = paths or DataPaths.default(require_release=os.environ.get("TB_MOCK") != "1")
         self.eval_mode = cfg.eval_mode or (cfg.candidate is not None and cfg.split == "development")
         if cfg.candidate is None:
             self.margin, self.clahe, self.provisional = resolve_preprocessing(cfg.margin, cfg.clahe, decisions_dir)
@@ -91,7 +93,7 @@ class TBDetectionDataset(Dataset):
             self.margin, self.clahe, self.provisional = cfg.candidate.margin, cfg.candidate.clahe, True
         self.do_augment = (cfg.split == "train") if cfg.augment is None else cfg.augment
         self.epoch = 0
-        self.stats: Counter = Counter()
+        self.stats: Counter = Counter(fallback_full=0)
         self.samples = self._build_index()
 
     # --- index -------------------------------------------------------------------------------
@@ -99,14 +101,14 @@ class TBDetectionDataset(Dataset):
         cfg, p = self.cfg, self.paths
         with p.open_splits() as f:
             rows = [r for r in csv.DictReader(f) if r["split"] == cfg.split]
-        manifest = {r["image_id"]: r for r in _read_parquet(p.manifest) if r["dataset"] == cfg.dataset}
+        manifest = {r["image_id"]: r for r in _read_parquet(p.manifest_source()) if r["dataset"] == cfg.dataset}
         full_frame = self.margin is None
         roi = {}
         anns: dict[str, list[dict]] = {}
         coco_crop = {}
         if not full_frame:
-            roi = {r["image_id"]: r for r in _read_parquet(p.lung_roi) if abs(r["margin"] - self.margin) < 1e-6}
-            coco = json.loads(p.coco(cfg.split, self.margin).read_text())
+            roi = {r["image_id"]: r for r in _read_parquet(p.parquet_source("c05", p.lung_roi)) if abs(r["margin"] - self.margin) < 1e-6}
+            coco = json.loads(p.source_bytes(f"c06.{cfg.split}.m{self.margin:.2f}", p.coco(cfg.split, self.margin)))
             coco_img = {im["id"]: im for im in coco["images"]}
             for a in coco["annotations"]:
                 anns.setdefault(coco_img[a["image_id"]]["file_name"], []).append(a)
@@ -115,7 +117,7 @@ class TBDetectionDataset(Dataset):
         if full_frame or (cfg.candidate is not None and cfg.split == "development"):
             full_gt = original_boxes(p, cfg.split, required=True)
         elif self.eval_mode:
-            full_path = p.root / f"data/boxes/v1/coco_{cfg.split}_full.json"
+            full_path = p.full_boxes(cfg.split)
             if full_path.is_file():
                 full_gt = original_boxes(p, cfg.split)
             elif not self.provisional:
@@ -137,6 +139,7 @@ class TBDetectionDataset(Dataset):
             if m is None or m["decode_status"] != "ok":
                 self.stats["skipped_unreadable_or_missing"] += 1
                 continue
+            fallback_full = False
             if full_frame:
                 crop = (0, 0, 512, 512)
             else:
@@ -144,6 +147,9 @@ class TBDetectionDataset(Dataset):
                     raise KeyError(f"{iid}: no C05 row for margin {self.margin}")
                 ro = roi[iid]
                 crop = check_crop_box((ro["crop_x0"], ro["crop_y0"], ro["crop_x1"], ro["crop_y1"]))
+                fallback_full = ro.get("fallback_full") is True
+                if fallback_full and crop != (0, 0, 512, 512):
+                    raise ValueError(f"{iid}: C05 fallback_full requires the full-image crop")
             if coco_crop.get(iid) is not None and tuple(coco_crop[iid]) != crop:
                 raise ValueError(f"{iid}: C06 crop_box {coco_crop[iid]} != C05 crop {crop}")
             a = anns.get(iid, [])
@@ -176,6 +182,8 @@ class TBDetectionDataset(Dataset):
             if not rel:
                 raise ValueError(f"{iid}: C04 has no {image_key}")
             samples.append(Sample(iid, self._resolve(rel), crop, boxes, tb, subtypes))
+            if fallback_full:
+                self.stats["fallback_full"] += 1
             self.stats["positives" if tb else "negatives"] += 1
         return samples
 
@@ -188,9 +196,24 @@ class TBDetectionDataset(Dataset):
         if not anns:
             return
         ours, keep = full512_to_crop(boxes_full, crop, min_size=0.0)
-        theirs = xywh_to_xyxy([x["bbox"] for x in anns])[keep]
-        if ours.shape != theirs.shape or np.abs(ours - theirs).max() > 1.0:
+        theirs = xywh_to_xyxy([x["bbox"] for x in anns])
+        if not keep.all() or not np.allclose(ours, theirs, rtol=0, atol=1.0):
             raise ValueError(f"{iid}: C06 bbox disagrees with orig_bbox_512 shifted into the crop")
+        for annotation, original, clipped in zip(anns, boxes_full, ours):
+            # Earlier C06 files omit visible_frac. Its presence identifies the v2 geometry.
+            if "visible_frac" not in annotation:
+                continue
+            clip_wh = clipped[2:] - clipped[:2]
+            original_wh = original[2:] - original[:2]
+            area = float(np.prod(clip_wh))
+            original_area = float(np.prod(original_wh))
+            expected_bbox = np.concatenate((clipped[:2], clip_wh))
+            if not np.allclose(annotation["bbox"], expected_bbox, rtol=1e-6, atol=1e-6):
+                raise ValueError(f"{iid}: C06 v2 bbox must use the clipped corners")
+            if not np.isclose(annotation.get("area", np.nan), area, rtol=1e-6, atol=1e-6):
+                raise ValueError(f"{iid}: C06 v2 area must be recomputed after clipping")
+            if not np.isclose(annotation["visible_frac"], area / original_area, rtol=1e-6, atol=1e-6):
+                raise ValueError(f"{iid}: C06 v2 visible_frac disagrees with the clipped area")
 
     # --- access ------------------------------------------------------------------------------
     def set_epoch(self, epoch: int) -> None:

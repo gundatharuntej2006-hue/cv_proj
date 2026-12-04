@@ -3,7 +3,7 @@
   1. python -m p3_det.lock_threshold criterion        -> COMMIT decisions/p3_det_conf_threshold.json
   2. python -m p3_det.lock_threshold result --run artifacts/p3/det/runs/<D17 run folder>   -> commit
   3. (only after the guide approved)  python -m p3_det.lock_threshold ack-guide --date YYYY-MM-DD --note "..."
-  4. python -m p3_det.lock_threshold result --run <same> --lock                             -> commit
+  4. python -m p3_det.lock_threshold result --run <same> --lock --reviewed-by "Reviewer"     -> commit
 
 The threshold is computed on the development detections of the D17 checkpoint
 (dev_detections_best.json of the D17 run, epoch checked against D17). Only development non-TB
@@ -45,7 +45,7 @@ CRITERION = (
 
 def criterion_template(today: str | None = None) -> dict:
     return dec.new_decision("D18", "Detector confidence threshold", CRITERION,
-                            [f"{FLOOR:.3f}..1.000 step {STEP}"], ["development"], today)
+                            [f"{FLOOR:.3f}..1.000 step {STEP}"], ["development"], today, reviewed_by="")
 
 
 def grid() -> np.ndarray:
@@ -70,7 +70,7 @@ def lowest_threshold(max_scores, max_share: float = MAX_SHARE) -> tuple[float, i
 
 
 def result(run_dir: Path, *, lock: bool = False, dry_run: bool = False, path: Path = D18_PATH,
-           d17_path: Path = D17_PATH, today: str | None = None) -> dict:
+           d17_path: Path = D17_PATH, today: str | None = None, reviewed_by: str = "") -> dict:
     doc = dec.load_for_result(path, CRITERION)
     sha_rule = dec.criterion_commit(path, CRITERION)
     if sha_rule is None and not dry_run:
@@ -121,7 +121,10 @@ def result(run_dir: Path, *, lock: bool = False, dry_run: bool = False, path: Pa
         acked = doc["value"].get("guide_ack_record", {}).get("conf_threshold_acknowledged")
         if acked != t:
             raise Refused(f"the guide acknowledged threshold {acked}, but the result is now {t}; ask again")
-        doc.update(locked=True, locked_at=today or date.today().isoformat(), git_sha=dec.head_sha(path))
+        if not reviewed_by.strip():
+            raise Refused("record the actual reviewer with --reviewed-by before locking D18")
+        doc.update(locked=True, locked_at=today or date.today().isoformat(), git_sha=dec.head_sha(path),
+                   reviewed_by=reviewed_by.strip())
     dec.save(path, doc)
     return doc
 
@@ -148,6 +151,7 @@ def main(argv=None) -> int:
     r = sub.add_parser("result")
     r.add_argument("--run", required=True, type=Path)
     r.add_argument("--lock", action="store_true")
+    r.add_argument("--reviewed-by", default="", help="Name of the person who reviewed the evidence for this lock")
     r.add_argument("--dry-run", action="store_true", help="skip commit/D17 checks; never locks")
     g = sub.add_parser("ack-guide", help="record the guide's approval (only after it happened)")
     g.add_argument("--date", required=True)
@@ -162,7 +166,7 @@ def main(argv=None) -> int:
             ack_guide(a.date, a.note)
             print("guide_ack recorded")
             return 0
-        doc = result(a.run, lock=a.lock, dry_run=a.dry_run)
+        doc = result(a.run, lock=a.lock, dry_run=a.dry_run, reviewed_by=a.reviewed_by)
     except Refused as e:
         print(f"REFUSED: {e}", file=sys.stderr)
         return 2

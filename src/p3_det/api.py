@@ -2,9 +2,9 @@
 
 Frozen signature (README 4.3): detect(img_for_analysis, crop_box) -> DetResult.
 
-    img_for_analysis : uint8 512x512 image as produced by R1 (CLAHE per D08 already applied);
+    img_for_analysis : uint8 512x512 image as produced by R1 (CLAHE per D24 already applied);
                        grayscale HxW, or HxWxC (converted to grayscale like the training data).
-    crop_box         : [x0, y0, x1, y1] lung crop in 512 coordinates (end-exclusive), from R1/C05.
+    crop_box         : [x0, y0, x1, y1] D24 view in 512 coordinates (end-exclusive), from R1/C05.
 
 Everything model-specific is READ from the locked decision files, never hard-coded:
     D16 decisions/p3_det_input_size.json   -> input size
@@ -72,6 +72,17 @@ def _read(path: Path, allow_unlocked: bool) -> dict:
         raise RuntimeError(f"{path.name} has no result yet")
     if not d.get("locked") and not allow_unlocked:
         raise RuntimeError(f"{path.name} ({d.get('decision_id')}) is not locked; refusing to serve an unlocked model")
+    if not allow_unlocked:
+        from .decisions import reviewed_lock_problem
+
+        if problem := reviewed_lock_problem(path):
+            raise RuntimeError(problem)
+        if path.name == "p3_det_conf_threshold.json":
+            ack = d["value"].get("guide_ack_record")
+            if (d.get("guide_ack") is not True or not isinstance(ack, dict)
+                    or not ack.get("date") or not ack.get("note")
+                    or ack.get("conf_threshold_acknowledged") != d["value"].get("conf_threshold")):
+                raise RuntimeError("D18 requires the guide's recorded acknowledgement of the selected threshold")
     return d
 
 
@@ -89,6 +100,13 @@ def load_settings() -> Settings:
     meta = json.loads((runs / v17["run_dir"] / "run_meta.json").read_text())
     if int(meta["input_size"]) != size:
         raise RuntimeError("run_meta.json input size disagrees with D16")
+    if not allow:
+        from .data.config import resolve_preprocessing
+
+        margin, clahe, provisional = resolve_preprocessing(decisions_dir=ddir)
+        expected = {"margin": margin, "clahe": clahe, "provisional": False}
+        if provisional or meta.get("preprocessing") != expected or not meta.get("release"):
+            raise RuntimeError("The detector checkpoint must come from a verified release using locked D24")
     ckpt = Path(os.environ.get("TB_DET_CHECKPOINT",
                                REPO / "artifacts" / "p3" / "det" / "checkpoints" / v17["run_dir"] / "ckpt_best.pt"))
     return Settings(size, float(d18["value"]["conf_threshold"]), v17["run_dir"], int(v17["epoch"]), ckpt,
@@ -128,6 +146,10 @@ class _Detector:
         from .data.dataset import crop_and_resize
         if img.dtype != np.uint8:
             raise ValueError(f"img_for_analysis must be uint8 (R1 output), got {img.dtype}")
+        prep = self.s.run_meta.get("preprocessing", {})
+        if self.s.locked and prep.get("provisional") is False and prep["margin"] is None:
+            if tuple(crop_box) != (0, 0, 512, 512):
+                raise ValueError("D24 requires the full 512 image")
         gray = img if img.ndim == 2 else np.asarray(Image.fromarray(np.ascontiguousarray(img[..., :3])).convert("L"))
         det_img = crop_and_resize(gray, crop_box, self.s.input_size)
         with self._lock:

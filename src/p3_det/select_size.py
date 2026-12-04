@@ -10,7 +10,7 @@ Two steps, in this order (the gate checks that the criterion predates the eviden
        (same schedule hash, seed, preprocessing; both finished; same development GT), computes
        AP50 + 95% bootstrap CI for each and the paired difference, applies the rule, runs the
        contingency check, and fills value/evidence. --lock locks D16 only when the runs used
-       LOCKED D08/D09 preprocessing and the contingency did not trigger.
+       LOCKED D24 preprocessing and the contingency did not trigger.
 
 Run directories are the P3-06 training output folders (copied from Drive), containing
 run_meta.json, train_log.csv, dev_ground_truth.json and dev_detections_last.json.
@@ -42,7 +42,7 @@ CRITERION = (
     "(methodology section 7), computed with p3_det.metrics.ap50 (pycocotools-equivalent, full 512-image "
     "coordinates, all original ground-truth boxes, D21) on each run's FINAL-epoch EMA weights. Both runs use "
     "configs identical except input size (same schedule hash: seed, epochs, batch size, learning rates, "
-    "augmentation) and the LOCKED D08/D09 preprocessing; runs on provisional preprocessing are not eligible. "
+    "augmentation) and the LOCKED D24 preprocessing; runs on provisional preprocessing are not eligible. "
     "The size with the higher point estimate is kept; an exact tie keeps 512 (native TBX11K resolution). "
     "95% CIs: percentile bootstrap over development images, stratified TB/non-TB, B and seed from D21 "
     "(default B=2000, seed 0); the paired bootstrap CI of AP50(640) - AP50(512) is reported and does not "
@@ -96,6 +96,8 @@ def check_comparable(r512: dict, r640: dict) -> None:
     for k in ("schedule_hash", "seed", "preprocessing"):
         if m1[k] != m2[k]:
             raise Refused(f"runs differ in {k}: {m1[k]} vs {m2[k]} (identical schedule and seed required)")
+    if m1.get("release") != m2.get("release"):
+        raise Refused("the two runs used different P1 release inputs")
     if r512["gt_doc"]["images"] != r640["gt_doc"]["images"]:
         raise Refused("the two runs were evaluated on different development ground truth")
 
@@ -156,7 +158,7 @@ def compare(run512: Path, run640: Path, *, lock: bool = False, allow_uncommitted
         code = 3
     elif lock:
         if prep.get("provisional"):
-            raise Refused("runs used PROVISIONAL preprocessing; re-run both sizes on locked D08/D09 before locking")
+            raise Refused("runs used PROVISIONAL preprocessing; re-run both sizes on locked D24 before locking")
         if sha is None:
             raise Refused("cannot lock: criterion commit not found")
         doc.update(locked=True, locked_at=today or date.today().isoformat(), git_sha=dec.head_sha(path))

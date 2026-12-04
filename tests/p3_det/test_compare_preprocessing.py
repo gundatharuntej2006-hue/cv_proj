@@ -1,5 +1,7 @@
+import hashlib
 import json
 
+import numpy as np
 import pytest
 
 from p3_det import compare_preprocessing as study
@@ -16,8 +18,9 @@ def _run(root, name, *, margin, clahe, hit):
         "init": {"note": "test"}, "amp": False, "preprocessing": prep,
         "development_artifact_precision": "native",
         "train_data": {"n": 2, "positives": 1, "negatives": 1, "split": "train"},
+        "dev_data": {"fallback_full": int(margin is not None)},
         "config": {"schedule": {"epochs": 1}},
-        "input_sha256": {key: "a" * 64 for key in ("c01_split", *study.SHARED_INPUTS)},
+        "input_sha256": {key: "a" * 64 for key in ("c01_split", study.C04_MANIFESTS["v1"], study.FULL_DEV_BOXES)},
     }
     gt = {"split": "development", "coords": "full512",
           "images": {"tb": {"boxes": [[0, 0, 10, 10]], "subtype": "active"},
@@ -53,7 +56,11 @@ def test_reports_ordered_comparisons_without_writing_any_decision(tmp_path, runs
     assert report["runs"][0]["ap50"]["value"] == 0
     assert report["runs"][0]["train_counts"] == {"n": 2, "positives": 1, "negatives": 1}
     assert report["bootstrap"]["seed"] == 42
+    assert report["fixed_training_settings"]["schedule_hash"] == "same"
+    assert report["runs"][0]["artifact_sha256"]["dev_detections_last.json"] == hashlib.sha256(
+        (baseline / "dev_detections_last.json").read_bytes()).hexdigest()
     assert [r["run"] for r in report["runs"]] == ["baseline", "full_on", "crop_off", "crop_on"]
+    assert [r["development_fallback_full"] for r in report["runs"]] == [0, 0, 1, 1]
     assert [r["ap50"]["value"] for r in report["runs"]] == [0, 1, 1, 1]
     assert [c["current"] for c in report["comparisons"]] == ["baseline", "full_on", "full_on"]
     assert [c["promoted"] for c in report["comparisons"]] == [True, False, False]
@@ -85,6 +92,66 @@ def test_requires_all_four_protocol_candidates(runs):
     baseline, candidates = runs
     with pytest.raises(Refused, match="all three"):
         study.compare(baseline, candidates[:-1], resamples=8, seed=42)
+
+
+def test_report_accepts_verified_v0_manifest_but_refuses_mixed_versions(runs):
+    baseline, candidates = runs
+    for run in [baseline, *candidates]:
+        path = run / "run_meta.json"
+        meta = json.loads(path.read_text())
+        digest = meta["input_sha256"].pop(study.C04_MANIFESTS["v1"])
+        meta["input_sha256"][study.C04_MANIFESTS["v0"]] = digest
+        meta["c04_manifest_verified"] = True
+        path.write_text(json.dumps(meta))
+
+    report = study.compare(baseline, candidates, resamples=2, seed=42)
+    assert report["c04_verified_at_training"]
+    assert report["shared_input_sha256"][study.C04_MANIFESTS["v0"]] == digest
+
+    meta["input_sha256"][study.C04_MANIFESTS["v1"]] = meta["input_sha256"].pop(study.C04_MANIFESTS["v0"])
+    path.write_text(json.dumps(meta))
+    with pytest.raises(Refused, match="shared input digests"):
+        study.compare(baseline, candidates, resamples=2, seed=42)
+
+
+def test_canonical_d21_draws_are_reused_and_reported(tmp_path, runs):
+    baseline, candidates = runs
+    draws = tmp_path / "draws.csv"
+    raw = (b"replicate,stratum,draw_position,image_id\n"
+           b"0,tb,0,tb\n0,non_tb,0,healthy\n1,tb,0,tb\n1,non_tb,0,healthy\n")
+    assert study.main(["--baseline", str(baseline), "--resamples", "2", "--seed", "42",
+                       "--create-resampling-csv", str(draws)]) == 0
+    assert draws.read_bytes() == raw
+    report = study.compare(baseline, candidates, resamples=2, seed=42, resampling_csv=draws)
+    assert report["bootstrap"]["derived_seed"] == 380664076
+    assert report["bootstrap"]["resampling_csv_sha256"] == hashlib.sha256(raw).hexdigest()
+    assert report["runs"][0]["replicate_ap50"] == [0, 0]
+    assert report["comparisons"][0]["replicate_ap50_difference"] == [1, 1]
+    assert report["comparisons"][0]["paired_ap50_difference"]["name"] == "ap50_difference"
+    assert report["choice_for_review"] == "full_on"
+
+    draws.write_bytes(raw.replace(b"0,non_tb,0,healthy", b"0,non_tb,0,tb"))
+    with pytest.raises(Refused, match="replicate 0, non_tb draw 0"):
+        study.compare(baseline, candidates, resamples=2, seed=42, resampling_csv=draws)
+
+
+def test_canonical_study_reports_invalid_replicates(tmp_path, runs, monkeypatch):
+    draws = tmp_path / "draws.csv"
+    draws.write_bytes(b"replicate,stratum,draw_position,image_id\n0,tb,0,tb\n0,non_tb,0,healthy\n")
+    monkeypatch.setattr(study, "ap50_resamples", lambda *args: np.array([np.nan]))
+    baseline, candidates = runs
+    out = tmp_path / "invalid.json"
+    args = ["--baseline", str(baseline), "--resamples", "1", "--seed", "42",
+            "--resampling-csv", str(draws), "--out", str(out)]
+    for candidate in candidates:
+        args += ["--candidate", str(candidate)]
+
+    assert study.main(args) == 2
+    report = json.loads(out.read_text())
+    assert report["status"] == "invalid"
+    assert report["choice_for_review"] is None
+    assert all(run["invalid_replicate_ids"] == [0] for run in report["invalid_runs"])
+    assert all(run["replicate_ap50"] == [None] for run in report["runs"])
 
 
 @pytest.mark.parametrize(("change", "message"), [

@@ -34,8 +34,8 @@ from p3_ops.cloud import CheckpointStore, resume_if_exists, save_checkpoint
 from p3_ops.seed import set_seed
 
 from ..data import DataPaths, DetDataConfig, TBDetectionDataset
-from ..data.config import MARGINS, C01Snapshot, DetectorPreprocessing
-from ..decisions import DETECTOR_PROTOCOL_PENDING, PREPROCESSING_ABLATION
+from ..data.config import C04_MANIFESTS, MARGINS, C01Snapshot, C04Snapshot, DetectorPreprocessing, resolve_preprocessing
+from ..decisions import PREPROCESSING_ABLATION
 from ..metrics import ImageGT, ap50
 from . import dfine_bridge as bridge
 from .config import DFINE_DIR, REPO, RunConfig, load_run_config, require_trainable
@@ -115,7 +115,8 @@ def run_dir_name(cfg: RunConfig, margin: float | None, clahe: bool, provisional:
 def train(config: str | Path, *, device: str | None = None, data_root: Path | None = None,
           ckpt_root: Path | None = None, weights_cache: Path | None = None,
           max_epochs: int | None = None, decisions_dir: Path | None = None,
-          candidate: DetectorPreprocessing | None = None, c01: C01Snapshot | None = None) -> Path:
+          candidate: DetectorPreprocessing | None = None, c01: C01Snapshot | None = None,
+          c04: C04Snapshot | None = None, paths: DataPaths | None = None) -> Path:
     if candidate is not None and ckpt_root is None:
         raise ValueError("Detector preprocessing comparisons require a separate local output directory")
     cfg = load_run_config(config)
@@ -124,7 +125,17 @@ def train(config: str | Path, *, device: str | None = None, data_root: Path | No
     seed_util = set_seed(cfg.seed)
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
     amp = bool(s["amp"]) and device.startswith("cuda")
-    paths = DataPaths(data_root, c01) if data_root else DataPaths.default(c01=c01)
+    if c04 is not None and (candidate is None or c01 is None):
+        raise ValueError("A verified C04 manifest requires an ablation with verified C01")
+    if paths is not None and any(value is not None for value in (data_root, c01, c04)):
+        raise ValueError("Choose a release or explicit legacy input paths")
+    paths = paths or (DataPaths(data_root or DataPaths.default().root, c01, c04)
+                      if any(value is not None for value in (data_root, c01, c04))
+                      else DataPaths.default(require_release=os.environ.get("TB_MOCK") != "1"))
+    if paths.release is not None and candidate is None and resolve_preprocessing(decisions_dir=decisions_dir)[2]:
+        raise PermissionError("Final training requires locked D24")
+    if paths.release is not None and candidate is not None and (cfg.input_size != 512 or cfg.model["variant"] != "s"):
+        raise ValueError("The D24 release study uses D-FINE-S at 512")
 
     common = dict(input_size=cfg.input_size, seed=cfg.seed)
     if candidate is None:
@@ -162,26 +173,48 @@ def train(config: str | Path, *, device: str | None = None, data_root: Path | No
     if candidate is not None:
         meta["purpose"] = PREPROCESSING_ABLATION
         meta["development_artifact_precision"] = "native"
-        files = [paths.manifest, paths.root / "data/boxes/v1/coco_development_full.json"]
+        files = [paths.full_boxes(EVAL_SPLIT)]
+        if c04 is None:
+            files.append(paths.manifest)
         if c01 is None:
             files.insert(0, paths.splits)
         if candidate.margin is None:
-            files.append(paths.root / "data/boxes/v1/coco_train_full.json")
+            files.append(paths.full_boxes(TRAIN_SPLIT))
         else:
             files += [paths.lung_roi, paths.coco(TRAIN_SPLIT, candidate.margin), paths.coco(EVAL_SPLIT, candidate.margin)]
-        meta["input_sha256"] = {p.relative_to(paths.root).as_posix(): bridge.sha256_file(p) for p in files}
+        if paths.release is None:
+            meta["input_sha256"] = {p.relative_to(paths.root).as_posix(): bridge.sha256_file(p) for p in files}
         if c01 is not None:
             meta["input_sha256"]["c01_split"] = c01.sha256
+        if c04 is not None:
+            meta["input_sha256"][C04_MANIFESTS[c04.version]] = c04.sha256
+            meta["c04_manifest_verified"] = True
+    if paths.release is not None:
+        release_keys = ["c01", "c04", f"c06.{EVAL_SPLIT}.full"]
+        if train_ds.margin is None:
+            release_keys.append(f"c06.{TRAIN_SPLIT}.full")
+        else:
+            release_keys.extend(("c05", f"c06.{TRAIN_SPLIT}.m{train_ds.margin:.2f}",
+                                 f"c06.{EVAL_SPLIT}.m{train_ds.margin:.2f}"))
+        meta["release"] = {"sha256": paths.release.sha256,
+                           "files": {key: paths.release.entry(paths.root, key)[1].lower()
+                                     for key in release_keys}}
+        if candidate is not None:
+            meta["input_sha256"] = {key: meta["release"]["files"][key] for key in release_keys}
+            meta["c04_manifest_verified"] = True
     if meta_path.exists():
         old = json.loads(meta_path.read_text())
         for k in ("schedule_hash", "input_size", "seed", "preprocessing"):
             if old[k] != meta[k]:
                 raise RuntimeError(f"existing run in {rd} has a different {k} ({old[k]} != {meta[k]}); "
                                    "use a new run_name instead of resuming")
+        if old.get("release") != meta.get("release"):
+            raise RuntimeError(f"P1 release inputs in {rd} have changed; use a new run name")
         if candidate is not None and (old.get("purpose") != meta["purpose"]
                                       or old.get("development_artifact_precision")
                                       != meta["development_artifact_precision"]
-                                      or old.get("input_sha256") != meta["input_sha256"]):
+                                      or old.get("input_sha256") != meta["input_sha256"]
+                                      or old.get("c04_manifest_verified") != meta.get("c04_manifest_verified")):
             raise RuntimeError(f"ablation inputs or artifact format in {rd} have changed; use a new output directory")
         meta = {**old, "resumed_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     else:
@@ -262,6 +295,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", required=True, help="dfine_512.yaml / dfine_640.yaml (src/p3_det/configs)")
     ap.add_argument("--device")
+    ap.add_argument("--stop-after-epochs", type=int, metavar="COUNT",
+                    help="Stop after this many total completed epochs, without changing the configured schedule")
     ap.add_argument("--smoke", action="store_true", help="CPU, FAKE P1 data, D-FINE-N, 2 epochs, no download")
     ap.add_argument("--smoke-dir", type=Path, help="New directory for synthetic smoke outputs")
     ap.add_argument("--ablation-view", choices=("full", "lung"), help="Run one provisional detector candidate")
@@ -270,7 +305,11 @@ def main(argv=None) -> int:
     ap.add_argument("--ablation-dir", type=Path, help="Separate local output directory for the ablation")
     ap.add_argument("--splits", type=Path, help="Reviewed C01 split CSV for a non-synthetic ablation")
     ap.add_argument("--c01-sha256", help="Expected SHA-256 supplied by P1 for that C01 file")
+    ap.add_argument("--c04-version", choices=C04_MANIFESTS, help="Approved manifest version under TB_DATA_ROOT")
+    ap.add_argument("--c04-sha256", help="Expected SHA-256 supplied by P1 for that C04 manifest")
     args = ap.parse_args(argv)
+    if args.stop_after_epochs is not None and args.stop_after_epochs < 1:
+        ap.error("--stop-after-epochs must be positive")
     if args.smoke_dir is not None and not args.smoke:
         ap.error("--smoke-dir requires --smoke")
     candidate = None
@@ -284,23 +323,45 @@ def main(argv=None) -> int:
         ap.error("ablation options require --ablation-view")
     if args.smoke and args.ablation_dir is not None:
         ap.error("use --smoke-dir for synthetic ablation output")
-    if args.smoke and (args.splits is not None or args.c01_sha256 is not None):
-        ap.error("--smoke uses synthetic split data and cannot take C01 inputs")
+    if args.smoke and any(value is not None for value in (args.splits, args.c01_sha256, args.c04_version,
+                                                         args.c04_sha256)):
+        ap.error("--smoke uses synthetic data and cannot take C01 or C04 inputs")
+    if (args.c04_version is None) != (args.c04_sha256 is None):
+        ap.error("--c04-version and --c04-sha256 must be provided together")
     warnings.filterwarnings("default", message="PROVISIONAL")
     if not args.smoke:
-        if candidate is None:
-            ap.error(DETECTOR_PROTOCOL_PENDING)
         if os.environ.get("TB_MOCK") == "1":
             ap.error("Use --smoke for synthetic data.")
-        if args.ablation_dir is None:
+        if candidate is not None and args.ablation_dir is None:
             ap.error("--ablation-dir is required for an ablation")
-        if args.splits is None or args.c01_sha256 is None:
-            ap.error("--splits and --c01-sha256 are required for a non-synthetic ablation")
+        explicit_inputs = any(value is not None for value in (args.splits, args.c01_sha256, args.c04_version))
         try:
-            c01 = C01Snapshot.verify(args.splits, args.c01_sha256)
+            if explicit_inputs:
+                if candidate is None or args.splits is None or args.c01_sha256 is None:
+                    ap.error("Explicit provisional ablations require --splits and --c01-sha256")
+                root = Path(os.environ.get("TB_DATA_ROOT", REPO))
+                c01 = C01Snapshot.verify(args.splits, args.c01_sha256)
+                c04 = (C04Snapshot.verify(root, args.c04_version, args.c04_sha256)
+                       if args.c04_version is not None else None)
+                train(args.config, device=args.device, ckpt_root=args.ablation_dir, candidate=candidate,
+                      data_root=root, c01=c01, c04=c04, max_epochs=args.stop_after_epochs)
+                return 0
+            else:
+                paths = DataPaths.default(require_release=True)
+            if candidate is not None and paths.release is not None:
+                from ..decisions import Refused
+                from ..metrics.stats import approved_bootstrap_settings
+
+                try:
+                    approved_bootstrap_settings()
+                except Refused as exc:
+                    ap.error(str(exc))
+            if candidate is None and resolve_preprocessing()[2]:
+                ap.error("Final training requires locked D24")
         except (OSError, ValueError) as exc:
             ap.error(str(exc))
-        train(args.config, device=args.device, ckpt_root=args.ablation_dir, candidate=candidate, c01=c01)
+        train(args.config, device=args.device, ckpt_root=args.ablation_dir, candidate=candidate, paths=paths,
+              max_epochs=args.stop_after_epochs)
         return 0
     import yaml
     from ..data.fake_p1 import make_fake_p1_tree
@@ -320,7 +381,8 @@ def main(argv=None) -> int:
     smoke_cfg.write_text(yaml.safe_dump(cfg))
     rd = train(smoke_cfg, device="cpu",
                data_root=make_fake_p1_tree(work / "p1", n_per_split=6, full_annotations=candidate is not None),
-               ckpt_root=work / "ckpt", decisions_dir=work / "no_decisions", candidate=candidate)
+               ckpt_root=work / "ckpt", decisions_dir=work / "no_decisions", candidate=candidate,
+               max_epochs=args.stop_after_epochs)
     print(f"[p3-06] smoke run ok: {rd}", file=sys.stderr)
     return 0
 

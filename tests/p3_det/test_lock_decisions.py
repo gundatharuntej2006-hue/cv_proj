@@ -249,7 +249,9 @@ def test_full_flow_with_git_order(repo, tmp_path):
     with pytest.raises(dec.Refused, match="guide's acknowledgement"):
         d18.result(run, path=d18p, d17_path=d17p, lock=True)              # no guide_ack yet
     d18.ack_guide("2026-11-02", "guide approved by email", path=d18p)
-    doc18 = d18.result(run, path=d18p, d17_path=d17p, lock=True)
+    with pytest.raises(d18.Refused, match="actual reviewer"):
+        d18.result(run, path=d18p, d17_path=d17p, lock=True)
+    doc18 = d18.result(run, path=d18p, d17_path=d17p, lock=True, reviewed_by="Synthetic reviewer")
     assert doc18["locked"] and doc18["guide_ack"]
     _git(repo, "commit", "-qam", "P3-07: lock D18 after guide ack")
 

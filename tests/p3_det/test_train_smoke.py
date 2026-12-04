@@ -7,6 +7,7 @@ then runs select_size on the two runs. Skipped when D-FINE's dependencies are no
 from __future__ import annotations
 
 import csv
+import hashlib
 import json
 import sys
 import warnings
@@ -29,6 +30,31 @@ from p3_det.train import run as tr  # noqa: E402
 from p3_det.train.config import load_run_config  # noqa: E402
 
 warnings.filterwarnings("ignore")
+
+
+def test_ablation_cli_passes_verified_c04_to_training(tmp_path, monkeypatch):
+    monkeypatch.setenv("TB_DATA_ROOT", str(tmp_path))
+    monkeypatch.delenv("TB_MOCK", raising=False)
+    split = tmp_path / "reviewed.csv"
+    split.write_bytes(b"image_id,split\n")
+    manifest = tmp_path / "data/processed/v0/manifest.parquet"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_bytes(b"manifest fixture")
+    calls = []
+    monkeypatch.setattr(tr, "train", lambda *args, **kwargs: calls.append(kwargs))
+
+    args = ["--config", "dfine_512.yaml", "--ablation-view", "full", "--ablation-clahe", "off",
+            "--ablation-dir", str(tmp_path / "runs"), "--splits", str(split),
+            "--c01-sha256", hashlib.sha256(split.read_bytes()).hexdigest(), "--c04-version", "v0"]
+    digest = hashlib.sha256(manifest.read_bytes()).hexdigest()
+    with pytest.raises(SystemExit):
+        tr.main([*args, "--c04-sha256", "0" * 64])
+    assert not calls
+
+    assert tr.main([*args, "--c04-sha256", digest, "--stop-after-epochs", "60"]) == 0
+    assert calls[0]["c04"].version == "v0"
+    assert calls[0]["c04"].sha256 == digest
+    assert calls[0]["max_epochs"] == 60
 
 
 def _smoke_cfg(tmp: Path, name: str) -> Path:

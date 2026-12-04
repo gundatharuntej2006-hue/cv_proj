@@ -197,6 +197,13 @@ def _ap_subset(p: _Prepared, idx: np.ndarray) -> float:
     return _ap_from(scores, tp, sum(m.n_gt for m in ms))
 
 
+def ap50_resamples(detections: Mapping[str, np.ndarray], ground_truth: Mapping[str, ImageGT],
+                   draws: np.ndarray) -> np.ndarray:
+    """Compute AP50 in draw order for indices into the sorted development image IDs."""
+    prepared = _Prepared(detections, ground_truth, COCO_MAX_DETS)
+    return np.array([_ap_subset(prepared, indices) for indices in draws])
+
+
 def ap50(detections: Mapping[str, np.ndarray], ground_truth: Mapping[str, ImageGT], *, ci: bool = True,
          B: int = DEFAULT_B, seed: int = DEFAULT_SEED, max_dets: int = COCO_MAX_DETS) -> MetricResult:
     """Average Precision at IoU 0.50 for the single TB-lesion class.

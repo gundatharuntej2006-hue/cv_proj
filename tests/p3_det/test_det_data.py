@@ -1,6 +1,7 @@
 """P3-04: detector dataset adapter on FAKE P1 data (P1 mocks are not in the repo yet)."""
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 import types
@@ -19,7 +20,7 @@ from p3_det.data import (  # noqa: E402
     AugmentConfig, DataPaths, DetDataConfig, SealedSplitError, TBDetectionDataset, augment, check_split,
     det_to_full512, full512_to_crop, full512_to_det, make_dataloader)
 from p3_det.data.dataset import crop_and_resize  # noqa: E402
-from p3_det.data.config import DetectorPreprocessing  # noqa: E402
+from p3_det.data.config import C04Snapshot, DetectorPreprocessing  # noqa: E402
 from p3_det.data.fake_p1 import make_fake_p1_tree  # noqa: E402
 
 
@@ -70,18 +71,68 @@ def test_development_split_no_augmentation(root, no_decisions):
     assert np.array_equal(img1, img2) and np.array_equal(b1, b2)
 
 
+def write_locked_d24(directory, *, view="lung", margin=0.05, clahe=True):
+    path = directory / "p3_detector_preprocessing.json"
+    path.write_text(json.dumps({
+        "decision_id": "D24", "locked": True, "reviewed_by": "p4",
+        "locked_at": "2026-12-03", "git_sha": "a" * 40, "evidence": ["study.json"],
+        "value": {"view": view, "margin": margin, "clahe": clahe},
+    }))
+    return path
+
+
 def test_provisional_warning_and_locked_decisions(root, tmp_path):
+    for name, value in (("p2_crop_margin.json", {"margin": 0.00}), ("p2_clahe.json", {"clahe": False})):
+        (tmp_path / name).write_text(json.dumps({"value": value, "locked": False}))
     with pytest.warns(UserWarning, match="PROVISIONAL"):
         TBDetectionDataset(DetDataConfig("train"), DataPaths(root), tmp_path)
-    for name, value in (("p2_crop_margin.json", {"margin": 0.05}), ("p2_clahe.json", {"clahe": True})):
-        (tmp_path / name).write_text(json.dumps({"value": value, "locked": True}))
+    write_locked_d24(tmp_path)
     with warnings.catch_warnings():
-        warnings.simplefilter("error")                          # no provisional warning now
+        warnings.simplefilter("error")
         d = TBDetectionDataset(DetDataConfig("train"), DataPaths(root), tmp_path)
     assert (d.margin, d.clahe, d.provisional) == (0.05, True, False)
     assert all("img512_clahe" in str(s.img_path) for s in d.samples)
-    with pytest.raises(ValueError, match="D09"):
+    with pytest.raises(ValueError, match="D24"):
         TBDetectionDataset(DetDataConfig("train", margin=0.10), DataPaths(root), tmp_path)
+
+
+def test_d24_full_view_loads_custom_release_and_verifies_bytes(tmp_path, monkeypatch):
+    from p3_det.data.config import ReleaseIndex
+    from p3_det.review_samples import render
+
+    data = make_fake_p1_tree(tmp_path / "release", n_per_split=6, full_annotations=True)
+    legacy = DataPaths(data)
+    release_dir = data / "data/releases"
+    release_dir.mkdir()
+    files = {}
+    for key, old in (("c01", legacy.splits), ("c04", legacy.manifest),
+                     ("c06.development.full", legacy.full_boxes("development"))):
+        new = release_dir / (key + old.suffix)
+        old.rename(new)
+        files[key] = {"path": new.relative_to(data).as_posix(), "sha256": hashlib.sha256(new.read_bytes()).hexdigest()}
+    index = release_dir / "tbx11k.json"
+    index.write_text(json.dumps({"format": "tbx11k_release_v1", "files": files}))
+    legacy.lung_roi.unlink()
+    monkeypatch.delenv("TB_P1_RELEASE_INDEX", raising=False)
+    monkeypatch.delenv("TB_MOCK", raising=False)
+    paths = DataPaths.default(root=data, require_release=True)
+    write_locked_d24(tmp_path, view="full", margin=None, clahe=False)
+    monkeypatch.setenv("TB_DECISIONS_DIR", str(tmp_path))
+    dataset = TBDetectionDataset(DetDataConfig("development", eval_mode=True), paths, tmp_path)
+    assert len(dataset) and all(s.crop_box == (0, 0, 512, 512) for s in dataset.samples)
+    first = render(paths, tmp_path / "review", n=2)
+    second = render(paths, tmp_path / "repeat", n=2)
+    assert first.read_bytes() == second.read_bytes()
+    review = json.loads(first.read_text(encoding="utf-8"))
+    assert review["split"] == "development" and len(review["cases"]) == 2
+    assert (first.parent / "review-01.png").is_file()
+    paths.manifest.write_bytes(b"tampered")
+    with pytest.raises(ValueError, match="c04 SHA-256 mismatch"):
+        TBDetectionDataset(DetDataConfig("development", eval_mode=True), paths, tmp_path)
+    files["c01"]["path"] = "../splits.csv"
+    index.write_text(json.dumps({"format": "tbx11k_release_v1", "files": files}))
+    with pytest.raises(ValueError, match="under the P1 data root"):
+        ReleaseIndex.load(index).entry(data, "c01")
 
 
 def test_c06_inconsistency_is_caught(root, no_decisions, tmp_path):
@@ -96,15 +147,61 @@ def test_c06_inconsistency_is_caught(root, no_decisions, tmp_path):
         ds(bad, no_decisions)
 
 
+def test_mock_release_pointer_resolves_draft_v3_without_enabling_real_loading(tmp_path, monkeypatch):
+    from p3_det.data.config import MOCK_INDEX_FORMAT, ReleaseIndex
+
+    release_dir = tmp_path / "mock/data/releases"
+    release_dir.mkdir(parents=True)
+    pointer = release_dir / "CURRENT"
+    pointer.write_text("mock-r1\n")
+    index = release_dir / "mock-r1.json"
+    content = b"fixture C06"
+    file = tmp_path / "mock/crop.json"
+    file.write_bytes(content)
+    index.write_text(json.dumps({"format": MOCK_INDEX_FORMAT, "release_id": "mock-r1", "mock": True,
+                                 "status": "provisional", "entries": [
+        {"contract": "C06", "split": "development", "margin": 0.1, "path": "crop.json",
+         "sha256": hashlib.sha256(content).hexdigest()},
+    ]}))
+    monkeypatch.setenv("TB_MOCK", "1")
+    paths = DataPaths.default(root=tmp_path)
+    assert paths.coco("development", 0.10) == file
+    assert paths.source_bytes("c06.development.m0.10", file) == content
+    file.write_bytes(b"changed")
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        paths.source_bytes("c06.development.m0.10", file)
+    with pytest.raises(ValueError, match="mock mode"):
+        DataPaths.default(root=tmp_path, require_release=True)
+    with pytest.raises(ValueError, match="expected release index format"):
+        ReleaseIndex.load(index)
+    pointer.write_text("../mock-r1")
+    with pytest.raises(ValueError, match="invalid mock release ID"):
+        DataPaths.default(root=tmp_path)
+
+
+def test_c06_v2_validates_clipped_area_and_visible_fraction(root, no_decisions):
+    dataset = ds(root, no_decisions)
+    original = np.array([[10.0, 20.0, 30.0, 40.0]])
+    crop = (20, 20, 40, 40)
+    annotation = {"bbox": [0.0, 0.0, 10.0, 20.0], "area": 200.0, "visible_frac": 0.5}
+    dataset._check_c06_bbox("fixture", [annotation], original, crop)
+    for field, value in (("area", 400), ("visible_frac", 1)):
+        with pytest.raises(ValueError, match=field):
+            dataset._check_c06_bbox("fixture", [{**annotation, field: value}], original, crop)
+    with pytest.raises(ValueError, match="bbox"):
+        dataset._check_c06_bbox("fixture", [annotation], original, (50, 50, 60, 60))
+
+
 def test_detector_candidates_share_original_development_annotations(tmp_path):
-    data = make_fake_p1_tree(tmp_path / "study", n_per_split=6, full_annotations=True)
+    data = make_fake_p1_tree(tmp_path / "study", n_per_split=12, full_annotations=True)
     decisions = tmp_path / "decisions"
     decisions.mkdir()
     (decisions / "p2_clahe.json").write_text('{"locked": true, "value": {"clahe": true}}')
     (decisions / "p2_crop_margin.json").write_text('{"locked": true, "value": {"margin": 0.0}}')
     annotations = data / "data/boxes/v1/coco_development_full.json"
     doc = json.loads(annotations.read_text())
-    doc["annotations"].append({**doc["annotations"][0], "id": len(doc["annotations"]) + 1, "bbox": [0, 0, 12, 12]})
+    doc["annotations"].append({**doc["annotations"][0], "id": len(doc["annotations"]) + 1,
+                               "bbox": [0, 0, 12, 12], "orig_bbox_512": [0, 0, 12, 12], "area": 144})
     annotations.write_text(json.dumps(doc))
 
     full = ds(data, decisions, "development", candidate=DetectorPreprocessing(None, False))
@@ -112,6 +209,9 @@ def test_detector_candidates_share_original_development_annotations(tmp_path):
     assert (full.margin, full.clahe, full.provisional) == (None, False, True)
     assert (lung.margin, lung.clahe, lung.provisional) == (0.10, True, True)
     assert [s.image_id for s in full.samples] == [s.image_id for s in lung.samples]
+    assert full.describe()["fallback_full"] == 0
+    assert lung.describe()["fallback_full"] == 1
+    assert sum(s.crop_box == (0, 0, 512, 512) for s in lung.samples) == 1
     for f, c in zip(full.samples, lung.samples):
         assert f.crop_box == (0, 0, 512, 512)
         np.testing.assert_array_equal(f.boxes_full512, c.boxes_full512)
@@ -122,6 +222,38 @@ def test_detector_candidates_share_original_development_annotations(tmp_path):
     (data / "data/processed/v1/lung_roi.parquet").unlink()
     (data / "data/boxes/v1/coco_train_m0.10.json").unlink()
     assert len(ds(data, decisions, candidate=DetectorPreprocessing(None, False))) > 0
+
+
+def test_c06_full_image_rejects_mismatched_original_box(tmp_path):
+    from p3_det.data.boxes import original_boxes
+
+    data = make_fake_p1_tree(tmp_path / "full", n_per_split=6, full_annotations=True)
+    paths = DataPaths(data)
+    source = paths.full_boxes("development")
+    doc = json.loads(source.read_text())
+    doc["annotations"][0]["bbox"][0] += 1
+    source.write_text(json.dumps(doc))
+    with pytest.raises(ValueError, match="disagrees with orig_bbox_512"):
+        original_boxes(paths, "development", required=True)
+
+
+def test_verified_v0_manifest_bytes_are_used_by_both_loaders(tmp_path):
+    data = make_fake_p1_tree(tmp_path / "study", n_per_split=6, full_annotations=True)
+    default_manifest = DataPaths(data).manifest
+    v0 = data / "data/processed/v0/manifest.parquet"
+    v0.parent.mkdir()
+    default_manifest.rename(v0)
+    digest = hashlib.sha256(v0.read_bytes()).hexdigest()
+    with pytest.raises(ValueError, match="C04 SHA-256 mismatch"):
+        C04Snapshot.verify(data, "v0", "0" * 64)
+    snapshot = C04Snapshot.verify(data, "v0", digest)
+    v0.write_bytes(b"changed after verification")
+
+    paths = DataPaths(data, c04=snapshot)
+    assert paths.manifest == v0
+    for split in ("train", "development"):
+        config = DetDataConfig(split, candidate=DetectorPreprocessing(None, False))
+        assert len(TBDetectionDataset(config, paths)) > 0
 
 
 def test_detector_candidates_refuse_sealed_splits_and_missing_original_boxes(root, no_decisions):

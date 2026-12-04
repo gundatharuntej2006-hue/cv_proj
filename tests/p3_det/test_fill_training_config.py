@@ -77,6 +77,27 @@ def test_rule_passes_and_paste_block_carries_the_numbers():
     assert e["s_per_epoch"] == 12.0 and d["gpu"] == "Tesla T4" and d["amp"] is True and d["seed"] == 0
 
 
+def test_raw_report_matches_compact_block_and_preserves_snapshot():
+    raw = {**GOOD, "code_snapshot": {"manifest_sha256": "a" * 64}}
+    converted = ftc.load_paste(json.dumps(raw))
+    assert converted == _paste(raw)
+    assert converted["code_snapshot"] == raw["code_snapshot"]
+
+
+def test_raw_and_compact_probe_only_reports_cannot_set_schedule():
+    raw = {**GOOD, "settings": {**GOOD["settings"], "probe_only": True}}
+    for report in (raw, ftc.paste_block(raw)):
+        with pytest.raises(ftc.Refused, match="timed epochs"):
+            ftc.load_paste(json.dumps(report))
+
+
+def test_rejects_non_finite_epoch_measurements():
+    report = ftc.paste_block(GOOD)
+    report["sizes"]["512"]["s_per_epoch"] = float("inf")
+    with pytest.raises(ftc.Refused, match="s_per_epoch"):
+        ftc.load_paste(json.dumps(report))
+
+
 def test_rule_fails_above_14_gb_and_plan_refuses(tree):
     d = _paste()
     d["sizes"]["640"]["epoch_peak_gpu_mem_gb"] = 14.2                      # real epoch over the limit
@@ -120,6 +141,14 @@ def test_common_batch_must_have_a_measured_peak():
 
 
 # --- epochs ------------------------------------------------------------------------------------------
+
+def test_refuses_timings_at_another_batch():
+    d = _paste()
+    batch = min(row["largest_batch_fits"] for row in d["sizes"].values())
+    d["sizes"]["640"]["timed_at_batch"] = batch + 1
+    with pytest.raises(ftc.Refused, match=f"proposed common batch {batch}"):
+        ftc.choose_batch(d)
+
 
 def test_epochs_from_slower_size_and_budget_with_arithmetic():
     d = _paste()                                       # s/epoch: 512 -> 12.0, 640 -> 19.0

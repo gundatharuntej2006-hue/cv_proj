@@ -5,6 +5,7 @@ import importlib.util
 import json
 import sys
 from pathlib import Path
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
@@ -74,6 +75,35 @@ def test_smoke_args_are_cpu_and_tiny():
     assert a.sizes == [512, 640]
     full = feas.parse_args([])
     assert full.sizes == [512, 640] and not full.no_amp and full.device == "cuda"
+    assert not full.probe_only and full.peak_limit_gb == 14.0
+
+
+def test_local_probe_uses_its_own_budget_and_skips_timed_epochs(tmp_path, monkeypatch):
+    misc = ModuleType("src.misc")
+    misc.dist_utils = SimpleNamespace(setup_distributed=lambda **kwargs: None)
+    monkeypatch.setitem(sys.modules, "src.misc", misc)
+    monkeypatch.setattr(sys, "path", sys.path.copy())
+    monkeypatch.setattr(feas, "set_seed", lambda seed: "test")
+    monkeypatch.setattr(feas, "environment", lambda *args: {})
+    monkeypatch.setattr(feas, "build_solver", lambda *args: object())
+    monkeypatch.setattr(feas, "_reset_cuda", lambda: None)
+    monkeypatch.setattr(feas, "probe_batch", lambda solver, batch, scale: {
+        "batch": batch, "ok": True, "peak_reserved_gb": {1: 4.5, 2: 5.7}[batch],
+    })
+    monkeypatch.setattr(feas, "time_epochs", lambda *args: pytest.fail("probe must skip timed epochs"))
+    data = tmp_path / "mock_coco"
+    data.mkdir()
+    (data / "train.json").write_text('{"images": [{}]}')
+
+    args = feas.parse_args(["--work-dir", str(tmp_path), "--models", "s", "--batches", "1", "2",
+                            "--probe-only", "--peak-limit-gb", "5.5"])
+    report = feas.run(args)
+    assert report["settings"]["probe_only"] and report["settings"]["peak_limit_gb"] == 5.5
+    assert [entry["largest_workable_batch"] for entry in report["runs"]] == [2, 2]
+    assert [entry["chosen_batch"] for entry in report["runs"]] == [1, 1]
+    assert all("epoch_times_s" not in entry for entry in report["runs"])
+    with pytest.raises(SystemExit):
+        feas.parse_args(["--peak-limit-gb", "5.5"])
 
 
 # --- the Kaggle notebook (P3-01 prep): runnable without shell magics, last cell prints the paste block --------
@@ -104,6 +134,12 @@ def test_kaggle_bundle_contains_only_code_and_decision_snapshots(tmp_path):
     assert set(manifest["files"]) == set(names) - {"p3_bundle_manifest.json"}
     for name, sha in manifest["files"].items():
         assert hashlib.sha256(archive.read(name)).hexdigest() == sha
+    extracted = tmp_path / "extracted"
+    archive.extractall(extracted)
+    assert kaggle_bundle.verify(extracted) == manifest
+    (extracted / "requirements/p3.txt").write_bytes(b"changed")
+    with pytest.raises(ValueError, match="snapshot hash mismatch"):
+        kaggle_bundle.verify(extracted)
 
 
 def test_training_notebook_is_executable_without_shell_magics():

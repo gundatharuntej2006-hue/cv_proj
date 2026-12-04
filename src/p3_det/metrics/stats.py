@@ -22,17 +22,35 @@ DEFAULT_SEED = 0
 D21_PATH = Path(__file__).resolve().parents[3] / "decisions" / "p4_analysis_plan.json"
 
 
-def bootstrap_settings(path: Path = D21_PATH) -> tuple[int, int, str]:
-    """(B, seed, source). Reads locked D21 ``value.bootstrap.{B, seed}`` if present, else defaults.
+def approved_bootstrap_settings(path: Path = D21_PATH) -> tuple[int, int]:
+    """Read the guide-reviewed D21 bootstrap settings for reportable results."""
+    from ..decisions import Refused, reviewed_lock_problem
 
-    The key names are an assumption until P4 publishes D21; a missing key falls back with a warning.
-    """
+    if problem := reviewed_lock_problem(path):
+        raise Refused(problem)
+    record = json.loads(path.read_text(encoding="utf-8"))
+    if record.get("decision_id") != "D21" or record.get("guide_ack") is not True:
+        raise Refused("Reportable bootstrap results require the guide-reviewed D21")
+    value = record["value"]
+    nested = value.get("bootstrap", {})
+    if not isinstance(nested, dict):
+        raise Refused("Invalid D21 bootstrap settings")
+    resamples = value.get("bootstrap_replicates", nested.get("B"))
+    seed = value.get("seed", nested.get("seed"))
+    if type(resamples) is not int or resamples < 1 or type(seed) is not int or seed < 0:
+        raise Refused("D21 must specify a positive bootstrap count and a non-negative seed")
+    if (nested.get("B", resamples), nested.get("seed", seed)) != (resamples, seed):
+        raise Refused("D21 has conflicting bootstrap settings")
+    return resamples, seed
+
+
+def bootstrap_settings(path: Path = D21_PATH) -> tuple[int, int, str]:
+    """Read reviewed D21 or use explicitly labelled exploratory defaults."""
+    from ..decisions import Refused
+
     try:
-        d = json.loads(path.read_text())
-        b = d["value"]["bootstrap"]
-        if d.get("locked"):
-            return int(b["B"]), int(b["seed"]), "D21"
-    except (OSError, ValueError, KeyError, TypeError):
+        return (*approved_bootstrap_settings(path), "D21")
+    except (OSError, ValueError, Refused):
         pass
     warnings.warn(f"D21 not locked/readable: bootstrap B={DEFAULT_B}, seed={DEFAULT_SEED} (defaults)",
                   stacklevel=2)

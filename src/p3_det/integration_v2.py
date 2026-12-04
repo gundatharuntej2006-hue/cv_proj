@@ -168,7 +168,7 @@ def install(service):
         image = np.asarray(Image.open(io.BytesIO(raw)).convert("L"), dtype=np.uint8)
         if image.shape != (512, 512):
             image = cv2.resize(image, (512, 512), interpolation=cv2.INTER_AREA)
-        # A provider must reproduce BOTH D08 image preparation and D09 geometry.
+        # A provider must reproduce the D24 image preparation and geometry.
         # Never silently substitute P2's lungs-masked input for detector training input.
         provider = getattr(service, "p3_input_provider", None)
         if provider is None:
@@ -207,13 +207,24 @@ def install(service):
 
 def make_input_provider(bundle):
     """Reuse P1's C04/C05 rules and P2's loaded segmenter; no new crop algorithm."""
-    from p2_cls import pipeline_v2 as p2
     from .data.config import resolve_preprocessing
     margin, clahe, provisional = resolve_preprocessing()
     if provisional:
-        raise RuntimeError("Detector service requires locked D08/D09 preprocessing")
+        raise RuntimeError("Detector service requires locked D24 preprocessing")
+    return make_preprocessing_candidate_provider(bundle, margin=margin, clahe=clahe)
+
+
+def make_preprocessing_candidate_provider(bundle, *, margin: float | None, clahe: bool):
+    """Use the serving preprocessing implementation for a development candidate."""
+    if margin is None and not clahe:
+        return lambda image: (image, [0, 0, 512, 512])
+
+    from p2_cls import pipeline_v2 as p2
     p2._scripts_on_path()
     import p1_build_c04_c05 as p1
+
+    if margin is None:
+        return lambda image: (p1.clahe(image), [0, 0, 512, 512])
 
     def prepare(image):
         segmenter = p2._segmenter(bundle)
