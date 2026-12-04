@@ -126,10 +126,14 @@ field, TA-35 option (c) is proposed: `"not_applicable"` plus the `built_from` C0
   multiplicity. A cropped file without the full file of its split is an error.
 
   All of these are covered by regression tests.
-- [ ] Validators in `tbcore`: **P4 decided (2026-12-04): yes.** `tbcore.validate_c06_coco` checks what the C06
-  file itself shows: `crop_box` is four integers, half-open within the 512 frame, `width`/`height` match the
-  crop, and full-image files use `[0, 0, 512, 512]`. P1's publish validator keeps checking each crop against
-  C05. Who implements it in `tbcore` is to be confirmed by P4.
+- [x] Validators in `tbcore`: **P4 decided (2026-12-04): yes**, implemented in this PR at P4's request.
+  `tbcore.validate_c06_coco` checks what the C06 file itself shows:
+  - `crop_box` is four integers, half-open within the 512 frame;
+  - `width`/`height` match the crop;
+  - full-image files (`coco_{split}_full.json`) use `[0, 0, 512, 512]`.
+
+  It reports all errors together. Tests: `tests/tbcore/test_c06_crop_box.py`. P1's publish validator keeps
+  checking each crop against C05.
 - [x] C06 entries in `contracts/specs/README.md` and `contracts/README.md` updated in the same change as this
   file; C06 stays v1 (an added file, no field removed).
 

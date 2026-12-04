@@ -67,6 +67,7 @@ def test_mocks_pass_the_tbcore_validators():
     validate_c02_external(MOCK / mocks.C02_PATH)
     validate_c05_lung_roi(MOCK / mocks.C05_PATH)
     for split in mocks.OPEN_SPLITS:
+        validate_c06_coco(MOCK / mocks.c06_full_path(split))
         for margin in mocks.MARGINS:
             validate_c06_coco(MOCK / mocks.c06_path(split, margin))
 
