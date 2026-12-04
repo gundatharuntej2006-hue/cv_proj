@@ -1,10 +1,9 @@
-from pathlib import Path
 import numpy as np
 from p4_stats.calibration import TemperatureScaler
 from p4_pipeline.conformal_triage import ConformalTriageEngine
 from p4_pipeline.triage_orchestrator import TriagePipelineOrchestrator
 from tbcore.schemas import InputCXR
-from tbcore.enums import TriageCategory
+from tbcore.enums import QualityStatus, TriageCategory
 
 
 def test_p4_calibration():
@@ -23,7 +22,7 @@ def test_p4_conformal_triage():
     assert res_refer.triage_category == TriageCategory.REFER
 
 
-def test_p4_orchestrator(mock_cxr_image_path):
+def test_legacy_orchestrator_rejects_without_triage(mock_cxr_image_path):
     orch = TriagePipelineOrchestrator()
     img = np.random.uniform(0.1, 0.9, (512, 512)).astype(np.float32)
     meta = InputCXR(
@@ -37,4 +36,6 @@ def test_p4_orchestrator(mock_cxr_image_path):
     result = orch.process(img, meta)
     assert result.image_id == "ORCH_001"
     assert result.latency_ms >= 0.0
-    assert result.triage is not None
+    assert result.quality_gate.status == QualityStatus.REJECT
+    assert result.segmentation is None
+    assert result.triage is None
