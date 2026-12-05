@@ -1,0 +1,359 @@
+"""P1-07 -> C01 v1: apply final duplicate-review outcomes to the C01 v0 manifest.
+
+    python -m p1_data.c01_v1 --v0 <tbx11k_splits_v0.csv> --ledger <ledger.csv> [--ledger ...] \
+        --out <tbx11k_splits_v1.csv> --changes <c01_v1_changes.csv> --report <report.json> \
+        [--allow-pending-train-only] [--force]
+
+Rules applied (agreed unless marked):
+
+* Verdicts are ``DUPLICATE``, ``NOT_DUPLICATE`` and ``INCONCLUSIVE`` (P1-07 rev 4, R-6 clause 1).
+  ``INCONCLUSIVE`` here means *still unresolved after adjudication* (R-6 clause 4).
+* ``NOT_DUPLICATE``: no change.
+* ``INCONCLUSIVE`` (R-6 clauses 4-5): unresolved pairs that share an image form one connected
+  group. If a group spans more than one split, every image in it moves to the earliest split
+  among them, in the order train, development, calibration, internal_test. No image of an
+  unresolved pair is set to ``excluded_duplicate``. Each move is listed with the reason
+  ``"unresolved P1-07 group, kept together"``.
+* ``DUPLICATE`` -- **provisional** (proposal 13, open point 1, not yet accepted by all four): the
+  image in the later split is set to ``excluded_duplicate`` with ``dup_of`` = the kept image;
+  within one split, the ledger's second image (``image_id_b``) is excluded.
+* Pending pairs: an error, unless ``--allow-pending-train-only`` is given and both images are in
+  ``train`` (proposal 13, T2: train-only within-split pairs may follow in C01 v1.1).
+
+Cases the rules do not cover stop with :class:`NeedsTeamDecision` instead of guessing: an image in
+more than one ``DUPLICATE`` pair, or an image shared between a ``DUPLICATE`` pair and any pair
+that is not ``NOT_DUPLICATE``.
+
+Validation-first and atomic, like ``make_splits``: nothing is written unless every check passes,
+and an existing output with different content is replaced only with ``--force``. This module
+reads only the C01 v0 CSV and the review ledgers; it never reads images or the neutral-ID mapping.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import io
+import json
+import sys
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pandas as pd
+
+from p1_data.artifacts import (ArtifactConflict, atomic_write_text, environment, failed_report_path,
+                               publish_bytes, say)
+from p1_data.splits import C01_COLUMNS
+
+SPLIT_ORDER = ("train", "development", "calibration", "internal_test")
+FINAL_VERDICTS = frozenset({"DUPLICATE", "NOT_DUPLICATE", "INCONCLUSIVE"})
+PENDING = "PENDING"
+EXCLUDED = "excluded_duplicate"
+MOVE_REASON = "unresolved P1-07 group, kept together"
+EXCLUDE_REASON = "confirmed P1-07 duplicate"
+DUPLICATE_RULE_STATUS = ("provisional: proposal 13 open point 1 (later split excluded; within a split, "
+                         "image_id_b), not yet accepted by all four")
+LEDGER_COLUMNS = ("candidate_id", "image_id_a", "split_a", "image_id_b", "split_b", "duplicate_verdict")
+CHANGE_COLUMNS = ["image_id", "candidate_ids", "from_split", "to_split", "dup_of", "reason"]
+OFFICIAL_ALLOWED = {"train": {"train", "development"}, "val": {"calibration", "internal_test"},
+                    "test": {"challenge_test"}}
+
+
+class ReviewIncomplete(ValueError):
+    """Some pairs have no final verdict, so C01 v1 cannot be frozen."""
+
+
+class NeedsTeamDecision(ValueError):
+    """The ledger contains a case the agreed rules do not cover."""
+
+
+@dataclass
+class C01V1Result:
+    manifest: pd.DataFrame
+    changes: pd.DataFrame
+    pending_train_only: list[str] = field(default_factory=list)
+    verdict_counts: dict[str, int] = field(default_factory=dict)
+
+
+# --------------------------------------------------------------------------- loading
+
+
+def read_c01(path: str | Path) -> pd.DataFrame:
+    """Read a C01 CSV so that unchanged rows serialise back byte-for-byte."""
+    return pd.read_csv(path, dtype={"image_id": str, "rel_path": str, "official_split": str,
+                                    "split": str, "category": str, "dup_of": object,
+                                    "split_version": str, "active_tb_label": "Int8"})
+
+
+def read_ledger(path: str | Path) -> pd.DataFrame:
+    return pd.read_csv(path, dtype=str, keep_default_na=False)
+
+
+def c01_csv_bytes(manifest: pd.DataFrame) -> bytes:
+    buffer = io.StringIO()
+    manifest.to_csv(buffer, index=False, lineterminator="\n")
+    return buffer.getvalue().encode("utf-8")
+
+
+# --------------------------------------------------------------------------- building
+
+
+def _rank(split: str) -> int:
+    return SPLIT_ORDER.index(split)
+
+
+def _check_ledger(ledger: pd.DataFrame, split_of: dict[str, str]) -> pd.DataFrame:
+    missing = [c for c in LEDGER_COLUMNS if c not in ledger.columns]
+    if missing:
+        raise ValueError(f"ledger is missing columns: {missing}")
+    frame = ledger.loc[:, list(LEDGER_COLUMNS)].astype(str).apply(lambda col: col.str.strip())
+    problems: list[str] = []
+    if frame.candidate_id.duplicated().any():
+        problems.append(f"duplicate candidate_id: {sorted(set(frame.candidate_id[frame.candidate_id.duplicated()]))[:5]}")
+    pairs = [frozenset((a, b)) for a, b in zip(frame.image_id_a, frame.image_id_b)]
+    if any(len(p) < 2 for p in pairs):
+        problems.append("self-pair (image_id_a == image_id_b)")
+    if len(set(pairs)) != len(pairs):
+        problems.append("the same unordered pair appears more than once")
+    for row in frame.itertuples(index=False):
+        for image, split in ((row.image_id_a, row.split_a), (row.image_id_b, row.split_b)):
+            if image not in split_of:
+                problems.append(f"{row.candidate_id}: {image} is not in C01 v0")
+            elif split_of[image] != split:
+                problems.append(f"{row.candidate_id}: {image} is {split_of[image]} in C01 v0, ledger says {split}")
+            elif split not in SPLIT_ORDER:
+                problems.append(f"{row.candidate_id}: split {split} is outside P1-07 scope")
+        if row.split_a in SPLIT_ORDER and row.split_b in SPLIT_ORDER and _rank(row.split_a) > _rank(row.split_b):
+            problems.append(f"{row.candidate_id}: pair order is not train < development < calibration < internal_test")
+        if row.duplicate_verdict not in FINAL_VERDICTS | {PENDING}:
+            problems.append(f"{row.candidate_id}: unknown verdict {row.duplicate_verdict!r}")
+    if problems:
+        raise ValueError("ledger rejected: " + "; ".join(problems[:20]))
+    return frame
+
+
+def _components(edges: list[tuple[str, str]]) -> list[set[str]]:
+    parent: dict[str, str] = {}
+
+    def find(node: str) -> str:
+        parent.setdefault(node, node)
+        while parent[node] != node:
+            parent[node] = parent[parent[node]]
+            node = parent[node]
+        return node
+
+    for a, b in edges:
+        parent[find(a)] = find(b)
+    groups: dict[str, set[str]] = {}
+    for node in list(parent):
+        groups.setdefault(find(node), set()).add(node)
+    return list(groups.values())
+
+
+def apply_review(v0: pd.DataFrame, ledger: pd.DataFrame, *, allow_pending_train_only: bool = False,
+                 split_version: str = "v1") -> C01V1Result:
+    """Return C01 v1 and its change list. Raises instead of guessing (see module docstring)."""
+    if list(v0.columns) != C01_COLUMNS:
+        raise ValueError(f"C01 v0 columns differ from {C01_COLUMNS}")
+    if not v0.image_id.is_unique:
+        raise ValueError("C01 v0 image_id is not unique")
+    if v0.split.eq(EXCLUDED).any():
+        raise ValueError(f"C01 v0 already has {EXCLUDED} rows; apply_review starts from v0")
+    split_of = dict(zip(v0.image_id, v0.split))
+    frame = _check_ledger(ledger, split_of)
+
+    verdict_counts = {k: int(v) for k, v in frame.duplicate_verdict.value_counts().sort_index().items()}
+    pending = frame[frame.duplicate_verdict.eq(PENDING)]
+    train_only = pending.split_a.eq("train") & pending.split_b.eq("train")
+    blocking = pending[~train_only] if allow_pending_train_only else pending
+    if len(blocking):
+        raise ReviewIncomplete(f"{len(blocking)} pair(s) have no final verdict "
+                               f"(first: {blocking.candidate_id.head(5).tolist()}); C01 v1 cannot be frozen")
+    pending_train_only = sorted(pending.candidate_id[train_only]) if allow_pending_train_only else []
+
+    dup = frame[frame.duplicate_verdict.eq("DUPLICATE")]
+    other = frame[~frame.duplicate_verdict.isin(["DUPLICATE", "NOT_DUPLICATE"])]
+    dup_images = pd.concat([dup.image_id_a, dup.image_id_b])
+    if dup_images.duplicated().any():
+        raise NeedsTeamDecision("an image is in more than one DUPLICATE pair (a duplicate chain); "
+                                "the agreed rule covers single pairs only")
+    shared = set(dup_images) & (set(other.image_id_a) | set(other.image_id_b))
+    if shared:
+        raise NeedsTeamDecision(f"{len(shared)} image(s) are in both a DUPLICATE pair and an unresolved or "
+                                "pending pair; R-6 does not say which rule wins")
+
+    v1 = v0.copy()
+    v1["dup_of"] = v1["dup_of"].astype(object)
+    row = {image: i for i, image in enumerate(v1.image_id)}
+    changes: list[dict[str, object]] = []
+
+    unresolved = frame[frame.duplicate_verdict.eq("INCONCLUSIVE")]
+    members: dict[str, list[str]] = {}
+    for r in unresolved.itertuples(index=False):
+        for image in (r.image_id_a, r.image_id_b):
+            members.setdefault(image, []).append(r.candidate_id)
+    for group in _components(list(zip(unresolved.image_id_a, unresolved.image_id_b))):
+        target = min((split_of[i] for i in group), key=_rank)
+        for image in sorted(group):
+            if split_of[image] != target:
+                v1.iat[row[image], v1.columns.get_loc("split")] = target
+                changes.append({"image_id": image, "candidate_ids": ";".join(sorted(members[image])),
+                                "from_split": split_of[image], "to_split": target, "dup_of": None,
+                                "reason": MOVE_REASON})
+
+    for r in dup.itertuples(index=False):
+        excluded, kept = r.image_id_b, r.image_id_a  # pair order: split_a <= split_b (checked)
+        v1.iat[row[excluded], v1.columns.get_loc("split")] = EXCLUDED
+        v1.iat[row[excluded], v1.columns.get_loc("dup_of")] = kept
+        changes.append({"image_id": excluded, "candidate_ids": r.candidate_id,
+                        "from_split": split_of[excluded], "to_split": EXCLUDED, "dup_of": kept,
+                        "reason": EXCLUDE_REASON})
+
+    v1["split_version"] = split_version
+    change_frame = pd.DataFrame(changes, columns=CHANGE_COLUMNS).sort_values("image_id").reset_index(drop=True)
+    return C01V1Result(v1, change_frame, pending_train_only, verdict_counts)
+
+
+# --------------------------------------------------------------------------- validation
+
+
+def validate_v1(v1: pd.DataFrame, v0: pd.DataFrame, changes: pd.DataFrame) -> dict[str, object]:
+    """Check that v1 differs from v0 exactly by the listed changes, each allowed by the rules."""
+    checks: list[dict[str, object]] = []
+
+    def check(name: str, ok: bool, detail: object = "") -> None:
+        checks.append({"check": name, "pass": bool(ok), "detail": detail})
+
+    check("columns equal C01 v0", list(v1.columns) == list(v0.columns) == C01_COLUMNS)
+    same_ids = list(v1.image_id) == list(v0.image_id)
+    check("same images in the same order as v0", same_ids)
+    check("image_id unique", v1.image_id.is_unique)
+    check("split_version is one value and differs from v0",
+          v1.split_version.nunique() == 1 and set(v1.split_version) != set(v0.split_version),
+          sorted(set(v1.split_version)))
+    if not same_ids:
+        return {"checks": checks, "all_pass": False}
+
+    listed = dict(zip(changes.image_id, changes.itertuples(index=False)))
+    check("each image changed at most once", changes.image_id.is_unique)
+    frozen = [c for c in C01_COLUMNS if c not in ("split", "dup_of", "split_version")]
+    altered = [c for c in frozen
+               if not v0[c].reset_index(drop=True).equals(v1[c].reset_index(drop=True))]
+    check("columns other than split, dup_of and split_version unchanged", not altered, altered)
+
+    differs = sorted(i for i, a, b, da, db in zip(v0.image_id, v0.split, v1.split, v0.dup_of, v1.dup_of)
+                     if a != b or (pd.notna(da) or pd.notna(db)) and da != db)
+    check("v1 differs from v0 exactly on the listed images", differs == sorted(listed),
+          {"unlisted": sorted(set(differs) - set(listed))[:10],
+           "listed_but_unchanged": sorted(set(listed) - set(differs))[:10]})
+
+    split_v1 = dict(zip(v1.image_id, v1.split))
+    split_v0 = dict(zip(v0.image_id, v0.split))
+    bad = []
+    for image, change in listed.items():
+        if change.from_split != split_v0.get(image) or change.to_split != split_v1.get(image):
+            bad.append(image)
+        elif change.reason == MOVE_REASON:
+            if change.to_split not in SPLIT_ORDER or _rank(change.to_split) >= _rank(change.from_split):
+                bad.append(image)
+        elif change.reason == EXCLUDE_REASON:
+            kept = change.dup_of
+            if change.to_split != EXCLUDED or kept not in split_v1 or split_v1[kept] == EXCLUDED:
+                bad.append(image)
+        else:
+            bad.append(image)
+    check("every change matches v0/v1 and an allowed rule (moves go to an earlier split; "
+          "an excluded image points at a kept image)", not bad, bad[:10])
+
+    excluded = v1[v1.split.eq(EXCLUDED)]
+    check("dup_of is set exactly on excluded_duplicate rows",
+          excluded.dup_of.notna().all() and v1[v1.split.ne(EXCLUDED)].dup_of.isna().all())
+    moved = {i for i, c in listed.items() if c.reason == MOVE_REASON}
+    leak = [i for i, o, s in zip(v1.image_id, v1.official_split, v1.split)
+            if s != EXCLUDED and i not in moved and s not in OFFICIAL_ALLOWED.get(o, set())]
+    check("no cross-official-split placement except listed R-6 moves", not leak, leak[:10])
+
+    sizes = {k: int(v) for k, v in v1.split.value_counts().sort_index().items()}
+    return {"split_sizes": sizes, "n_changes": int(len(changes)),
+            "n_moved": len(moved), "n_excluded": int(len(excluded)),
+            "checks": checks, "all_pass": all(c["pass"] for c in checks)}
+
+
+# --------------------------------------------------------------------------- CLI
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--v0", type=Path, required=True)
+    parser.add_argument("--ledger", type=Path, action="append", required=True,
+                        help="a P1-07 review ledger CSV; repeat for several ledgers")
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--changes", type=Path, required=True)
+    parser.add_argument("--report", type=Path, required=True)
+    parser.add_argument("--split-version", default="v1")
+    parser.add_argument("--allow-pending-train-only", action="store_true")
+    parser.add_argument("--force", action="store_true")
+    args = parser.parse_args(argv)
+
+    v0 = read_c01(args.v0)
+    ledger = pd.concat([read_ledger(p) for p in args.ledger], ignore_index=True)
+    report: dict[str, object] = {
+        "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "inputs": {"v0": {"path": args.v0.as_posix(), "sha256": _sha256(args.v0)},
+                   "ledgers": [{"path": p.as_posix(), "sha256": _sha256(p)} for p in args.ledger]},
+        "rules": {"unresolved": f"R-6 clause 5: connected groups to the earliest split; reason {MOVE_REASON!r}",
+                  "duplicate": DUPLICATE_RULE_STATUS,
+                  "allow_pending_train_only": args.allow_pending_train_only},
+    }
+    try:
+        result = apply_review(v0, ledger, allow_pending_train_only=args.allow_pending_train_only,
+                              split_version=args.split_version)
+    except (ReviewIncomplete, NeedsTeamDecision, ValueError) as exc:
+        report["error"] = f"{type(exc).__name__}: {exc}"
+        failed = failed_report_path(args.report)
+        atomic_write_text(failed, json.dumps(report, indent=2) + "\n")
+        say(f"not built: {report['error']}; see {failed.as_posix()}", stream=sys.stderr)
+        return 1
+
+    report.update(validate_v1(result.manifest, v0, result.changes))
+    report["verdict_counts"] = result.verdict_counts
+    report["pending_train_only"] = len(result.pending_train_only)
+    report["reproducibility"] = environment()
+    data = c01_csv_bytes(result.manifest)
+    changes = c01_csv_bytes(result.changes) if len(result.changes) else (",".join(CHANGE_COLUMNS) + "\n").encode()
+    report["sha256"] = hashlib.sha256(data).hexdigest()
+    report["changes_sha256"] = hashlib.sha256(changes).hexdigest()
+
+    for item in report["checks"]:
+        say(("PASS " if item["pass"] else "FAIL ") + item["check"])
+    if not report["all_pass"]:
+        report["publish"] = "not published: validation failed"
+        failed = failed_report_path(args.report)
+        atomic_write_text(failed, json.dumps(report, indent=2) + "\n")
+        say(f"validation failed; nothing published; see {failed.as_posix()}", stream=sys.stderr)
+        return 1
+    conflicts = [p.as_posix() for p, d in ((args.out, data), (args.changes, changes))
+                 if not args.force and p.exists() and p.read_bytes() != d]
+    if conflicts:  # refuse before writing either file, so the pair is never half-published
+        say(f"{', '.join(conflicts)} already exist(s) with different content; refusing to overwrite "
+            "(pass --force to replace)", stream=sys.stderr)
+        return 2
+    try:
+        report["publish"] = {"manifest": publish_bytes(args.out, data, force=args.force),
+                             "changes": publish_bytes(args.changes, changes, force=args.force)}
+    except ArtifactConflict as exc:
+        say(str(exc), stream=sys.stderr)
+        return 2
+    atomic_write_text(args.report, json.dumps(report, indent=2, default=str) + "\n")
+    say(json.dumps({k: report[k] for k in ("split_sizes", "n_moved", "n_excluded", "sha256", "publish")},
+                   indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
