@@ -1,0 +1,24 @@
+tau 0.9500 >= from decisions/p2_dedup_tau.json (not locked)
+C01 data/splits/tbx11k_splits_v0.csv sha256 ef552611d966a1760fd557fc335cbfda515f9096b4e2b1be91e0c187030f0af5
+coverage: 8400 C01 IDs, 8400 embedded after dropping 3878 outside C01; missing 0, extra 0 -> PASS
+variant full_clahe0, 8400 images, splits ['calibration', 'development', 'internal_test', 'train']
+
+threshold sweep (cross-split candidates):
+ tau  cross_split_candidates
+0.95                      72
+0.96                      70
+0.97                      68
+0.98                      68
+0.99                      67
+
+wrote artifacts\p2\dedup\near_dup_candidates_v1.csv: 72 cross-split candidates
+    train          -> calibration      27
+    train          -> internal_test    21  <-- leaks held-out data
+    train          -> development      18
+    calibration    -> internal_test     4  <-- leaks held-out data
+    development    -> calibration       2
+    cosine range 0.9514 to 1.0000
+88 within-split duplicate pairs (not in C17; they shrink the effective n and belong in the report, not the split freeze)
+sidecar artifacts\p2\dedup\near_dup_candidates_v1.csv.json
+
+Next: P1-07 reviews every row and records a verdict before the split freeze.

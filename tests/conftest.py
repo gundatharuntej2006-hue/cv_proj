@@ -1,3 +1,13 @@
+# -*- coding: utf-8 -*-
+"""Shared test setup: src/ and scripts/ on the path, the 'slow' marker, and the common fixtures."""
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT))
+
 import pytest
 import numpy as np
 from tbcore.schemas import InputCXR
@@ -25,3 +35,7 @@ def sample_input_cxr(mock_cxr_image_path):
         channels=1,
         format="PNG"
     )
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "slow: needs the real RAD-DINO weights in the HF cache")

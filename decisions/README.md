@@ -14,14 +14,14 @@
 | **D03** | `p1_seg_sanity_ranges.json` | P1 | Lung Segmentation Sanity Ranges | Area & lung box size in [1st, 99th] percentile of dev split | development | LOCKED |
 | **D04** | `p1_external_source.json` | P1 | External Cohort Data Sources | NLM Shenzhen & Montgomery cohorts | none | LOCKED |
 | **D05** | `p1_licences.json` | P1 | Dataset Licences (P1) | TBX11K CC BY 4.0, NLM terms, TXRV Apache-2.0 | none | LOCKED |
-| **D06** | `p2_dedup_threshold.json` | P2 | Near-Duplicate Cosine Threshold | Cosine distance tau=0.98 on L2-normalized embeddings | images_only_all_splits | LOCKED |
+| **D06** | `p2_dedup_tau.json` | P2 | Near-Duplicate Cosine Threshold | Cosine similarity >= tau on L2-normalized RAD-DINO full_clahe0 embeddings; proposed tau=0.95 | images_only_all_splits | DRAFT (unlocked) |
 | **D07** | `p2_quality_rules.json` | P2 | Image Quality Gate Rules | Blank, exposure, and crop thresholds on synthetic tests | development | LOCKED |
 | **D08** | `p2_clahe.json` | P2 | CLAHE Preprocessing On/Off | Sensitivity at 70% specificity on dev split | train, development | LOCKED |
 | **D09** | `p2_crop_margin.json` | P2 | Lung Box Crop Margin Selection | Margin in {0.0, 0.05, 0.10, 0.15} by dev sensitivity | train, development | LOCKED |
 | **D10** | `p2_training_recipe.json` | P2 | Imbalance Mitigation Recipe | Weighted sampler vs logit-adjusted loss | train, development | LOCKED |
 | **D11** | `p2_head.json` | P2 | Primary Classification Head | Binary vs 3-class head on dev sensitivity | train, development | LOCKED |
 | **D12** | `p2_effnet_baseline.json` | P2 | EfficientNet-B3 Baseline Weights | Dev AUC early stopping checkpoint | train, development | LOCKED |
-| **D13** | `p2_ood_gate.json` | P2 | kNN OOD Gate Parameters | k=5 mean cosine distance, 95% dev pass threshold | train, development | LOCKED |
+| **D13** | `p2_ood_gate.json` | P2 | kNN OOD Gate Parameters | k=5 mean cosine distance, 95% dev pass threshold | train, development | DRAFT |
 | **D14** | `p2_model_registry.json` | P2 | Frozen Model Registry Weights | SHA-256 hashes of all models entering sealed test | none | LOCKED |
 | **D15** | `p2_licences.json` | P2 | Model & OOD Licences (P2) | RAD-DINO research licence, CheXpert research terms | none | LOCKED |
 | **D16** | `p3_det_input_size.json` | P3 | Detector Input Resolution | 512x512 vs 640x640 by dev AP@0.50 | train, development | LOCKED |
