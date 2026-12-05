@@ -1,0 +1,101 @@
+{
+ "folder_counts": {
+  "health": 3800,
+  "sick": 3800,
+  "tb": 800,
+  "extra": 576,
+  "test": 3302
+ },
+ "test_name_prefixes": {
+  "unknown_": 3302
+ },
+ "test_subdirs": {
+  "test": 3302
+ },
+ "test_extensions": {
+  ".png": 3302
+ },
+ "list_counts": {
+  "TBX11K_train.txt": 6600,
+  "TBX11K_val.txt": 1800,
+  "TBX11K_trainval.txt": 8400,
+  "all_train.txt": 6888,
+  "all_val.txt": 2088,
+  "all_trainval.txt": 8976,
+  "all_test.txt": 3302
+ },
+ "all_test_list_prefix_dirs": {
+  "test": 3302
+ },
+ "all_test_list_examples_format": 1,
+ "json": {
+  "all_test.json": {
+   "images": 3302,
+   "annotations": 0,
+   "categories": [
+    "ActiveTuberculosis",
+    "ObsoletePulmonaryTuberculosis",
+    "PulmonaryTuberculosis"
+   ],
+   "file_name_dirs": {
+    "test": 3302
+   }
+  },
+  "all_trainval.json": {
+   "images": 8976,
+   "annotations": 1211,
+   "categories": [
+    "ActiveTuberculosis",
+    "ObsoletePulmonaryTuberculosis",
+    "PulmonaryTuberculosis"
+   ],
+   "file_name_dirs": {
+    "tb": 800,
+    "health": 3800,
+    "sick": 3800,
+    "extra": 576
+   }
+  },
+  "TBX11K_trainval.json": {
+   "images": 8400,
+   "annotations": 1211,
+   "categories": [
+    "ActiveTuberculosis",
+    "ObsoletePulmonaryTuberculosis",
+    "PulmonaryTuberculosis"
+   ],
+   "file_name_dirs": {
+    "tb": 800,
+    "health": 3800,
+    "sick": 3800
+   }
+  }
+ },
+ "test_folder_vs_all_test_json": {
+  "in_both": 3302,
+  "folder_only": 0,
+  "json_only": 0
+ },
+ "test_folder_vs_all_test_list": {
+  "in_both": 3302,
+  "folder_only": 0,
+  "list_only": 0
+ },
+ "folder_only_prefixes": {},
+ "name_overlap": {
+  "test_vs_trainval": 0,
+  "test_vs_extra": 0
+ },
+ "c17_population": {
+  "TBX11K_trainval_list": 8400,
+  "health+sick+tb_files": 8400
+ },
+ "zip_counts": {
+  "other": 823,
+  "tb": 800,
+  "sick": 3800,
+  "health": 3800,
+  "test": 3302,
+  "extra": 576
+ }
+}
