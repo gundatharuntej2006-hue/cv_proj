@@ -40,23 +40,38 @@ def test_pipeline_uses_full_image_scores_and_real_heatmap(tmp_path, monkeypatch)
     assert np.array_equal(np.load(result.explainability.heatmap_path), heatmap)
 
 
-def test_failed_detector_does_not_leave_fabricated_boxes(tmp_path):
+@pytest.fixture
+def analysed_case_input(tmp_path, monkeypatch):
+    monkeypatch.setenv("TB_RUNS_DIR", str(tmp_path / "runs"))
     path = tmp_path / "case.png"
     path.write_bytes(b"fixture")
+    image = np.full((512, 512), 100, np.uint8)
+    reader = SimpleNamespace(
+        standardise=lambda _: SimpleNamespace(img512=image, status="ok"),
+    )
+    return path, reader
+
+
+def test_failed_detector_does_not_leave_fabricated_boxes(analysed_case_input):
+    path, reader = analysed_case_input
+    calls = []
 
     def broken(*args):
+        calls.append(args)
         raise RuntimeError("Missing checkpoint")
 
-    result = TriagePipelineOrchestrator(r3_det_module=SimpleNamespace(detect=broken)).process_file(path)
+    result = TriagePipelineOrchestrator(
+        r1_module=reader, r3_det_module=SimpleNamespace(detect=broken),
+    ).process_file(path)
+    assert len(calls) == 1
     assert result.detector is None
     assert result.triage.link_fired is False
     assert result.explainability is None
 
 
-def test_latency_accepts_nested_pydantic_case_result(tmp_path):
-    path = tmp_path / "case.png"
-    path.write_bytes(b"fixture")
-    result = TriagePipelineOrchestrator().process_file(path)
+def test_latency_accepts_nested_pydantic_case_result(analysed_case_input):
+    path, reader = analysed_case_input
+    result = TriagePipelineOrchestrator(r1_module=reader).process_file(path)
     rows = latency.measure([path], lambda paths: [result], n_warmup=0)
     assert len(rows) == 1
     assert rows[0]["status"] == "ANALYSED"

@@ -25,6 +25,7 @@ from PIL import Image
 
 from p3_det import decisions as dec
 from p3_det.data.config import DataPaths
+from p3_ops import _tbcore_adapter
 from .classifier_preprocessing import classifier_preprocessing
 
 SEED = 20261009
@@ -105,7 +106,6 @@ def validate_development_c12(paths: DataPaths, c12: Path, *, source: str, commit
     """Prepare an aggregate C12 validation report for P4's approval."""
     import pyarrow.parquet as pq
     from pandas.api.types import is_bool_dtype
-    from tbcore.validators import validate_c12_triage
 
     if paths.release is None:
         raise ValueError("C12 review requires a verified P1 release")
@@ -114,7 +114,7 @@ def validate_development_c12(paths: DataPaths, c12: Path, *, source: str, commit
     if c12.suffix != ".parquet" or set(pq.read_table(c12, columns=["split"])["split"].to_pylist()) != {SPLIT}:
         raise ValueError("C12 review requires a nonempty development-only Parquet table")
     digest = hashlib.sha256(c12.read_bytes()).hexdigest()
-    table = validate_c12_triage(c12)
+    table = _tbcore_adapter.validate_c12_triage(c12)
     if hashlib.sha256(c12.read_bytes()).hexdigest() != digest or set(table["split"]) != {SPLIT}:
         raise ValueError("C12 changed during validation")
     if table["image_id"].isna().any() or table["image_id"].duplicated().any():

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from p3_det.data.config import DataPaths
 from p3_det.decisions import REPO, reviewed_lock_problem
+from p3_ops import _tbcore_adapter
 from .review import load_c01, validate_development_c12
 
 
@@ -38,7 +39,6 @@ def build(paths: DataPaths, c08: Path, c10: Path, d22: Path, d23: Path, out: Pat
     from pandas.api.types import is_bool_dtype
     from p3_det.c10 import validate_c10
     from p4_stats.fit_triage import build_triage_table
-    from tbcore.validators import validate_c08_scores
 
     if out.exists():
         raise FileExistsError(out)
@@ -60,7 +60,7 @@ def build(paths: DataPaths, c08: Path, c10: Path, d22: Path, d23: Path, out: Pat
         raise ValueError("C08 source must be a development-only Parquet table")
     input_hashes = {"c08": _verified_hash(c08, c08_sha256), "c10": _verified_hash(c10, c10_sha256),
                     "d22": d22_hash, "d23": d23_hash}
-    scores = validate_c08_scores(c08)
+    scores = _tbcore_adapter.validate_c08_scores(c08)
     scores = scores.loc[scores["model_id"] == model_id].copy()
     ids = set(scores["image_id"])
     development = load_c01(paths)

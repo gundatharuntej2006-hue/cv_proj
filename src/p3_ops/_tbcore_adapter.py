@@ -137,6 +137,16 @@ def validate(contract_id: str, path) -> bool:
     return result is not False
 
 
+def validate_c08_scores(path):
+    """Return the validated C08 scores table."""
+    return _get("tbcore.validators", "validate_c08_scores")(path)
+
+
+def validate_c12_triage(path):
+    """Return the validated C12 triage table."""
+    return _get("tbcore.validators", "validate_c12_triage")(path)
+
+
 def disclaimer_texts() -> tuple[str, str]:
     """(DISCLAIMER, SCOPE_HONESTY), the single-source texts. Raises TbcoreUnavailable (fail closed)."""
     return str(_resolve("tbcore.disclaimer", "DISCLAIMER")), str(_resolve("tbcore.disclaimer", "SCOPE_HONESTY"))
