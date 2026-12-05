@@ -33,6 +33,12 @@ C01 v1 keeps the v0 assignment (same seed and stratification; C01 v1 proposal P1
 | `INCONCLUSIVE` (unresolved) | pairs that share an image form one connected group; a group spanning several splits moves to the earliest of them (train, development, calibration, internal_test). Never `excluded_duplicate`. Reason: "unresolved P1-07 group, kept together" | R-6 clauses 4–5 | agreed |
 | `DUPLICATE` | the image in the later split becomes `excluded_duplicate`, with `dup_of` = the kept image; within one split, the ledger's `image_id_b` is excluded | proposal 13, open point 1 | **provisional** (P1, P2, P3 accept; P4 pending) |
 
+**Coverage (P4 review of PR #7):** the build needs the agreed candidate inventory, `--inventory`: the
+committed `artifacts/p1/p107_review_ledger_v0.csv` (72 pairs) and `p107_within_split_ledger_v0.csv`
+(88 pairs). The ledgers must contain every inventory candidate, with the same image pair, and no other
+candidate. A missing row, including a header-only ledger, stops the build; it is never read as "no
+change". Deferred train-only pairs must be present as `PENDING`.
+
 **Pending pairs** stop the build. With `--allow-pending-train-only`, pending pairs whose two images are both
 in `train` are allowed and counted in the report (proposal 13, T2: they follow in C01 v1.1).
 

@@ -182,8 +182,13 @@ def test_recorded_ledger_feeds_the_c01_v1_builder(files):
                          "has_boxes": False, "n_boxes": 0, "dup_of": None, "split_version": "v0", "seed": 1})
     v0 = pd.DataFrame(rows)[C01_COLUMNS]
     v0["active_tb_label"] = v0["active_tb_label"].astype("Int8")
+    inventory = ledger("C010", "C020", "C030")
     with pytest.raises(Exception, match="no final verdict"):  # C030 is still PENDING
-        apply_review(v0, recorded)
-    result = apply_review(v0, recorded[recorded.candidate_id.ne("C030")])
+        apply_review(v0, recorded, inventory=inventory)
+    with pytest.raises(Exception, match="missing from the ledger"):  # dropping C030 is not allowed either
+        apply_review(v0, recorded[recorded.candidate_id.ne("C030")], inventory=inventory)
+    done = recorded.copy()
+    done.loc[done.candidate_id.eq("C030"), "duplicate_verdict"] = "NOT_DUPLICATE"
+    result = apply_review(v0, done, inventory=inventory)
     splits = dict(zip(result.manifest.image_id, result.manifest.split))
     assert splits["C010b"] == EXCLUDED and splits["C020b"] == "internal_test"

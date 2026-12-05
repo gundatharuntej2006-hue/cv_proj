@@ -1,6 +1,7 @@
 """P1-07 -> C01 v1: apply final duplicate-review outcomes to the C01 v0 manifest.
 
     python -m p1_data.c01_v1 --v0 <tbx11k_splits_v0.csv> --ledger <ledger.csv> [--ledger ...] \
+        --inventory <p107_review_ledger_v0.csv> --inventory <p107_within_split_ledger_v0.csv> \
         --out <tbx11k_splits_v1.csv> --changes <c01_v1_changes.csv> --report <report.json> \
         [--allow-pending-train-only] [--previous <tbx11k_splits_v1.csv>] [--force]
 
@@ -22,6 +23,10 @@ Rules applied (agreed unless marked):
 * A follow-up release (``--previous``, e.g. v1.1 against v1): only previous ``train`` rows may change,
   only to ``excluded_duplicate``; development, calibration and internal_test rows stay byte-for-byte the
   same (proposal 13, T2, P3's condition). The report gives ``frozen_rows_sha256`` for every release.
+
+* Coverage: the ledgers must contain every candidate of the agreed inventory (``--inventory``: the
+  committed v0 ledgers, 72 + 88 pairs), with the same image pair, and no other candidate. A missing row
+  is an error, never "no change"; deferred train-only pairs must be present as ``PENDING`` (P4, PR #7).
 
 Cases the rules do not cover stop with :class:`NeedsTeamDecision` instead of guessing: an image in
 more than one ``DUPLICATE`` pair, or an image shared between a ``DUPLICATE`` pair and any pair
@@ -136,6 +141,33 @@ def _check_ledger(ledger: pd.DataFrame, split_of: dict[str, str]) -> pd.DataFram
     return frame
 
 
+def _check_inventory(frame: pd.DataFrame, inventory: pd.DataFrame) -> None:
+    """Every agreed candidate must be in the ledger with the same pair, and nothing else (P4, PR #7)."""
+    missing_cols = [c for c in LEDGER_COLUMNS[:5] if c not in inventory.columns]
+    if missing_cols:
+        raise ValueError(f"inventory is missing columns: {missing_cols}")
+    inv = inventory.loc[:, list(LEDGER_COLUMNS[:5])].astype(str).apply(lambda col: col.str.strip())
+    if inv.empty:
+        raise ValueError("the candidate inventory is empty")
+    if inv.candidate_id.duplicated().any():
+        raise ValueError("the candidate inventory repeats a candidate_id")
+    expected = {r.candidate_id: (r.image_id_a, r.split_a, r.image_id_b, r.split_b)
+                for r in inv.itertuples(index=False)}
+    supplied = {r.candidate_id: (r.image_id_a, r.split_a, r.image_id_b, r.split_b)
+                for r in frame.itertuples(index=False)}
+    extra = sorted(set(supplied) - set(expected))
+    if extra:
+        raise ValueError(f"{len(extra)} ledger candidate(s) are not in the agreed inventory (first: {extra[:5]})")
+    changed = sorted(c for c in supplied if supplied[c] != expected[c])
+    if changed:
+        raise ValueError(f"{len(changed)} candidate(s) differ from the inventory pair (first: {changed[:5]})")
+    missing = sorted(set(expected) - set(supplied))
+    if missing:
+        raise ReviewIncomplete(f"{len(missing)} of {len(expected)} inventory candidate(s) are missing from the "
+                               f"ledger (first: {missing[:5]}); omitted rows are never treated as reviewed. "
+                               "Deferred train-only pairs must be present as PENDING.")
+
+
 def _components(edges: list[tuple[str, str]]) -> list[set[str]]:
     parent: dict[str, str] = {}
 
@@ -154,9 +186,13 @@ def _components(edges: list[tuple[str, str]]) -> list[set[str]]:
     return list(groups.values())
 
 
-def apply_review(v0: pd.DataFrame, ledger: pd.DataFrame, *, allow_pending_train_only: bool = False,
-                 split_version: str = "v1") -> C01V1Result:
-    """Return C01 v1 and its change list. Raises instead of guessing (see module docstring)."""
+def apply_review(v0: pd.DataFrame, ledger: pd.DataFrame, *, inventory: pd.DataFrame,
+                 allow_pending_train_only: bool = False, split_version: str = "v1") -> C01V1Result:
+    """Return C01 v1 and its change list. Raises instead of guessing (see module docstring).
+
+    ``inventory`` is the agreed candidate list (the committed v0 ledgers). The ledger must contain every
+    inventory candidate, with the same image pair, and nothing else; a missing row is never read as
+    "no change"."""
     if list(v0.columns) != C01_COLUMNS:
         raise ValueError(f"C01 v0 columns differ from {C01_COLUMNS}")
     if not v0.image_id.is_unique:
@@ -165,6 +201,7 @@ def apply_review(v0: pd.DataFrame, ledger: pd.DataFrame, *, allow_pending_train_
         raise ValueError(f"C01 v0 already has {EXCLUDED} rows; apply_review starts from v0")
     split_of = dict(zip(v0.image_id, v0.split))
     frame = _check_ledger(ledger, split_of)
+    _check_inventory(frame, inventory)
 
     verdict_counts = {k: int(v) for k, v in frame.duplicate_verdict.value_counts().sort_index().items()}
     pending = frame[frame.duplicate_verdict.eq(PENDING)]
@@ -341,6 +378,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--v0", type=Path, required=True)
     parser.add_argument("--ledger", type=Path, action="append", required=True,
                         help="a P1-07 review ledger CSV; repeat for several ledgers")
+    parser.add_argument("--inventory", type=Path, action="append", required=True,
+                        help="the agreed candidate inventory (the committed v0 ledgers); repeat for each")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--changes", type=Path, required=True)
     parser.add_argument("--report", type=Path, required=True)
@@ -354,16 +393,20 @@ def main(argv: list[str] | None = None) -> int:
 
     v0 = read_c01(args.v0)
     ledger = pd.concat([read_ledger(p) for p in args.ledger], ignore_index=True)
+    inventory = pd.concat([read_ledger(p) for p in args.inventory], ignore_index=True)
     report: dict[str, object] = {
         "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "inputs": {"v0": {"path": args.v0.as_posix(), "sha256": _sha256(args.v0)},
-                   "ledgers": [{"path": p.as_posix(), "sha256": _sha256(p)} for p in args.ledger]},
+                   "ledgers": [{"path": p.as_posix(), "sha256": _sha256(p)} for p in args.ledger],
+                   "inventory": [{"path": p.as_posix(), "sha256": _sha256(p)} for p in args.inventory],
+                   "inventory_candidates": int(len(inventory))},
         "rules": {"unresolved": f"R-6 clause 5: connected groups to the earliest split; reason {MOVE_REASON!r}",
                   "duplicate": DUPLICATE_RULE_STATUS,
                   "allow_pending_train_only": args.allow_pending_train_only},
     }
     try:
-        result = apply_review(v0, ledger, allow_pending_train_only=args.allow_pending_train_only,
+        result = apply_review(v0, ledger, inventory=inventory,
+                              allow_pending_train_only=args.allow_pending_train_only,
                               split_version=args.split_version)
     except (ReviewIncomplete, NeedsTeamDecision, ValueError) as exc:
         report["error"] = f"{type(exc).__name__}: {exc}"
