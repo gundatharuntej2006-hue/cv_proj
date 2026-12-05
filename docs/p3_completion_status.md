@@ -9,7 +9,7 @@ verified evidence and the acceptance items still due.
 | --- | --- |
 | 3.1 D24 publication and approval | The D24 draft and protocol were published on `ritika` at [`0c987d8`](https://github.com/gundatharuntej2006-hue/cv_proj/commit/0c987d8b394cb8319584c6ec84f256758893d462). The team review request is recorded on [PR #4](https://github.com/gundatharuntej2006-hue/cv_proj/pull/4#issuecomment-7371234614). Explicit TA-31(a) approval is pending. |
 | 3.2 Detector loader | The loader reads D24 independently of P2. Under `TB_MOCK=1` it follows Tharun's draft `CURRENT` pointer and resolves mock index v3. Verified 19 indexed file hashes, 14 PNGs, the full and four crop views on train/development, full calibration boxes and the development fallback on `aae541b`. The approved real release format and handoff remain pending. |
-| 3.3 Feasibility | Verified batch-16 T4 rerun passed the 14 GB limit at both sizes. Atul will launch both sizes on his Kaggle account, pausing after 60 completed epochs and resuming to 75 at batch 16. Dates await C01 v1 and the D21/D24 approvals. Tharun's R-7 authorisation for the private Kaggle upload remains pending. |
+| 3.3 Feasibility | Verified batch-16 T4 rerun passed the 14 GB limit at both sizes. Atul will launch both sizes on his Kaggle account. The R-7 amendment v2 specifies private train/development uploads and read-only reattachment of private notebook outputs for the 60 + 15 epoch schedule. It takes effect after all four replies are recorded. The hash-verified C01 v1 extract and D21/D24 approvals remain pending. |
 | 3.4 D24 study | The comparison supports the full matrix and an explicitly reviewed subset in the same order. Reviewable release runs require locked D21 settings and canonical draws. C01 v1, C04 and the original and applicable cropped C06 boxes are pending. |
 | 3.5 D16–D18 | The D16/D17 tool criteria now refer to D24. P4 still needs to agree the history disposition before the reviewed pre-registration commits. Both size runs, threshold results and guide sign-off are pending. |
 | 3.6 D19 | The regional CLI supports parity, randomisation and approved development C11 export. The guide-review renderer supports the regional bundle. The C01 v1 refreeze, development C12, real checks and guide review are pending. |
@@ -20,14 +20,34 @@ verified evidence and the acceptance items still due.
 
 ### Atul's follow-up
 
+- Atul reports the P2 C01 rerun command, provisional C08 export, D06 v5
+  patches, D13 draft, C01 v0 exposure record and corrected attribution note
+  are pushed at `763fc8a`. After the hash-verified C01 v1 release, he will
+  rerun P2 and send the reviewed v2 bundle commit, model ID, local path
+  and hashes for `bundle.json`, `head.npz` and `fusion.json`.
+- P3 owes Atul the reviewed R4 pipeline commit and the approved D24 arm
+  count. The local R4 changes passed synthetic checks and are in the P3
+  review handoff. Kunal's review and confirmation of the real factory are
+  pending. Send Atul the arm count once the team approves the study scope
+  and P1 confirms which inputs it can supply. For two arms, use the first
+  real run to confirm whether one quota week is feasible. Plan two weeks
+  for three or four arms.
+- P2's merge and D06 lock still depend on PR #4 and P1-07 closeout. The
+  team still needs to record the disposition of the exposed C01 v0
+  calibration and internal-test images before using those cohorts in
+  evaluation.
 - On 4 December, Atul confirmed his Kaggle account and launch ownership for
   the 60 + 15 epoch plan (about 14.9 GPU hours). His reported 30-hour weekly
   quota resets Saturdays at 05:30 IST. Dates depend on C01 v1 and D21/D24
-  approval. Real uploads require Tharun's explicit R-7 authorisation.
-- Atul confirmed his Windows 11 laptop for CPU E6, with an AMD Ryzen 7
-  8845HS and local output at `D:\tb-triage-e6\E6-CPU`. He agreed to use
-  his existing TBX11K copy, verified C01 v1 development, 3 warm-ups and 100
-  measured cases. CPU access still awaits Tharun's authorisation.
+  approval. Real uploads require the agreed R-7 amendment and P1's approved
+  file list and hashes.
+- Tharun authorised CPU E6 on Atul's Windows 11 laptop on 4 December,
+  with the 8 GB test limit and local output at `D:\tb-triage-e6\E6-CPU`.
+  Atul will use his existing TBX11K copy and the verified C01 v1
+  development split for 3 warm-ups and 100 measured cases. Share only
+  aggregate timing, peak process memory, C01 version and pipeline commit.
+  The measurement waits for the release, reviewed R4 and a laptop slot.
+  The separate Kaggle amendment proposal is awaiting team agreement.
 - Atul reran both T4 sizes at batch 16 with the original code snapshot.
   The raw JSON and CSV hashes were verified. Both sizes passed and the
   [training schedule](p3_dfine_feasibility.md)
@@ -42,8 +62,57 @@ verified evidence and the acceptance items still due.
   delivered files. Hash the bytes from that handoff, since Git checkout
   line-ending conversion can change the JSON digest.
 - Atul forwarded the D24 input, C06, mock and E6 questions to Tharun.
-  Ritika's Batch-01 exposure and willingness to review remain to be
-  confirmed by Ritika directly to Tharun.
+  Tharun recorded Ritika's Batch-01 exposure confirmation and the rev 4 votes.
+
+### Kunal's review update
+
+- P4 supports the proposed D24 arms when approved and available, with the
+  full-image CLAHE-off baseline and any subset declared before training.
+  Team approval, reviewed D21, and the scoped PR #4 follow-up are pending.
+- The older D16–D19 entries stay in Git as unsupported drafts or unverified
+  results. The prospective rules need a reviewed registration boundary.
+  D18 remains unset and unlocked. D20 lists code, weights and dataset terms
+  separately, with review and guide acknowledgement still due.
+- Kunal approved CCR-001 v3 in principle. The supplied file matches
+  SHA-256 `627762b6525ea71ec7516c343fddccc461fb8065fef61f95a276c92b10334666`.
+  Tharun prepared the filing commit for PR #5. Review the filed CCR,
+  C06 spec and validators together for the P1/P3/P4 sign-offs.
+- R4 interface review uses `main@b8b4678` and `ritika@0c987d8`. The
+  pinned P3 version sends a full frame to detector and Grad-CAM and
+  passes real heatmaps and boxes to the overlay. The separate D24 input
+  provider is in the later local P3 changes, so include it in the review.
+  PR #6 is open. Pin the reviewed integrated commit and factory before
+  real R4 verification.
+- P3 supplies a proposed C12 from verified development with source, hashes
+  and validation. Build it using `p4_stats.fit_triage.build_triage_table`
+  after verified C08/C10, explicit case flags and approved D22/D23 arrive.
+  P4 reviews the table before P3 builds the 40-case packet.
+- P4 will read Atul's C08 schema. The P2 model remains provisional and
+  outside D14. The exposed C01 v0 calibration/internal-test cohort needs
+  a recorded team disposition before P2 evaluation or calibration C08 export.
+  Sealed eligibility and token issuance require separate P4 approval.
+
+### Tharun's release and review update
+
+- Tharun confirmed that all four team members accepted all seven P1-07
+  rev 4 items. C01 v1 still follows the Batch-01 licence gate and review
+  work, then TA-01–04, TA-06 and TA-10–12. The recipient, location and
+  transfer terms follow R-7. P1 will send the release index and SHA-256
+  hashes with the approved handoff.
+- CCR-001 v3 is in Tharun's prepared PR #5 filing change. P3 review and
+  approval follow the joint review. Release index v3 is ready for sign-off, with Kunal to
+  confirm the signatories. Tharun and Kunal will review the dashboard
+  boxes, heatmap overlay and PDF after a real integrated case exists.
+- Ritika's reviewer role covers Batch-01. Proposed TA-17a v4 replaces
+  the USB transfer with separate, in-person viewing sessions on Atul's
+  offline laptop. Atul keeps the mapping off the viewing device. Each
+  viewer records packet hashes at session start and records verdicts
+  independently by neutral ID. Kunal accepted v4 for Batch-01 only and
+  confirmed that packet preparation waits for all four teammates'
+  recorded ACCEPTs and the guide's acknowledgement of v4. The guide's
+  earlier reported decision is background. Atul posts the mapping
+  SHA-256 before the first session and keeps the mapping sealed through
+  recorded adjudication. Kaggle R-7 v2 remains unapproved.
 
 ## Independent work and handoff order
 
@@ -55,14 +124,11 @@ regional guide packet, and generate C10/C11/C15, PDFs and latency evidence
 once the authorised development inputs and model providers are available.
 The synthetic checks leave the real result fields open.
 
-1. **P1-07 and the C01 release.** Tharun should circulate the exact wording
-   for R-3, R-6, R-7, the neutral-ID procedure and the team decisions on
-   duplicate handling. Use the [P1-07 reply draft](p3_p1_07_and_extensions.md#p1-07-reply-to-tharun)
-   when the final wording arrives. Ritika supplies her own responses and confirms
-   whether she has seen Batch-01 cases before accepting the independent
-   reviewer role. Kunal confirms who adjudicates and signs. Tharun owns
-   the governing D06 record, the final C01 manifest and approval of the
-   handoff location and recipient through the agreed process.
+1. **P1-07 and the C01 release.** The rev 4 votes are complete. Follow the
+   [Batch-01 viewing gate](p3_p1_07_and_extensions.md#batch-01-viewing-gate)
+   before preparing or viewing review packets. Kunal confirms the
+   TA-17a disposition. Tharun owns the governing D06 record, the final
+   C01 manifest and the approved handoff location and recipient.
 2. **P1 interface review in parallel.** P3 proposes file paths relative to
    the release root with SHA-256 hashes of the delivered bytes in the TA-34/35
    index. P3 needs the original C06 annotations for the training and
@@ -71,8 +137,9 @@ The synthetic checks leave the real result fields open.
    with Tharun and Kunal before recording approvals. C06 draft v2 describes
    crop files at the D24 study margin, endpoint clipping before computing
    box dimensions and area, and retaining and counting eligible fallbacks.
-   Tharun will record TA-22 on the P1 side. For TA-36, ask Tharun
-   for the C04 v0 reference digests and agree canonicalisation with Kunal.
+   Tharun will record TA-22 on the P1 side. Tharun supplied the
+   [TA-36 reference hashes](p3_detector_preprocessing_protocol.md#ta-36-reference-hashes).
+   Agree canonicalisation with Kunal.
 3. **T4 feasibility and checkpoint recovery.** The synthetic T4 results and
    measured schedule are recorded. The Kaggle CPU Part B test passed after
    recovering the epoch 6 checkpoint from Drive and finishing at epoch 19.
@@ -107,7 +174,8 @@ The synthetic checks leave the real result fields open.
   on the laptop, with no OneDrive, cloud or USB copies. Share only aggregate
   timings with the C01 version and pipeline commit. The reviewed release,
   configured R4 pipeline and GPU slot are still needed for the measurement.
-  CPU input access is still pending. [E6 runbook](p3_latency_e6.md)
+  The separate CPU authorisation was recorded on 4 December above.
+  [E6 runbook](p3_latency_e6.md)
 - **D06 v5:** Tharun reports verifying `4359f54` and `fd7484a` on Atul's
   branch against the authorised patches. All five hashes matched. The
   governing D06 record and C01 v1 release remain separate milestones.
@@ -274,7 +342,7 @@ Use a Python environment with base and P3 requirements installed and `PYTHONPATH
 9. After owner approval, reviewed code and decision commits, and all gate prerequisites, use `python -m p3_ops.sealed_run --split internal_test --model-id <registered-model>`. For the reviewed regional v2 model, add `--regional-bundle <path>`. The runner checks the D19 model, target layer, and bundle hashes before consuming the existing P4 token. A failure permanently reserves that attempt. Challenge export requires the prior P3 internal run to be complete.
 10. Configure all real R4 stages, then run E6 on 103 development inputs (3 warm-up, 100 timed)
     using the [E6 runbook](p3_latency_e6.md). Use the authorised RTX 4050 setup for GPU timing.
-    When CPU input access is authorised, run the CPU measurement in a fresh process.
+    Use the separately authorised CPU setup in a fresh process.
 
 The supplied work plan assigns the backup demo recording to P1, not P3. Existing demo-script
 drafts are preserved; they are not counted as a missing P3-17 task.

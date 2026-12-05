@@ -102,10 +102,15 @@ class CheckpointStore:
         if self.remote:
             _rclone("copy", self.remote, str(self.dir))
 
-    def push(self) -> None:
+    def push(self, *, required: bool = False) -> None:
         """Mirror ``dir`` to the remote (deletions included, so pruning is mirrored). No-op without one."""
         if self.remote:
-            _rclone("sync", str(self.dir), self.remote, "--exclude", ".*.tmp")
+            if required:
+                _rclone("sync", str(self.dir), self.remote, "--exclude", ".*.tmp", required=True)
+            else:
+                _rclone("sync", str(self.dir), self.remote, "--exclude", ".*.tmp")
+        elif required:
+            raise RuntimeError("The approved checkpoint remote is unavailable")
 
 
 def _rclone_conf_has(remote: str) -> bool:
@@ -116,10 +121,12 @@ def _rclone_conf_has(remote: str) -> bool:
         return False
 
 
-def _rclone(*args: str) -> None:
+def _rclone(*args: str, required: bool = False) -> None:
     try:
         subprocess.run(["rclone", *args], check=True, capture_output=True, text=True, timeout=1800)
     except (OSError, subprocess.SubprocessError) as e:
+        if required:
+            raise RuntimeError(f"Required checkpoint {args[0]} failed") from None
         # A failed upload must never kill training; the local copy is still there.
         detail = getattr(e, "stderr", "") or e
         print(f"[p3_ops.cloud] WARNING: rclone {args[0]} failed: {detail}")

@@ -30,10 +30,12 @@ def test_valid_against_c16_schema(d20):
 def test_d20_fields(d20):
     assert d20["decision_id"] == "D20" and d20["owner"] == "p3"
     assert d20["data_used"] == ["none"]
-    assert d20["reviewed_by"] == "p4"
     assert set(d20["value"]) == {"dfine", "pytorch_grad_cam", "rtdetrv2"}
     assert {k: v["licence"] for k, v in d20["value"].items()} == {
         "dfine": "Apache-2.0", "pytorch_grad_cam": "MIT", "rtdetrv2": "Apache-2.0"}
+    dfine = d20["value"]["dfine"]
+    assert dfine["pretrained_weights"]["artifact"].endswith("/dfine_s_coco.pth")
+    assert dfine["dataset_terms"]["ta17_decision"] == "decisions/p1_licences.json"
 
 
 def test_lock_fields_consistent(d20):

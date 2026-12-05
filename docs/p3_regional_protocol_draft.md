@@ -18,6 +18,11 @@ logit operating points. The original Grad-CAM protocol cannot be claimed unchang
 - Reproduce the served region pooling, per-region normalisation and feature precision.
 - Explain the **mean of each seed's maximum region logit**. This generally differs from the
   maximum of the seed-mean displayed region map. Report any per-seed argmax disagreement.
+  In the provisional serving code, `head()` averages the per-seed maxima, while the display
+  selects the peak of the seed-mean region map. Check both against the refrozen bundle before
+  interpreting the displayed region. [Provisional serving source](https://github.com/gundatharuntej2006-hue/cv_proj/blob/cb26091/src/p2_cls/pipeline_v2.py)
+  Atul confirmed that the refrozen `bundle.json` will describe the region
+  attribution per seed and the ensemble's possible disagreement across seeds.
 - Use the image logit before optional clinical fusion as the differentiable target.
 - Select and document the inspected transformer target layer, token layout and full512 mapping.
   `p3_xai.regional` supplies a differentiable adapter, not validation of that choice.
@@ -42,9 +47,12 @@ Record the agreed target, preprocessing, layer, sanity rule, evidence paths and 
 in the reviewed decision record. Resolve conflicting legacy D19 history first; preserve the
 existing historical evidence and dates.
 
-`python -m p3_xai.regional --bundle <local-v2-bundle> --data-root <P1-root> --limit 20`
-reports the raw served logit, differentiable target, and seed argmax disagreement
-on authorized C01 development images. Run it with the compatible P2 code installed.
+`python -m p3_xai.regional --bundle <local-v2-bundle> --bundle-hashes <P2-hashes.json> --data-root <P1-root>`
+checks the raw served logit, differentiable target, seed peak values, and exact
+per-seed peak-region matches on authorised C01 development images. The hash
+JSON maps `bundle.json`, `head.npz`, and `fusion.json` to Atul's delivered
+SHA-256 hashes. Run it with the compatible P2 code installed and retain the
+per-image report in the approved location. Add `--limit 20` for a trial subset.
 The score report is provisional. For sealed export,
 `p3_ops.sealed_run --regional-bundle <path>` requires the reviewed regional D19,
 guide acknowledgement, and the existing P4 gate. The proposed regional D19 value

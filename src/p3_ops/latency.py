@@ -41,7 +41,8 @@ STAGES = ("standardise", "gate", "segment", "classify", "detect", "explain", "to
 TARGET_MS = {"gpu": 2000.0, "cpu": 10000.0}
 N_WARMUP, N_MEASURE, SEED = 3, 100, 0
 RAM_BUDGET_GB = 8.0
-SUMMARY_FIELDS = ["mode", "stage", "median_ms", "p95_ms", "n", "machine", "date", "git_sha", "c01_version"]
+SUMMARY_FIELDS = ["mode", "stage", "median_ms", "p95_ms", "n", "machine", "date", "git_sha", "c01_version",
+                  "peak_rss_gb"]
 
 
 # --- statistics ------------------------------------------------------------------------------------
@@ -73,7 +74,8 @@ def summarise(mode: str, per_image: list[dict], machine: str, git_sha: str, toda
     for stage in (*STAGES, "wall_clock"):
         med, p95, n = median_p95([r.get(stage) for r in per_image])
         rows.append({"mode": mode, "stage": stage, "median_ms": round(med, 1), "p95_ms": round(p95, 1), "n": n,
-                     "machine": machine, "date": today, "git_sha": git_sha, "c01_version": c01_version})
+                     "machine": machine, "date": today, "git_sha": git_sha, "c01_version": c01_version,
+                     "peak_rss_gb": peak_rss_gb})
     by = {r["stage"]: r for r in rows}
     decisive = max(by["total"]["median_ms"], by["wall_clock"]["median_ms"])
     target = TARGET_MS[mode]

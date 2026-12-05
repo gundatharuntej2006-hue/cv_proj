@@ -45,21 +45,25 @@ def test_score_parity_and_cam_share_the_served_full_frame_mask():
     explainer = regional.RegionalExplainer.__new__(regional.RegionalExplainer)
     image = np.zeros((512, 512), np.uint8)
     masked = np.full_like(image, 1)
-    explainer.bundle = {}
+    explainer.bundle = {"W": np.array([[[3., 0.]], [[1., 3.]]]), "b": np.zeros((2, 1))}
     seen = []
     explainer.pipeline = SimpleNamespace(
         lungs_only=lambda image, bundle: (masked, {}),
-        regional_features=lambda image, bundle: image,
-        head=lambda features, bundle: (3.0, np.array([1.5, 2.0]), None),
+        regional_features=lambda image, bundle: np.eye(2),
+        head=lambda features, bundle: (3.0, np.array([2.0, 1.5]), np.array([3.0, 3.0])),
     )
     explainer.cam = lambda image, crop: seen.append((image, crop))
     explainer.cam.device = "cpu"
     explainer.spec = SimpleNamespace(preprocess=lambda image: torch.from_numpy(image.copy()))
-    explainer.module = SimpleNamespace(seed_region_logits=lambda x: torch.tensor([[[3., 0.], [0., 3.]]]))
+    explainer.module = SimpleNamespace(seed_region_logits=lambda x: torch.tensor([[[3., 0.], [1., 3.]]]))
     assert explainer.score_parity(image) == {
         "served_logit": 3.0, "target_logit": 3.0, "absolute_error": 0.0,
-        "seed_argmax_regions": [0, 1], "displayed_argmax_region": 1, "seed_argmax_disagreement": True,
+        "served_seed_argmax_regions": [0, 1], "seed_argmax_regions": [0, 1], "seed_argmax_matches": True,
+        "max_seed_peak_absolute_error": 0.0, "displayed_argmax_region": 0, "seed_argmax_disagreement": True,
     }
+    explainer.module.seed_region_logits = lambda x: torch.tensor([[[0., 3.], [3., 1.]]])
+    mismatch = explainer.score_parity(image)
+    assert mismatch["absolute_error"] == 0 and not mismatch["seed_argmax_matches"]
     explainer(image)
     assert seen[0][0] is masked and seen[0][1] == regional.FULL_CROP
     with pytest.raises(ValueError, match="uint8"):
@@ -117,13 +121,25 @@ def test_development_audit_reads_only_unmodified_full_frame_development_images(t
         pq.write_table(manifest, stream)
     Image.new("L", (512, 512), color=6).save(tmp_path / "dev.png")
     monkeypatch.setitem(sys.modules, "p2_cls.pipeline_v2", SimpleNamespace(load_bundle_v2=lambda path: path))
+    row = {"absolute_error": 0.1, "seed_argmax_matches": False, "seed_argmax_disagreement": True,
+           "max_seed_peak_absolute_error": 0.2}
     monkeypatch.setattr(regional, "RegionalExplainer", lambda bundle: SimpleNamespace(
         module=SimpleNamespace(model_id="v2"),
-        score_parity=lambda image: {"absolute_error": 0.1, "served_logit": float(image[0, 0])},
+        score_parity=lambda image: {**row, "served_logit": float(image[0, 0])},
     ))
-    report = regional.development_parity(tmp_path, paths=paths, limit=1)
+    hashes = {}
+    for name in regional.PARITY_BUNDLE_FILES:
+        (tmp_path / name).write_bytes(name.encode())
+        hashes[name] = hashlib.sha256(name.encode()).hexdigest()
+    report = regional.development_parity(tmp_path, paths=paths, limit=1,
+                                         expected_hashes={name: digest.upper() for name, digest in hashes.items()})
     assert report["split"] == "development" and report["status"] == "provisional"
-    assert report["images"] == [{"image_id": "dev", "absolute_error": 0.1, "served_logit": 6.0}]
+    assert report["images"] == [{"image_id": "dev", **row, "served_logit": 6.0}]
+    assert report["n_seed_argmax_mismatches"] == report["n_seed_disagreement_images"] == 1
+    assert report["bundle_sha256"] == hashes and report["bundle_hashes_verified_against_handoff"]
+    (tmp_path / "fusion.json").write_text("changed")
+    with pytest.raises(ValueError, match="handoff SHA-256"):
+        regional.development_parity(tmp_path, paths=paths, limit=1, expected_hashes=hashes)
 
 
 def test_regional_export_writes_reportable_summary_with_locked_d21(tmp_path, monkeypatch):

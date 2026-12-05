@@ -14,6 +14,20 @@ plan, and explicit D16/D17 re-pre-registration before seeking team approval.
 Keep the registry and gate unchanged and hold all real detector comparisons
 until the team explicitly approves.
 
+Kunal supports the four proposed arms, keeping full image with CLAHE off
+as the baseline and declaring any available subset before training.
+Kunal also supports the separate P3-owned D24 and the registry/gate
+proposal subject to team approval. Bring the D24 draft, registry/gate
+proposal and prospective D16/D17 revisions into a scoped PR #4 follow-up.
+D24 selection needs the study evidence and runtime/interface review before lock.
+
+The prospective D21 review uses 2,000 stratified draws, master seed 42,
+the SHA-256-derived analysis seed and PCG64. Use one shared draw file and
+record its SHA-256. Report paired percentile 95% intervals. A non-finite
+point estimate or replicate invalidates the comparison and requires a rerun
+after investigating the failure. The guide review and real D21 commit are
+still pending.
+
 ### Proposed registry and gate change for P4 review
 
 - Register one P3-owned D24 decision with `development` as its study evidence
@@ -178,6 +192,17 @@ or reconciled to C01 v1 before using its outcome for final training.
 
 ## Data handoff and sign-off
 
+- **C01 v1 input plan.** P1 will refresh the C04 baseline against C01 v1
+  and build and validate original full-image C06 for train and development
+  before handoff. Full image with CLAHE off is feasible at that point.
+  For an approved CLAHE-on arm, P1 will build a store with clip limit
+  2.0 and an 8 × 8 tile grid. Lung-crop arms remain blocked on TA-17
+  (PSPNet weights licence), TA-18/D03 sanity checks, and an agreed D24
+  detector margin. Cropped C06 then follows CCR-001.
+- **Sign-off.** P3 will review CCR-001 v3 once Kunal files it. Kunal
+  will confirm who signs the release index v3. The team still needs
+  to approve which arms are eligible for the study.
+
 - **P1** confirmed provisional C01 v0 and C04 v0, including the 8,400
   full-image, CLAHE-off images. The private C01 split stays unshared until
   licensing and the sharing method are agreed. The input plan must confirm
@@ -202,3 +227,22 @@ or reconciled to C01 v1 before using its outcome for final training.
   the evidence for review. The [provisional runner](p3_completion_status.md#detector-preprocessing-study)
   supports both views. Final training remains gated on approval and integration
   of the reviewed protocol.
+
+### TA-36 reference hashes
+
+Tharun supplied the C01 v0 reference and recomputed the C04 v0 references
+read-only for the canonicalisation review with P4. He reported that all
+8,400 PNG file hashes matched the manifest.
+
+| Reference | SHA-256 |
+|---|---|
+| C01 v0 file | `ef552611d966a1760fd557fc335cbfda515f9096b4e2b1be91e0c187030f0af5` |
+| C04 v0 pixel digest | `5619d04bf3512d7ec7440c9934e3155d6c05548024f7d33c3f8ae534d8598fe1` |
+| C04 v0 canonical manifest content | `ffabce3da9a9435e32c0e315faa1aa22583af24f110526e712560d56d20867e6` |
+| C04 v0 manifest file bytes | `c271f7cf6374854375595f88c65b9361e72716005fdffeebccb21344580cf184` |
+
+For each decoded 512 × 512 uint8 image, compute
+`pixel_sha256 = SHA-256(b"uint8[512,512]:" + array.tobytes())`.
+Sort by `image_id`, serialize each row as `image_id,pixel_sha256\n`
+with LF endings, then hash the concatenated bytes with SHA-256. The
+approved handoff will carry the hashes for its own release files.

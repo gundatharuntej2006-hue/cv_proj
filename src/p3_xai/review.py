@@ -15,6 +15,7 @@ import hashlib
 import html
 import io
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Callable
@@ -98,6 +99,48 @@ def load_c12(path: Path) -> list[dict]:
 def load_c01(paths: DataPaths) -> dict[str, dict]:
     with paths.open_splits() as f:
         return {r["image_id"]: r for r in csv.DictReader(f) if r["split"] == SPLIT}
+
+
+def validate_development_c12(paths: DataPaths, c12: Path, *, source: str, commit: str, model_id: str) -> dict:
+    """Prepare an aggregate C12 validation report for P4's approval."""
+    import pyarrow.parquet as pq
+    from pandas.api.types import is_bool_dtype
+    from tbcore.validators import validate_c12_triage
+
+    if paths.release is None:
+        raise ValueError("C12 review requires a verified P1 release")
+    if not source.strip() or not model_id.strip() or not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise ValueError("C12 review requires a source, model ID and full source commit SHA")
+    if c12.suffix != ".parquet" or set(pq.read_table(c12, columns=["split"])["split"].to_pylist()) != {SPLIT}:
+        raise ValueError("C12 review requires a nonempty development-only Parquet table")
+    digest = hashlib.sha256(c12.read_bytes()).hexdigest()
+    table = validate_c12_triage(c12)
+    if hashlib.sha256(c12.read_bytes()).hexdigest() != digest or set(table["split"]) != {SPLIT}:
+        raise ValueError("C12 changed during validation")
+    if table["image_id"].isna().any() or table["image_id"].duplicated().any():
+        raise ValueError("C12 contains missing or duplicate image IDs")
+    if set(table["model_id"]) != {model_id}:
+        raise ValueError("C12 model ID differs from the proposed bundle")
+    for field in ("gate_pass", "screen_positive"):
+        if not is_bool_dtype(table[field]) or table[field].isna().any():
+            raise ValueError(f"C12 {field} must be a non-null boolean")
+    analysed = table[table["gate_pass"]]
+    if not analysed["p_tb_cal"].between(0, 1).fillna(False).all():
+        raise ValueError("C12 gate-passing cases must have calibrated probabilities in [0, 1]")
+    c01 = load_c01(paths)
+    if set(table["image_id"]) - c01.keys():
+        raise ValueError("C12 contains IDs outside verified C01 development")
+    cohort = eligible(table.to_dict("records"), c01)
+    counts = {name: sum(r["tb_label"] == tb and r["correct"] == ok for r in cohort)
+              for name, tb, ok in CELLS}
+    return {
+        "status": "awaiting_p4_review", "contract_validation": "pass", "split": SPLIT,
+        "source": source, "source_commit": commit, "model_id": model_id,
+        "c12_sha256": digest, "release_index_sha256": paths.release.sha256,
+        "c01_sha256": paths.release.entry(paths.root, "c01")[1].lower(),
+        "n_rows": len(table), "n_development_rows_in_release": len(c01), "eligible_by_cell": counts,
+        "n_selectable": len(select(cohort)),
+    }
 
 
 def write_selection(sel: list[dict], out_dir: Path) -> Path:
@@ -303,12 +346,24 @@ def write_sheet(selection: list[dict], out_dir: Path) -> Path:
 def main(argv=None) -> int:
     import os
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("cmd", choices=["select", "render", "package"])
+    ap.add_argument("cmd", choices=["select", "render", "package", "validate-c12"])
     ap.add_argument("--regional-bundle", type=Path, help="Use the regional pre-fusion logit for guide review")
     ap.add_argument("--c12", type=Path, help="P4 development triage table for the reviewed model")
     ap.add_argument("--c10", type=Path, help="Approved development C10 for the guide packet")
     ap.add_argument("--out", type=Path, help="New private local directory for the guide packet")
+    ap.add_argument("--source", help="C12 producer or export command for the validation report")
+    ap.add_argument("--source-commit", help="Full Git SHA of the C12 producer")
+    ap.add_argument("--model-id", help="Expected model ID for the proposed development C12")
     a = ap.parse_args(argv)
+    if a.cmd == "validate-c12":
+        if not all((a.c12, a.source, a.source_commit, a.model_id, a.out)):
+            ap.error("validate-c12 requires --c12, --source, --source-commit, --model-id and --out")
+        report = validate_development_c12(DataPaths.default(require_release=True), a.c12,
+                                          source=a.source, commit=a.source_commit, model_id=a.model_id)
+        with a.out.open("x", encoding="utf-8") as output:
+            output.write(json.dumps(report, indent=2, allow_nan=False) + "\n")
+        print(a.out)
+        return 0
     if a.cmd == "package":
         if not all((a.regional_bundle, a.c12, a.c10, a.out)):
             ap.error("package requires --regional-bundle, --c12, --c10 and --out")

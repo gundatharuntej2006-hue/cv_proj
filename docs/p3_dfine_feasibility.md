@@ -149,9 +149,8 @@ Ritika used 8 hours per size as a planning assumption. On 4 December 2026,
 Atul confirmed he will launch both sizes on his Kaggle account. He reports
 30 GPU hours per week, resetting Saturday at 05:30 IST. Check the remaining
 quota when scheduling. Set dates after C01 v1 and the D21/D24 approvals are
-available. Obtain Tharun's explicit R-7 authorisation for the external upload
-of the approved C01, C04 and C06 files before using them on Kaggle, including
-in a private dataset.
+available. Real runs also need the team-approved R-7 amendment and P1's
+exact, hash-verified file list for the private train/development upload.
 
 The original estimate used one session per size with 15 minutes for setup.
 
@@ -181,6 +180,31 @@ is about 6 h 27 min including setup, leaving about 1 h 33 min against the
 same config and checkpoints. Budget about 14.9 GPU hours across both sizes
 including four 15-minute setups, plus any extra checkpoint or restart time.
 Use observed real timings to choose an earlier stop if needed.
+
+### D24 candidate quota estimate
+
+Each D24 arm is a D-FINE-S 512 run. At the synthetic estimate of
+`294.1 s/epoch`, 75 epochs take about 6.13 GPU hours. Allow 15 minutes
+of setup per session and reserve more time for checkpoint transfer,
+restart or slower epochs on the real release.
+
+| Approved D24 arms, including baseline | D24 GPU hours, one setup per arm | Combined with both final sizes |
+|---|---:|---:|
+| 1 | 6.38 | 21.3 |
+| 2 | 12.75 | 27.7 |
+| 3 | 19.13 | 34.0 |
+| 4 | 25.51 | 40.4 |
+
+These figures budget the final pair separately. With four arms, schedule
+the study and final pair across at least two quota weeks. Three arms also
+exceed Atul's approximately 28-hour planning ceiling for a single week.
+Two arms leave about 20 minutes against that ceiling before additional
+overheads. If the 60 + 15 split is also used for the candidates, add
+15 minutes per arm for the extra setup.
+
+Atul agreed to use two quota weeks for three or four arms and to check
+the first real run before committing two arms and both finals to one
+week. He will return the Kaggle evidence directory unchanged.
 
 ## 6. CPU smoke run (plumbing only, not a feasibility result)
 

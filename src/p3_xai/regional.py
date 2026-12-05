@@ -18,6 +18,7 @@ from torch import nn
 FULL_CROP = (0, 0, 512, 512)
 TARGET = "mean_seed_max_region_logit"
 INPUT = "full512_lungs_only_clahe_off"
+PARITY_BUNDLE_FILES = ("bundle.json", "head.npz", "fusion.json")
 
 
 class RegionalClassifier(nn.Module):
@@ -101,20 +102,33 @@ class RegionalExplainer:
         return self.cam(self._mask(image512), FULL_CROP)
 
     def score_parity(self, image512):
-        """Compare the differentiable target with P2's raw served score on one development image."""
+        """Compare the target score and seed peaks with the serving path."""
         masked = self._mask(image512)
-        served, displayed, _ = self.pipeline.head(self.pipeline.regional_features(masked, self.bundle), self.bundle)
+        features = self.pipeline.regional_features(masked, self.bundle)
+        served, displayed, served_peaks = self.pipeline.head(features, self.bundle)
+        # The serving head exposes peak values. Recover the indices from the same
+        # served features and linear heads, independently of the Grad-CAM adapter.
+        weights, biases = self.bundle["W"], self.bundle["b"]
+        served_logits = np.stack([features @ w[0] + b[0] for w, b in zip(weights, biases)])
         with torch.no_grad():
             x = self.spec.preprocess(masked).to(self.cam.device)
             logits = self.module.seed_region_logits(x)[0]
             peaks, regions = logits.max(dim=1)
             score = float(peaks.mean().item())
-        if not np.isfinite([served, score]).all() or not np.isfinite(displayed).all():
+        if served_logits.shape != tuple(logits.shape) or np.shape(served_peaks) != (len(peaks),):
+            raise ValueError("Serving and Grad-CAM seed/region layouts differ")
+        if (not np.isfinite([served, score]).all() or not np.isfinite(displayed).all()
+                or not np.isfinite(served_logits).all() or not np.isfinite(served_peaks).all()):
             raise ValueError("Non-finite regional classifier output")
+        served_argmax = np.argmax(served_logits, axis=1).tolist()
         seed_argmax = regions.tolist()
+        seed_errors = np.abs(np.asarray(served_peaks) - peaks.detach().cpu().numpy())
         return {"served_logit": float(served), "target_logit": score, "absolute_error": abs(score - served),
-                "seed_argmax_regions": seed_argmax, "displayed_argmax_region": int(np.argmax(displayed)),
-                "seed_argmax_disagreement": len(set(seed_argmax)) > 1}
+                "served_seed_argmax_regions": served_argmax, "seed_argmax_regions": seed_argmax,
+                "seed_argmax_matches": seed_argmax == served_argmax,
+                "max_seed_peak_absolute_error": float(seed_errors.max()),
+                "displayed_argmax_region": int(np.argmax(displayed)),
+                "seed_argmax_disagreement": len(set(served_argmax)) > 1}
 
 
 def explain(image512, bundle):
@@ -192,7 +206,8 @@ def export_development(bundle_path: Path, model_id: str, paths, out_root: Path) 
     return table
 
 
-def development_parity(bundle_path: Path, *, paths=None, limit: int | None = None) -> dict:
+def development_parity(bundle_path: Path, *, paths=None, limit: int | None = None,
+                       expected_hashes: dict | None = None) -> dict:
     """Audit the differentiable target on the C01 development split only."""
     from PIL import Image
     from p2_cls.pipeline_v2 import load_bundle_v2
@@ -201,7 +216,14 @@ def development_parity(bundle_path: Path, *, paths=None, limit: int | None = Non
 
     if limit is not None and limit < 1:
         raise ValueError("Development image limit must be positive")
-    items, skipped = split_images(paths or DataPaths.default(require_release=True), "development", "tbx11k", None, False)
+    bundle_hashes = {name: hashlib.sha256((bundle_path / name).read_bytes()).hexdigest()
+                     for name in PARITY_BUNDLE_FILES}
+    if expected_hashes is not None:
+        expected = {name: digest.lower() for name, digest in expected_hashes.items() if isinstance(digest, str)}
+        if expected != bundle_hashes or expected.keys() != expected_hashes.keys():
+            raise ValueError("Bundle files differ from the P2 handoff SHA-256 hashes")
+    paths = paths or DataPaths.default(require_release=True)
+    items, skipped = split_images(paths, "development", "tbx11k", None, False)
     if not items:
         raise ValueError("No readable C01 development images")
     explainer = RegionalExplainer(load_bundle_v2(bundle_path))
@@ -211,7 +233,12 @@ def development_parity(bundle_path: Path, *, paths=None, limit: int | None = Non
             report = explainer.score_parity(np.asarray(image.convert("L"), dtype=np.uint8))
         rows.append({"image_id": image_id, **report})
     return {"split": "development", "model_id": explainer.module.model_id, "status": "provisional",
+            "bundle_sha256": bundle_hashes, "bundle_hashes_verified_against_handoff": expected_hashes is not None,
+            "release_index_sha256": paths.release.sha256 if paths.release is not None else None,
             "n_images": len(rows), "n_available": len(items), "n_skipped_decode": skipped,
+            "n_seed_argmax_mismatches": sum(not row["seed_argmax_matches"] for row in rows),
+            "n_seed_disagreement_images": sum(row["seed_argmax_disagreement"] for row in rows),
+            "max_seed_peak_absolute_error": max(row["max_seed_peak_absolute_error"] for row in rows),
             "max_absolute_error": max(row["absolute_error"] for row in rows), "images": rows}
 
 
@@ -259,12 +286,16 @@ def main(argv=None) -> int:
     parser.add_argument("--bundle", required=True, type=Path)
     parser.add_argument("--data-root", type=Path, help="P1 contract root")
     parser.add_argument("--limit", type=int)
+    parser.add_argument("--bundle-hashes", type=Path,
+                        help="P2 handoff JSON mapping bundle.json, head.npz and fusion.json to SHA-256 hashes")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--randomisation", action="store_true", help="Run the 20-case D19 development check")
     mode.add_argument("--vram", action="store_true", help="Measure one warmed-up regional Grad-CAM on CUDA")
     mode.add_argument("--export-c11", type=Path, metavar="OUTPUT_ROOT", help="Export with approved regional D19")
     parser.add_argument("--model-id", help="Approved D19 model ID for C11 export")
     args = parser.parse_args(argv)
+    if args.bundle_hashes and (args.randomisation or args.vram or args.export_c11):
+        parser.error("--bundle-hashes applies to score/seed parity")
     paths = DataPaths.default(root=args.data_root, require_release=True)
     if args.export_c11:
         if not args.model_id:
@@ -276,7 +307,10 @@ def main(argv=None) -> int:
     elif args.randomisation:
         result = development_randomisation(args.bundle, paths)
     else:
-        result = development_parity(args.bundle, paths=paths, limit=args.limit)
+        hashes = json.loads(args.bundle_hashes.read_text(encoding="utf-8")) if args.bundle_hashes else None
+        if args.bundle_hashes and not isinstance(hashes, dict):
+            parser.error("--bundle-hashes must contain a JSON object keyed by bundle file name")
+        result = development_parity(args.bundle, paths=paths, limit=args.limit, expected_hashes=hashes)
     print(json.dumps(result, indent=2, allow_nan=False))
     return int(args.vram and not result["passed"])
 

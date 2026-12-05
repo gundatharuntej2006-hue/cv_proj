@@ -4,7 +4,7 @@
   2. python -m p3_det.lock_checkpoint result --run artifacts/p3/det/runs/<run folder>
          [--checkpoint path/to/ckpt_best.pt] [--lock]
 
-<run folder> is the P3-06 run of the D16-chosen input size on LOCKED preprocessing, copied from Drive
+<run folder> is the P3-06 run of the D16-chosen input size on LOCKED preprocessing, from approved private storage
 (run_meta.json, train_log.csv, best.json, dev_ground_truth.json, dev_detections_best.json,
 checkpoints_sha256.txt). The chosen epoch is the one with the highest development AP50 in
 train_log.csv (earliest on ties); it must agree with best.json and dev_detections_best.json.
@@ -127,7 +127,7 @@ def result(run_dir: Path, *, checkpoint: Path | None = None, lock: bool = False,
         raise Refused(f"recomputed AP50 {r.value:.5f} != logged {ap_logged:.5f} for epoch {epoch}")
 
     ckpt_info = {"file": "ckpt_best.pt", "sha256": sha, "verified_from_file": checkpoint is not None,
-                 "location": f"Drive: tb_checkpoints/{meta['run_dir']}/ckpt_best.pt",
+                 "location": "Approved private checkpoint storage",
                  "inference_weights": "extra['ema']['module'] (EMA)"}
     ap = {k: (round(v, 5) if isinstance(v, float) else v) for k, v in r.as_dict().items()}
     evidence_dir.mkdir(parents=True, exist_ok=True)

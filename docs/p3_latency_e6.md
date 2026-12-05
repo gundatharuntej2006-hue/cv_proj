@@ -13,7 +13,8 @@ nothing is tuned to make it pass.
 - Per stage (standardise, gate, segment, classify, detect, explain, total) and wall-clock: median, p95
   (numpy linear interpolation), n. Rejected or unreadable images have fewer stages; n says so.
 - Verdict: the larger of the median pipeline total and the median wall-clock, compared with the target.
-- CPU mode hides CUDA before torch is imported (`CUDA_VISIBLE_DEVICES=""`) and records peak process memory.
+- CPU mode hides CUDA before torch is imported (`CUDA_VISIBLE_DEVICES=""`) and records
+  peak process memory in both aggregate files (`peak_rss_gb` in the CSV).
 
 ## How to run
 
@@ -46,17 +47,17 @@ Keep `e6_gpu_per_image.csv` and any prediction logs on the laptop.
 
 ### CPU
 
-The 3 December authorisation covers the GPU run. Once CPU input access is authorised, run in a
-separate process so CUDA is off from the start.
+On 4 December 2026, Tharun (P1, data owner) authorised CPU-only E6 on
+Atul's Windows 11 laptop with an AMD Ryzen 7 8845HS (8 cores, 16 threads)
+and 15.3 GB RAM before applying the 8 GB test limit. Use the development
+split of the verified C01 v1 release from Atul's existing TBX11K copy.
+Run 3 warm-ups and 100 measured cases after the release and reviewed R4
+pipeline are available. Start a separate process so CUDA is off from the start.
 
-Atul confirmed his Windows 11 laptop for CPU E6 on 4 December 2026. It has an
-AMD Ryzen 7 8845HS with Radeon 780M Graphics (8 cores, 16 threads) and
-15.3 GB RAM reported before applying the 8 GB test limit. The agreed input
-proposal uses the verified C01 v1 development split from Atul's existing
-TBX11K copy, with 3 warm-up and 100 measured cases. Atul requested
-`D:\tb-triage-e6\E6-CPU` for all per-image outputs, prediction logs and reports.
-Confirm this local path and cohort with Tharun for CPU authorisation before
-running. The approved GPU run has its own authorisation.
+Write outputs to `D:\tb-triage-e6\E6-CPU`, outside OneDrive. Inputs,
+per-image outputs and logs stay on the laptop. Share only aggregate timing,
+peak process memory, C01 version and pipeline commit. These terms apply
+until R-7 is agreed. Kaggle upload requires its own decision.
 
 ```powershell
 $e6Dir = 'D:\tb-triage-e6\E6-CPU'

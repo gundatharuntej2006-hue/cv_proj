@@ -60,6 +60,9 @@ def test_rows_have_required_columns_and_counts():
     assert all(set(r) == set(latency.SUMMARY_FIELDS) for r in s.rows)
     assert by["gate"]["n"] == 5 and by["detect"]["n"] == 0 and by["total"]["n"] == 5
     assert s.n_not_analysed == 1
+    cpu = latency.summarise("cpu", recs, "fixture", "commit", peak_rss_gb=2.75)
+    assert {row["peak_rss_gb"] for row in cpu.rows} == {2.75}
+    assert "Peak process memory: 2.75 GB" in latency.table_markdown(cpu)
     md = latency.table_markdown(s)
     assert "| Stage | Median (ms) | p95 (ms) | n |" in md and "PASS" in md and "1 not analysed" in md
 

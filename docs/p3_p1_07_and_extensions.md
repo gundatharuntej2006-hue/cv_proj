@@ -1,6 +1,19 @@
 # P3 preparation for P1-07 and optional extensions
 
-## P1-07 reply to Tharun
+## Batch-01 viewing gate
+
+Tharun confirmed all seven P1-07 rev 4 items are agreed. Ritika's
+appointment covers Batch-01. Proposed TA-17a v4 uses separate sessions
+on Atul's offline laptop, with the mapping kept away from the device and
+verdicts recorded independently on paper or on each viewer's own laptop.
+No copy leaves Atul's custody. Atul posts the mapping commitment before
+review. Each viewer records packet-file hashes at the start of the session
+for comparison at reveal. Kunal accepted v4 and confirmed that packet
+preparation requires all four recorded ACCEPTs and a guide acknowledgement
+of v4. Keep the mapping sealed through recorded adjudication. The guide's
+earlier decision is background. Kaggle R-7 v2 remains unapproved.
+
+## P1-07 reply to Tharun (historical draft)
 
 > Hi Tharun, could you send the final wording or exact revision for R-3, R-6,
 > R-7, and the neutral-ID procedure? I’ll reply to each item against that
@@ -22,8 +35,8 @@ or handling change that would resolve it.
 > Please record my responses against this revision and share the team’s final
 > disposition when it is available.
 
-The separate data-owner requests cover the private Kaggle upload and prospective
-CPU E6 at `D:\tb-triage-e6\E6-CPU`. Track their answers alongside the R-7 response.
+Tharun authorised CPU E6 at `D:\tb-triage-e6\E6-CPU` on 4 December.
+Track the private Kaggle upload proposal separately alongside the R-7 response.
 [P3 handoff](p3_handoff.md)
 
 ## 3.10 Optional extensions after the core work

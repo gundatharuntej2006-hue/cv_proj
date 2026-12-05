@@ -25,6 +25,71 @@ from p3_det.data.fake_p1 import make_fake_p1_tree  # noqa: E402
 from p3_xai import review  # noqa: E402
 
 
+def test_development_c12_validation_is_aggregate_and_checks_approved_split(tmp_path, monkeypatch):
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    c12 = tmp_path / "development.parquet"
+    release = SimpleNamespace(sha256="b" * 64, entry=lambda root, key: (root / "c01", "c" * 64))
+    paths = SimpleNamespace(root=tmp_path, release=release)
+    monkeypatch.setattr(review, "load_c01", lambda paths: {"fixture-id": {"tb_label": "1", "category": "active_tb"}})
+    row = {"image_id": "fixture-id", "split": "development", "model_id": "fixture-model", "p_tb_cal": 0.75,
+           "temperature": 1.0, "t_lower": 0.3, "t_upper": 0.6, "category_pre_link": "TB", "link_fired": False,
+           "category_final": "TB", "screen_positive": True, "gate_pass": True, "sanity_pass": True}
+    provenance = {"source": "fixture exporter", "commit": "a" * 40, "model_id": "fixture-model"}
+    pq.write_table(pa.Table.from_pylist([row]), c12)
+    report = review.validate_development_c12(paths, c12, **provenance)
+    assert report["status"] == "awaiting_p4_review" and report["n_selectable"] == report["eligible_by_cell"]["TP"] == 1
+    assert report["c12_sha256"] == hashlib.sha256(c12.read_bytes()).hexdigest()
+    assert "fixture-id" not in json.dumps(report)
+    for rows, error in (([row, row], "duplicate"), ([{**row, "split": "internal_test"}], "development-only"),
+                        ([{**row, "image_id": "outside"}], "outside verified C01")):
+        pq.write_table(pa.Table.from_pylist(rows), c12)
+        with pytest.raises(ValueError, match=error):
+            review.validate_development_c12(paths, c12, **provenance)
+
+
+def test_build_development_c12_respects_approved_link_rule_and_records_inputs(tmp_path, monkeypatch):
+    import pandas as pd
+    from p3_det.c10 import document, entry
+    from p3_xai.development_c12 import build
+
+    release = SimpleNamespace(sha256="b" * 64, entry=lambda root, key: (root / "c01", "c" * 64))
+    paths = SimpleNamespace(root=tmp_path, release=release)
+    labels = {"dev": {"tb_label": "1", "category": "active_tb"}}
+    monkeypatch.setattr(review, "load_c01", lambda paths: labels)
+    monkeypatch.setattr("p3_xai.development_c12.load_c01", lambda paths: labels)
+    c08 = tmp_path / "scores.parquet"
+    c10 = tmp_path / "detections_tbx11k_development_v1.json"
+    d22, d23 = tmp_path / "d22.json", tmp_path / "d23.json"
+    record = {"locked": True, "reviewed_by": "fixture", "locked_at": "2026-12-04",
+              "git_sha": "d" * 40, "evidence": ["fixture"]}
+    d22.write_text(json.dumps({**record, "decision_id": "D22", "value": {"temperature": 1.0}}))
+    c10.write_text(json.dumps(document("det", 512, 0.5, [
+        entry("dev", (0, 0, 512, 512), np.array([[0, 0, 5, 5]]), np.array([0.9]), 0.5)])))
+    score = {"image_id": "dev", "dataset": "tbx11k", "split": "development", "model_id": "fixture-model",
+             "head": "binary", "p_tb_raw": 0.1, "is_primary": True, "gate_pass": True, "sanity_pass": True}
+    pd.DataFrame([score]).to_parquet(c08)
+    for enabled, expected in ((False, "NOT_TB"), (True, "REFER")):
+        d23.write_text(json.dumps({**record, "decision_id": "D23",
+                                   "value": {"t_lower": 0.3, "t_upper": 0.7, "link_rule_enabled": enabled}}))
+        out = tmp_path / f"c12-{enabled}.parquet"
+        report_path = build(paths, c08, c10, d22, d23, out, c08_sha256=hashlib.sha256(c08.read_bytes()).hexdigest(),
+                            c10_sha256=hashlib.sha256(c10.read_bytes()).hexdigest(),
+                            model_id="fixture-model", source_commit="a" * 40)
+        row = pd.read_parquet(out).iloc[0]
+        assert row["category_final"] == expected and row["n_lesions"] == 1
+        report = json.loads(report_path.read_text())
+        assert set(report["input_sha256"]) == {"c08", "c10", "d22", "d23"}
+        assert report["link_rule_enabled"] is enabled
+    pd.DataFrame([{k: v for k, v in score.items() if k not in ("gate_pass", "sanity_pass")}]).to_parquet(c08)
+    with pytest.raises(ValueError, match="Explicit gate_pass"):
+        build(paths, c08, c10, d22, d23, tmp_path / "bad.parquet",
+              c08_sha256=hashlib.sha256(c08.read_bytes()).hexdigest(),
+              c10_sha256=hashlib.sha256(c10.read_bytes()).hexdigest(),
+              model_id="fixture-model", source_commit="a" * 40)
+
+
 def fake_c12(c01: dict[str, dict], seed: int = 1, short_fn: bool = False) -> list[dict]:
     """C12-shaped development rows with every cell populated (FN made scarce if short_fn)."""
     r = np.random.default_rng(seed)

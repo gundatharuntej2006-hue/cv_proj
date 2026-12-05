@@ -92,14 +92,14 @@ hashes, pixel digest, provenance and loader expectations.
 | 3.4 · D24 study | Verified paired comparison, promotion rule, canonical D21 draw handling and profiling on fixtures. | Approved study arms, an approved D21 record with commit, the verified release and authorised GPU compute. |
 | 3.5 · Detector decisions | Verified size comparison, checkpoint selection, threshold preparation and history guards on fixtures. | D24 selection, B4 resolution and D16/D17 preregistration, Atul's two completed training runs, and guide D18 acknowledgement. |
 | 3.6 · Grad-CAM | Verified regional parity plumbing and hashed guide-packet generation on fixtures. | Refrozen P2 bundle, reviewed development C12/C10, real Grad-CAM/VRAM evidence and signed guide review. |
-| 3.7 · Real outputs and E6 | Verified R4 integration, PDF/C15 generation and aggregate timing/provenance on fixtures. | Reviewed real R4 and P1 inputs, real outputs/dashboard checks, Atul's GPU timing, and CPU access approval and timing. |
+| 3.7 · Real outputs and E6 | Verified R4 integration, PDF/C15 generation and aggregate timing/provenance on fixtures. Tharun authorised GPU and CPU data access. | Reviewed real R4 and P1 inputs, real outputs/dashboard checks, Atul's laptop slot and both timing runs. |
 
 ## Acceptance evidence still due
 
 | Before closing | Evidence and owner |
 |---|---|
 | D24 study | Tharun supplies the approved, hash-verified C01 v1 release, C04 and original C06, with C05 and cropped C06 if an arm needs them. Kunal and the guide close D21. The team records D24 arm and registry/gate approval. Ritika produces paired development comparisons, runtime/interface measurements and the review record. |
-| Real detector runs | Tharun authorises Atul's private Kaggle upload under R-7. Atul schedules both sizes using the agreed batch 16 and 60 + 15 epoch plan. Ritika and Kunal settle B4 and D16/D17 preregistration, then collect size, checkpoint and threshold evidence with the guide's D18 acknowledgement. |
+| Real detector runs | The team agrees the R-7 amendment, including checkpoint handling for Atul's private Kaggle runs. Tharun supplies the verified train/development extract and approved file list. Atul schedules both sizes at batch 16 with the agreed pause/resume plan. Ritika and Kunal settle B4 and D16/D17 preregistration, then collect size, checkpoint and threshold evidence with the guide's D18 acknowledgement. |
 | Real D19 and guide review | Atul supplies the refrozen classifier bundle with its reviewed commit and hashes. P4 supplies reviewed development C12. Ritika produces score parity, randomisation, memory and localisation results and the hashed 40-case packet. The guide records findings and sign-off. |
-| D20, integration and E6 | Kunal reviews D20 evidence and R4 integration. Obtain the guide's D20 acknowledgement. Ritika validates real C10/C11/C15 and PDFs. Atul runs GPU E6 after the reviewed R4 pipeline and slot are ready. CPU E6 awaits Tharun's separate approval for `D:\tb-triage-e6\E6-CPU`. |
+| D20, integration and E6 | Kunal reviews D20 evidence and R4 integration. Obtain the guide's D20 acknowledgement. Ritika validates real C10/C11/C15 and PDFs. Atul runs GPU and CPU E6 after verified C01 v1, reviewed R4 and a laptop slot are ready. CPU E6 is authorised at `D:\tb-triage-e6\E6-CPU` with an 8 GB test limit. |
 | Reports and sealed evaluation | Fill the open results from verified artifacts and signed reviews. Kunal validates the approved locks, gate and CI before issuing the sealed token. |

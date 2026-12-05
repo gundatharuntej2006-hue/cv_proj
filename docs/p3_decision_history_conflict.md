@@ -30,14 +30,18 @@ threshold and record the guide's acknowledgement of that value before locking.
 - The ordinary gate unit tests use temporary synthetic decisions, with an additional test proving that an
   unlocked D16 is refused. They do not assert that this research checkout is ready to evaluate.
 
-## Required disposition from P4/team
+## P4 disposition and prospective registration
 
-Inspect the original evidence behind `675e0529a8` and document whether those values were scaffold examples
-or actual measurements. Record the disposition in the project research record. If criteria changed after
-real results, report that fact and establish the new protocol and eligible data before proceeding. If the
-records were scaffold-only, document their withdrawal and a reviewed version/boundary for the real protocol.
-Only then implement the agreed versioned decision-history policy and run its tests. Do not rewrite history,
-backdate a registration, set fake locks, or drop old result commits merely to make the audit green.
+Kunal's P4 review directs P3 to retain the earlier D16–D19 records in Git
+as unsupported drafts or unverified results. They are ineligible as
+evidence or sign-off for the prospective protocol. Keep D18's value and
+evidence empty and its reviewer, guide acknowledgement, lock date and
+SHA unset until a real threshold is measured and reviewed.
+
+Record the team-reviewed version and Git boundary for the revised
+criteria in the PR #4 follow-up before collecting evidence. The history
+guard still requires that reviewed boundary. Use the actual registration
+commit and date for the new rules.
 
 The original Grad-CAM D19 also predates the regional P2 model. Its replacement needs a stated target score,
 preprocessing, layer, sanity rule and measured VRAM; do not treat the adapter code as a locked protocol.

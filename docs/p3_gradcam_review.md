@@ -31,6 +31,31 @@ Tool: `python -m p3_xai.review select` (writes `artifacts/p3/review/selection.cs
 For the guide session, prepare a private packet after P2 and P4 have reviewed
 the bundle, development tables and explanation configuration:
 
+First send Kunal the proposed development C12 and its aggregate validation
+report through the approved handoff. The report records where C12 came from,
+its producer commit, split, model ID, C12 and C01 hashes, and how many cases
+the selection rule can draw. Use the verified P1 release and the expected
+model ID from the refrozen bundle:
+
+```text
+python -m p3_xai.development_c12 --c08 <verified-development-c08> --c08-sha256 <sha> --c10 <verified-development-c10> --c10-sha256 <sha> --model-id <approved-model> --source-commit <reviewed-builder-sha> --out <new-private-c12.parquet>
+```
+
+This wraps `p4_stats.fit_triage.build_triage_table` with the approved D22/D23
+records and writes the Parquet file and validation JSON. If the C08
+handoff lacks gate or sanity flags, pass the P4-reviewed development
+flags table and its hash using `--case-flags` and
+`--case-flags-sha256`. The proposed C12 uses explicit flags because the
+P4 builder otherwise defaults missing flags to true.
+
+To validate an already-built candidate without rebuilding it:
+
+```text
+python -m p3_xai.review validate-c12 --c12 <development-c12> --model-id <model-id> --source "<producer/export command>" --source-commit <full-sha> --out <new-validation-report.json>
+```
+
+Once P4 confirms the proposed table is suitable, build the packet:
+
 ```text
 python -m p3_xai.review package --regional-bundle <reviewed-bundle> --c12 <reviewed-development-c12> --c10 <approved-development-c10> --out <new-private-dir>
 ```

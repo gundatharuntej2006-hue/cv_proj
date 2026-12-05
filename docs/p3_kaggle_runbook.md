@@ -139,17 +139,56 @@ Symptoms: "Session stopped", "Kernel died", a quota or time limit, or a frozen t
 6. A half-written checkpoint is skipped automatically: you'll see the warning `skipping unreadable checkpoint`, and the previous epoch is used instead.
 
 ## 7. Done with a run
-- The best weights are `ckpt_best.pt` (with `best.json`) on Drive. Record their **SHA-256** in the decision file (D12 / D17), e.g. `sha256sum ckpt_best.pt`.
-- Large checkpoints stay on Drive. Never commit `.pt` checkpoints to git except small heads tracked through LFS (README §3).
+For the D-FINE notebook, use the no-Drive workflow below once all four
+team members agree to the R-7 Kaggle amendment v2. Version 2 explicitly
+covers temporary private output storage and read-only reattachment for the
+same approved run. The Drive instructions in this runbook apply to the
+separate synthetic recovery exercise or a separately approved setup.
+
+- Review P1's exact file list and each SHA-256 before upload. The private dataset
+  uses only the approved C01 v1 training/development extract, corresponding
+  C04 and original C06 files, and any approved arm-specific inputs. Set the
+  recorded R-7 approval reference, P1's release-index path under
+  `DATA_ROOT` and its exact SHA-256.
+- Keep the dataset and notebook private on Atul's account, with access
+  limited to Atul. The scope is the approved D24 study and final 512/640
+  runs. Use the data for non-commercial work under the proposed TBX11K
+  licence terms pending TA-17. Calibration and sealed-split files are
+  outside this training scope.
+- Save the private notebook output and download the unchanged run folder
+  from `/kaggle/working/p3-evidence/` to Atul's laptop outside OneDrive.
+  Verify the printed SHA-256 of `handoff_sha256.json` and the listed file
+  hashes. The folder includes the checkpoints, per-image development
+  artifacts, logs, provenance, pause/resume history and peak GPU memory.
+- Start each planned resume in a fresh private session of the same approved
+  run. Mount the prior private output read-only and supply the
+  printed manifest SHA-256. Resume with the original code and configuration.
+  A session interrupted before it saves its private output may lose progress
+  since the previous saved session.
+- Atul shares aggregate development metrics, training/evaluation logs,
+  configs, code commit, run names, pause/resume details, checkpoint hashes,
+  GPU time and peak memory with P3. Atul sends development detections to
+  P3 privately and keeps them out of the public repo. Checkpoints stay in
+  the authorised locations. Record the chosen checkpoint's SHA-256 in D17.
+- Within 14 days of the last approved run, Atul deletes the Kaggle dataset,
+  the notebooks with all saved versions, and all notebook outputs. Atul
+  confirms all three deletions in the team chat.
 
 ## 8. GPU quota and limits (check the live numbers on Kaggle)
 - **Weekly GPU quota:** Kaggle gives a fixed number of GPU hours per week, historically around **30 h/week**. Your remaining hours are shown in the notebook's session panel and on your profile (*Settings / Quotas*). The counter resets once a week; hover it to see when.
 - **Session limit:** Kaggle lists **12 hours** per CPU or GPU notebook session. This is separate from the account's weekly GPU quota. [Kaggle Notebook technical specifications](https://www.kaggle.com/docs/notebooks#technical-specifications)
-- **P3 training plan:** Atul agreed to launch both sizes on his Kaggle account and reports a 30 h weekly quota, resetting Saturdays at 05:30 IST. Check the available quota and schedule once C01 v1 and the D21/D24 approvals are ready. Tharun must explicitly authorise the R-7 upload of the approved real C01/C04/C06 files to Kaggle, including private datasets. Stop the first session at 60 completed epochs using `STOP_AFTER_EPOCHS = 60` in the notebook or `--stop-after-epochs 60` on the CLI. Verify the checkpoint reached the approved storage location. In a fresh session use the same run config and set `STOP_AFTER_EPOCHS = None` or omit the CLI option to resume to the configured 75 epochs. Adjust the pause point to leave margin based on observed epoch and checkpoint time.
+- **P3 training plan:** Atul agreed to launch both sizes and reports a
+  30 h weekly quota, resetting Saturdays at 05:30 IST. Schedule after the
+  verified C01 v1 extract, D21/D24 approvals and agreed R-7 amendment.
+  If private output reattachment is approved, set `STOP_AFTER_EPOCHS = 60`
+  in the first session and verify the saved output and checkpoint hashes.
+  In the fresh session use the same run config and set
+  `STOP_AFTER_EPOCHS = None` to finish the configured 75 epochs.
 - **Idle interactive sessions** are stopped after a period of inactivity. Use *Save & Run All* for anything long.
 - Time with the accelerator switched on counts against the quota **even when idle**. Turn the GPU off (or stop the session) when you're just reading or editing.
 - `/kaggle/working` holds about 20 GB of output; `/kaggle/temp` is not saved.
-- Team plan: P3 ≤ 10 GB of Drive for detector checkpoints (README §3 storage budget). Keep `keep_last=2`.
+- The training notebook keeps the last two epoch checkpoints and the best
+  checkpoint within each approved private output.
 - **Colab (free):** GPU availability isn't guaranteed, sessions are shorter, and idle sessions are disconnected sooner. Use it as a backup.
 
 ## 9. Troubleshooting
