@@ -106,7 +106,9 @@ class TriagePipelineOrchestrator:
                 img512 = getattr(std_res, "img512", None)
                 input_block.format = getattr(std_res, "src_format", input_block.format)
                 input_block.phi_tags_removed = getattr(std_res, "phi_tags_removed", 0)
-                if getattr(std_res, "status", "ok") != "ok":
+                status = getattr(std_res, "status", "UNREADABLE")
+                status_value = getattr(status, "value", status)
+                if str(status_value).upper() != "OK":
                     input_block.error = getattr(std_res, "error", "Standardisation failed")
                     timing.total = int((time.perf_counter() - start_total) * 1000)
                     return CaseResult(
@@ -119,8 +121,7 @@ class TriagePipelineOrchestrator:
                         disclaimer=DISCLAIMER_TEXT,
                     )
             else:
-                # Fallback mock standardisation
-                img512 = np.full((512, 512), 128, dtype=np.uint8)
+                raise RuntimeError("R1 standardisation provider is not configured")
 
         except Exception as e:
             input_block.error = f"Unreadable input: {str(e)}"

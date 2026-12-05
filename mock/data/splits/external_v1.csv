@@ -1,0 +1,5 @@
+image_id,rel_path,source,tb_label,split,orig_h,orig_w,manifest_version
+mock_montgomery_0001,montgomery/CXR_png/MCUCXR_0001_0.png,montgomery,0,external_test,2048,2048,v1
+mock_montgomery_0002,montgomery/CXR_png/MCUCXR_0002_1.png,montgomery,1,external_test,2048,2048,v1
+mock_shenzhen_0001,shenzhen/CXR_png/CHNCXR_0001_0.png,shenzhen,0,external_test,2048,2048,v1
+mock_shenzhen_0002,shenzhen/CXR_png/CHNCXR_0002_1.png,shenzhen,1,external_test,2048,2048,v1
