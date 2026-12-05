@@ -15,7 +15,7 @@ Rules applied (agreed unless marked):
   among them, in the order train, development, calibration, internal_test. No image of an
   unresolved pair is set to ``excluded_duplicate``. Each move is listed with the reason
   ``"unresolved P1-07 group, kept together"``.
-* ``DUPLICATE`` -- **provisional** (proposal 13, open point 1, not yet accepted by all four): the
+* ``DUPLICATE`` (proposal 13, open point 1, accepted by all four on 2026-12-05): the
   image in the later split is set to ``excluded_duplicate`` with ``dup_of`` = the kept image;
   within one split, the ledger's second image (``image_id_b``) is excluded.
 * Pending pairs: an error, unless ``--allow-pending-train-only`` is given and both images are in
@@ -60,8 +60,8 @@ PENDING = "PENDING"
 EXCLUDED = "excluded_duplicate"
 MOVE_REASON = "unresolved P1-07 group, kept together"
 EXCLUDE_REASON = "confirmed P1-07 duplicate"
-DUPLICATE_RULE_STATUS = ("provisional: proposal 13 open point 1 (later split excluded; within a split, "
-                         "image_id_b), not yet accepted by all four")
+DUPLICATE_RULE_STATUS = ("agreed: proposal 13 open point 1, accepted by P1, P2, P3 and P4 (2026-12-05): later "
+                         "split excluded; within a split, image_id_b excluded; dup_of = the kept image")
 LEDGER_COLUMNS = ("candidate_id", "image_id_a", "split_a", "image_id_b", "split_b", "duplicate_verdict")
 CHANGE_COLUMNS = ["image_id", "candidate_ids", "from_split", "to_split", "dup_of", "reason"]
 OFFICIAL_ALLOWED = {"train": {"train", "development"}, "val": {"calibration", "internal_test"},

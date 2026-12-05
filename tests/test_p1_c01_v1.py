@@ -259,7 +259,7 @@ def test_cli_publishes_validated_outputs_and_is_idempotent(tmp_path, v0_path):
     report = json.loads((tmp_path / "out" / "report.json").read_text(encoding="utf-8"))
     assert report["all_pass"] and report["n_moved"] == 1 and report["n_excluded"] == 1
     assert report["publish"] == {"manifest": "created", "changes": "created"}
-    assert "provisional" in report["rules"]["duplicate"]
+    assert report["rules"]["duplicate"].startswith("agreed")
     assert v1mod.main(_args(tmp_path, v0_path, path)) == 0
     report = json.loads((tmp_path / "out" / "report.json").read_text(encoding="utf-8"))
     assert report["publish"] == {"manifest": "unchanged", "changes": "unchanged"}

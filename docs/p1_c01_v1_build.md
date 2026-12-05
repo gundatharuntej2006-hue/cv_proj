@@ -31,7 +31,7 @@ C01 v1 keeps the v0 assignment (same seed and stratification; C01 v1 proposal P1
 |---|---|---|---|
 | `NOT_DUPLICATE` | none | R-6 clause 1 | agreed |
 | `INCONCLUSIVE` (unresolved) | pairs that share an image form one connected group; a group spanning several splits moves to the earliest of them (train, development, calibration, internal_test). Never `excluded_duplicate`. Reason: "unresolved P1-07 group, kept together" | R-6 clauses 4–5 | agreed |
-| `DUPLICATE` | the image in the later split becomes `excluded_duplicate`, with `dup_of` = the kept image; within one split, the ledger's `image_id_b` is excluded | proposal 13, open point 1 | **provisional** (P1, P2, P3 accept; P4 pending) |
+| `DUPLICATE` | the image in the later split becomes `excluded_duplicate`, with `dup_of` = the kept image; within one split, the ledger's `image_id_b` is excluded | proposal 13, open point 1 | agreed (P1, P2, P3, P4; 2026-12-05) |
 
 **Coverage (P4 review of PR #7):** the build needs the agreed candidate inventory, `--inventory`: the
 committed `artifacts/p1/p107_review_ledger_v0.csv` (72 pairs) and `p107_within_split_ledger_v0.csv`
@@ -67,7 +67,7 @@ releases prove that the evaluation splits did not change. Model records should c
   notes. Every row that differs from v0 is in it, and nothing else.
 - A JSON report with:
   - the SHA-256s of the v0 manifest and of every ledger;
-  - the rules applied, including the provisional status of the duplicate rule;
+  - the rules applied, with their status;
   - the verdict counts, the validation checks, the output SHA-256s and the environment.
 
 The build is validation-first. Nothing is written unless every check passes; a failure writes only
