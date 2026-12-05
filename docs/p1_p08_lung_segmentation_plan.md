@@ -17,7 +17,7 @@
 | Determinism check | 200-image stratified sample; bit-identical, else Dice ≥ 0.999 | P1 lead |
 | QC review sample | 60 images (30 random, 30 tails) | P1 lead |
 | Compute | CPU-only torch build, or a CUDA build | P1 lead (installing CUDA changes the environment) |
-| Weights | download from the TorchXRayVision release; licence to be confirmed | P1 lead; D05 (licences) is unresolved |
+| Weights | download from the TorchXRayVision release; licence to be confirmed | **on hold** (TA-17 2.13, option (b), P4, 2026-12-05): no download until the maintainers confirm the licence in writing; recorded in D05 |
 | Reference masks | **undecided**. P2's existing masks are not accepted as the reference (see §1a), and P1's are not yet the reference either | P1 lead with P2 |
 | Sanity thresholds | **not set in P1-08**. P2's values appear only as a labelled provisional count | D03 in P1-09, after C01 v1 |
 
@@ -103,7 +103,7 @@ The work plan's C05 is `data/processed/v1/lung_roi.parquet`, with one row per (i
 | torchxrayvision 1.5.7, torch 2.15.0 | ✅ installed, **CPU-only build** (CUDA not available in this venv) | no, but slower (see §6) |
 | scipy (connected components) | ✅ declared as `scipy==1.17.1` in `requirements/p1.txt` (P1-08a; committed for review) | no |
 | **PSPNet weights** | **not cached** (`~/.torchxrayvision` absent). The P1-08a code never downloads them: `load_pspnet` refuses to build the model unless the weights file is already on disk | **yes**, needs approval for the network download |
-| Weights / training-data licence | Library is Apache-2.0. The licence of the ChestX-Det-derived weights still has to be confirmed and recorded. D05 on `main` is a placeholder. | **yes**, before outputs are shared |
+| Weights / training-data licence | Library is Apache-2.0. TA-17 2.13 (P4, 2026-12-05): option (b), ask the TorchXRayVision maintainers in writing which licence covers `pspnet_chestxray_best_model_4.pth` and whether it allows local research use and sharing the masks. NIH image terms are recorded in D05 as secondary evidence only; the checkpoint's training data is itself unclear (`docs/p1_licence_evidence_2026-12-05.md`). | **yes**, before the download and before any real-data run |
 | D03, D08, D09, C01 v1 | not needed for P1-08 (needed by P1-09 and P1-10) | no |
 | Work-plan authority (paths v0/v1, C05 layout) | unresolved (team question 5) | no, if the draft paths above are approved |
 | P2 overlap | P2's existing script and masks (§1a) write into `data/processed/v1/`, P1's namespace. They're not reviewed and not accepted by P1. | no, P1-08 doesn't use them. Which masks become the reference is **undecided**. |
@@ -134,7 +134,7 @@ The work plan's C05 is `data/processed/v1/lung_roi.parquet`, with one row per (i
 - [x] P1-08a only: stub-based code and offline tests (§7 items 1–3). Approved by the P1 lead on 2026-12-02; implemented and committed for review (2026-12-05)
 - [ ] The rest of P1-08 (§7 items 4–5: benchmark, full run, QC review, report)
 - [x] Library version: `torchxrayvision==1.5.7` pinned in `requirements/p1.txt` (P1 lead, 2026-12-02, for P1-08a)
-- [ ] Network download of the TorchXRayVision PSPNet weights, and recording of their licence
+- [ ] Network download of the TorchXRayVision PSPNet weights, and recording of their licence. **On hold** (TA-17 2.13, option (b), P4, 2026-12-05) until the maintainers confirm terms covering local research use and sharing the masks. Then D05 records their reply, the release URL and the downloaded file's SHA-256 before P1-08 runs.
 - [ ] Output paths and draft fields in §3 (v0 layout, mask part only), or a C05 layout once the work plan is confirmed. P1-08a implements them as a **draft** (`MASK_SCHEMA_STATUS`); they are not the C05 contract and remain open.
 - [x] τ_seg = 0.5 (`sigmoid > 0.5`) and the component rule (8-connected, ≥ 2,622 px, i.e. 1% of the frame rounded up) as P1-08 settings, not D03 (P1 lead, 2026-12-02)
 - [ ] Determinism sample and threshold, and the QC sample size (§4). The P1-08a code uses the provisional values (50 per split; Dice 0.999); they are not separately approved. The QC sheet is not implemented.

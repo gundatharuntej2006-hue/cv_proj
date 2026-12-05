@@ -19,13 +19,22 @@
     "shenzhen_montgomery_terms": "no named licence; Jaeger et al. 2014 asks requesters not to share outside their research group and organisation, and to attribute NLM/NIH and cite",
     "txrv_library_licence": "Apache-2.0",
     "txrv_pspnet_model_folder_licence": "Apache-2.0 (chestx_det/LICENSE.txt at tag 1.5.7); weights file not explicitly licensed; NIH ChestX-ray14 training-image terms not verified",
+    "txrv_pspnet_ta17_decision": "TA-17 item 2.13, P4 (Kunal), 2026-12-05: option (b). P1 asks the TorchXRayVision maintainers to confirm in writing which licence covers the release asset pspnet_chestxray_best_model_4.pth and whether it permits local research use and sharing the generated masks. HOLD: no weights download and no real-data P1-08 run until confirmed. If the confirmed terms cover our use, record the reply, the release URL and the downloaded file's SHA-256 here before P1-08 runs.",
+    "txrv_pspnet_release_url": "https://github.com/mlmed/torchxrayvision/releases/tag/v1",
+    "txrv_pspnet_asset_url": "https://github.com/mlmed/torchxrayvision/releases/download/v1/pspnet_chestxray_best_model_4.pth (272,988,989 bytes; updated 2022-12-28; GitHub publishes no checksum)",
+    "txrv_pspnet_maintainer_confirmation": null,
+    "nih_chestxray14_terms_secondary": "Secondary evidence for the training images only, not the checkpoint licence: Google Cloud Healthcare API 'NIH Chest X-ray' page (read 2026-12-05): 'There are no restrictions on the use of the NIH chest x-ray images', with three attribution requirements (link to the NIH download site, cite Wang et al. CVPR 2017, acknowledge the NIH Clinical Center). Says nothing on redistribution. NIH's own pages were not readable.",
+    "txrv_pspnet_training_data_open_point": "Unclear which data trained the checkpoint: in TorchXRayVision issue #158 the maintainer was unsure (2024-08-07) whether ChestX-Det is the source, as its labels differ from the model's anatomy classes. The NIH terms may not apply to this checkpoint.",
     "pspnet_weights_sha256": null
   },
   "evidence": [
     "docs/p1_licence_evidence_2026-12-03.md",
+    "docs/p1_licence_evidence_2026-12-05.md",
     "docs/p1_datasets.md"
   ],
-  "data_used": ["none"],
+  "data_used": [
+    "none"
+  ],
   "reviewed_by": "",
   "guide_ack": false,
   "locked": false,
