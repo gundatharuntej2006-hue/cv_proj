@@ -2,7 +2,7 @@
 
     python -m p1_data.c01_v1 --v0 <tbx11k_splits_v0.csv> --ledger <ledger.csv> [--ledger ...] \
         --out <tbx11k_splits_v1.csv> --changes <c01_v1_changes.csv> --report <report.json> \
-        [--allow-pending-train-only] [--force]
+        [--allow-pending-train-only] [--previous <tbx11k_splits_v1.csv>] [--force]
 
 Rules applied (agreed unless marked):
 
@@ -19,6 +19,9 @@ Rules applied (agreed unless marked):
   within one split, the ledger's second image (``image_id_b``) is excluded.
 * Pending pairs: an error, unless ``--allow-pending-train-only`` is given and both images are in
   ``train`` (proposal 13, T2: train-only within-split pairs may follow in C01 v1.1).
+* A follow-up release (``--previous``, e.g. v1.1 against v1): only previous ``train`` rows may change,
+  only to ``excluded_duplicate``; development, calibration and internal_test rows stay byte-for-byte the
+  same (proposal 13, T2, P3's condition). The report gives ``frozen_rows_sha256`` for every release.
 
 Cases the rules do not cover stop with :class:`NeedsTeamDecision` instead of guessing: an image in
 more than one ``DUPLICATE`` pair, or an image shared between a ``DUPLICATE`` pair and any pair
@@ -280,6 +283,52 @@ def validate_v1(v1: pd.DataFrame, v0: pd.DataFrame, changes: pd.DataFrame) -> di
             "checks": checks, "all_pass": all(c["pass"] for c in checks)}
 
 
+FROZEN_SPLITS = ("development", "calibration", "internal_test")
+
+
+def frozen_rows_sha256(manifest: pd.DataFrame) -> str:
+    """SHA-256 of the development, calibration and internal_test rows, without ``split_version``.
+
+    Equal values mean those rows are byte-for-byte the same in two releases."""
+    rows = manifest[manifest.split.isin(FROZEN_SPLITS)].drop(columns="split_version")
+    return hashlib.sha256(c01_csv_bytes(rows.reset_index(drop=True))).hexdigest()
+
+
+def compare_releases(previous: pd.DataFrame, current: pd.DataFrame) -> dict[str, object]:
+    """Check a follow-up release (e.g. v1.1) against the previous one (proposal 13, T2).
+
+    Allowed: only ``train`` rows of the previous release change, and only by becoming
+    ``excluded_duplicate``. Development, calibration and internal_test rows stay byte-for-byte
+    the same (except ``split_version``), and earlier exclusions stay as they were."""
+    checks: list[dict[str, object]] = []
+
+    def check(name: str, ok: bool, detail: object = "") -> None:
+        checks.append({"check": name, "pass": bool(ok), "detail": detail})
+
+    same_ids = list(previous.image_id) == list(current.image_id)
+    check("release: same images in the same order as the previous release", same_ids)
+    check("release: split_version differs from the previous release",
+          set(previous.split_version).isdisjoint(set(current.split_version)),
+          {"previous": sorted(set(previous.split_version)), "current": sorted(set(current.split_version))})
+    if not same_ids:
+        return {"checks": checks, "all_pass": False}
+
+    before, after = previous.split.tolist(), current.split.tolist()
+    changed = [i for i, a, b in zip(previous.image_id, before, after) if a != b]
+    bad = [i for i, a, b in zip(previous.image_id, before, after) if a != b and (a != "train" or b != EXCLUDED)]
+    check("release: only previous train rows change, and only to excluded_duplicate", not bad, bad[:10])
+    prev_dup = dict(zip(previous.image_id, previous.dup_of))
+    cur_dup = dict(zip(current.image_id, current.dup_of))
+    kept = [i for i, s in zip(previous.image_id, before)
+            if s == EXCLUDED and not (cur_dup[i] == prev_dup[i])]
+    check("release: earlier exclusions unchanged (same dup_of)", not kept, kept[:10])
+    old, new = frozen_rows_sha256(previous), frozen_rows_sha256(current)
+    check("release: development, calibration and internal_test rows byte-for-byte unchanged",
+          old == new, {"previous": old, "current": new})
+    return {"n_changed_since_previous": len(changed), "frozen_rows_sha256": new,
+            "checks": checks, "all_pass": all(c["pass"] for c in checks)}
+
+
 # --------------------------------------------------------------------------- CLI
 
 
@@ -297,6 +346,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--split-version", default="v1")
     parser.add_argument("--allow-pending-train-only", action="store_true")
+    parser.add_argument("--previous", type=Path,
+                        help="the previous C01 release (e.g. v1 when building v1.1); its development, "
+                             "calibration and internal_test rows must stay byte-for-byte the same")
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args(argv)
 
@@ -321,6 +373,13 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     report.update(validate_v1(result.manifest, v0, result.changes))
+    report["frozen_rows_sha256"] = frozen_rows_sha256(result.manifest)
+    if args.previous is not None:
+        release = compare_releases(read_c01(args.previous), result.manifest)
+        report["previous"] = {"path": args.previous.as_posix(), "sha256": _sha256(args.previous),
+                              "n_changed_since_previous": release.get("n_changed_since_previous")}
+        report["checks"] = report["checks"] + release["checks"]
+        report["all_pass"] = report["all_pass"] and release["all_pass"]
     report["verdict_counts"] = result.verdict_counts
     report["pending_train_only"] = len(result.pending_train_only)
     report["reproducibility"] = environment()

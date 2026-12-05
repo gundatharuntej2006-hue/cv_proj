@@ -15,7 +15,7 @@ C01 v1 keeps the v0 assignment (same seed and stratification; C01 v1 proposal P1
 |---|---|---|---|
 | `NOT_DUPLICATE` | none | R-6 clause 1 | agreed |
 | `INCONCLUSIVE` (unresolved) | pairs that share an image form one connected group; a group spanning several splits moves to the earliest of them (train, development, calibration, internal_test). Never `excluded_duplicate`. Reason: "unresolved P1-07 group, kept together" | R-6 clauses 4–5 | agreed |
-| `DUPLICATE` | the image in the later split becomes `excluded_duplicate`, with `dup_of` = the kept image; within one split, the ledger's `image_id_b` is excluded | proposal 13, open point 1 | **provisional** (P1, P2 accept; P3, P4 pending) |
+| `DUPLICATE` | the image in the later split becomes `excluded_duplicate`, with `dup_of` = the kept image; within one split, the ledger's `image_id_b` is excluded | proposal 13, open point 1 | **provisional** (P1, P2, P3 accept; P4 pending) |
 
 **Pending pairs** stop the build. With `--allow-pending-train-only`, pending pairs whose two images are both
 in `train` are allowed and counted in the report (proposal 13, T2: they follow in C01 v1.1).
@@ -25,6 +25,18 @@ in `train` are allowed and counted in the report (proposal 13, T2: they follow i
 - an image in a `DUPLICATE` pair that is also in an unresolved or pending pair.
 
 The 160 current pairs share no image, so neither case can arise from them.
+
+## 1a. Follow-up releases (v1.1)
+
+Build v1.1 the same way, from v0 and all ledgers, with `--split-version v1.1 --previous <v1 csv>`
+(proposal 13, T2, with P3's condition). The build fails unless:
+- only `train` rows of v1 change, and only to `excluded_duplicate`;
+- every v1 exclusion is unchanged, with the same `dup_of`;
+- the development, calibration and internal_test rows are byte-for-byte the same, apart from `split_version`.
+
+Every report gives `frozen_rows_sha256`, a hash of those rows without `split_version`. Equal values across
+releases prove that the evaluation splits did not change. Model records should cite the C01
+`split_version` and SHA-256 they trained on (P3's T2 condition).
 
 ## 2. Outputs
 

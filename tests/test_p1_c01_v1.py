@@ -9,7 +9,8 @@ import pytest
 
 from p1_data import c01_v1 as v1mod
 from p1_data.c01_v1 import (EXCLUDE_REASON, EXCLUDED, MOVE_REASON, NeedsTeamDecision, ReviewIncomplete,
-                            apply_review, c01_csv_bytes, read_c01, validate_v1)
+                            apply_review, c01_csv_bytes, compare_releases, frozen_rows_sha256,
+                            read_c01, validate_v1)
 from p1_data.splits import C01_COLUMNS, write_manifest
 from tbcore.validators import validate_c01_splits
 
@@ -277,3 +278,65 @@ def test_cli_writes_nothing_when_review_is_incomplete(tmp_path, v0_path):
     assert not (out / "report.json").exists()
     failed = json.loads((out / "report.FAILED.json").read_text(encoding="utf-8"))
     assert failed["error"].startswith("ReviewIncomplete")
+
+
+# --------------------------------------------------------------------------- follow-up release (v1.1)
+
+
+V1_PAIRS = [("tr1", "it1", "DUPLICATE"), ("dv1", "ca1", "INCONCLUSIVE"), ("it2", "it3", "NOT_DUPLICATE")]
+
+
+def _v1(v0):
+    return apply_review(v0, ledger(*V1_PAIRS, ("tr2", "tr3", "PENDING")),
+                        allow_pending_train_only=True).manifest
+
+
+def test_v1_1_with_train_only_outcomes_keeps_evaluation_rows_identical(v0):
+    previous = _v1(v0)
+    current = apply_review(v0, ledger(*V1_PAIRS, ("tr2", "tr3", "DUPLICATE")), split_version="v1.1").manifest
+    report = compare_releases(previous, current)
+    assert report["all_pass"], [c for c in report["checks"] if not c["pass"]]
+    assert report["n_changed_since_previous"] == 1
+    assert frozen_rows_sha256(previous) == frozen_rows_sha256(current)
+
+
+def test_v1_1_may_not_change_an_evaluation_row(v0):
+    previous = _v1(v0)
+    current = apply_review(v0, ledger(*V1_PAIRS[:2], ("it2", "it3", "DUPLICATE"), ("tr2", "tr3", "DUPLICATE")),
+                           split_version="v1.1").manifest
+    report = compare_releases(previous, current)
+    failed = {c["check"] for c in report["checks"] if not c["pass"]}
+    assert not report["all_pass"]
+    assert any("byte-for-byte" in name for name in failed)
+    assert any("only previous train rows" in name for name in failed)
+
+
+def test_v1_1_may_not_undo_an_earlier_exclusion(v0):
+    previous = _v1(v0)
+    current = previous.copy()
+    current["split_version"] = "v1.1"
+    current.loc[current.image_id.eq("it1"), ["split", "dup_of"]] = ["internal_test", None]
+    assert not compare_releases(previous, current)["all_pass"]
+
+
+def test_v1_1_must_have_a_new_split_version(v0):
+    previous = _v1(v0)
+    assert not compare_releases(previous, previous.copy())["all_pass"]
+
+
+def test_cli_previous_release_check(tmp_path, v0_path, v0):
+    previous = tmp_path / "v1.csv"
+    previous.write_bytes(c01_csv_bytes(_v1(v0)))
+    good, bad = tmp_path / "good.csv", tmp_path / "bad.csv"
+    ledger(*V1_PAIRS, ("tr2", "tr3", "DUPLICATE")).to_csv(good, index=False)
+    ledger(*V1_PAIRS[:2], ("it2", "it3", "DUPLICATE"), ("tr2", "tr3", "DUPLICATE")).to_csv(bad, index=False)
+    extra = ["--split-version", "v1.1", "--previous", str(previous)]
+    assert v1mod.main(_args(tmp_path, v0_path, good, *extra)) == 0
+    report = json.loads((tmp_path / "out" / "report.json").read_text(encoding="utf-8"))
+    assert report["previous"]["n_changed_since_previous"] == 1
+    assert report["frozen_rows_sha256"] == frozen_rows_sha256(_v1(v0))
+    out = tmp_path / "bad_out"
+    args = ["--v0", str(v0_path), "--ledger", str(bad), "--out", str(out / "v1.csv"),
+            "--changes", str(out / "changes.csv"), "--report", str(out / "report.json"), *extra]
+    assert v1mod.main(args) == 1
+    assert not (out / "v1.csv").exists() and (out / "report.FAILED.json").exists()
