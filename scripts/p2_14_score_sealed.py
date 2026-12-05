@@ -99,8 +99,9 @@ def cmd_score(args):
     s = SL.load_seal(SEAL_DIR / ("seal_%s.json" % args.seal_id))
     token = SL.load_token(args.token) if args.token else None
 
-    def score_fn():
-        """Only ever called after the gate passes. This is the single test-split read."""
+    def score_fn(manifest):
+        """Only ever called after the gate passes, with the C01 bytes the seal verified."""
+        import io
         import pandas as pd
         emb_path = ROOT / ("artifacts/p2/emb/radino_tbx11k_%s_c04_v1.npz" % s.variant)
         if not emb_path.exists():
@@ -108,7 +109,7 @@ def cmd_score(args):
         with np.load(emb_path) as z:
             ids, emb = z["image_id"].tolist(), z["emb"].astype(np.float32)
         idx = {i: k for k, i in enumerate(ids)}
-        c01 = pd.read_csv(args.split or DEFAULT_SPLIT)
+        c01 = pd.read_csv(io.BytesIO(manifest))
         g = c01[(c01.split == "internal_test") & (c01.image_id.isin(idx))]
         if g.empty:
             raise SystemExit("no internal_test rows found in %s" % (args.split or DEFAULT_SPLIT))
