@@ -1,6 +1,7 @@
 """Sealed-split guard enforcing no-test-tuning governance on test and OOD datasets."""
 
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -64,14 +65,26 @@ def check_split_access(
             f"Token mismatch: token is for '{token_data.get('split')}', requested '{target_key}'."
         )
 
-    if token_data.get("consumed", False):
+    # The claim file is the atomic record of consumption: it is created with O_EXCL, so of
+    # several concurrent consumers exactly one succeeds. The JSON flag is updated after it.
+    claim_file = token_file.with_name(token_file.name + ".consumed")
+    if token_data.get("consumed", False) or claim_file.exists():
         raise SealedSplitAccessError(
             f"Gate token for '{target_key}' has already been consumed at {token_data.get('consumed_at')}."
         )
 
-    if consume_token and not token_data.get("consumed", False):
+    if consume_token:
+        consumed_at = datetime.now(timezone.utc).isoformat()
+        try:
+            fd = os.open(claim_file, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            raise SealedSplitAccessError(
+                f"Gate token for '{target_key}' was consumed by a concurrent attempt."
+            )
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(consumed_at + "\n")
         token_data["consumed"] = True
-        token_data["consumed_at"] = datetime.now(timezone.utc).isoformat()
+        token_data["consumed_at"] = consumed_at
         with open(token_file, "w", encoding="utf-8") as f:
             json.dump(token_data, f, indent=2)
 

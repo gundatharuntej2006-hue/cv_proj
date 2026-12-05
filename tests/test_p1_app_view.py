@@ -1,0 +1,115 @@
+"""P1 dashboard on R4: view model (p1_app.view), dashboard wiring and R1 fit with the orchestrator."""
+
+from __future__ import annotations
+
+import inspect
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from p1_app import view
+from p1_app.view import summarise
+from tbcore.disclaimer import DISCLAIMER_TEXT
+from tbcore.enums import CaseStatus
+from tbcore.schemas import (CaseResult, ClassifierBlock, DetectedBox, DetectorBlock, ExplainabilityBlock,
+                            GateBlock, InputBlock, SegmentationBlock, TriageBlock, VersionsBlock)
+
+
+def case(status=CaseStatus.ANALYSED, **blocks):
+    return CaseResult(case_id="c_test", status=status, input=blocks.pop("input", InputBlock()),
+                      versions=VersionsBlock(model_version="m1", split_version="v1", decisions_hash="sha256:x",
+                                             git_sha="abc1234"), **blocks)
+
+
+def analysed(category="TB", link=False, boxes=()):
+    return case(classifier=ClassifierBlock(model_id="cls", p_tb_raw=0.9, p_tb_cal=0.876),
+                detector=DetectorBlock(model_id="det", n_lesions=len(boxes),
+                                       boxes=[DetectedBox(xyxy=list(b), score=0.8) for b in boxes]),
+                triage=TriageBlock(t_lower=0.2, t_upper=0.8, category_pre_link="REFER" if link else category,
+                                   link_fired=link, category_final=category),
+                segmentation=SegmentationBlock(fallback_full=True),
+                explainability=ExplainabilityBlock(overlay_path="x.png"))
+
+
+@pytest.mark.parametrize("category, level", [("TB", "error"), ("REFER", "warning"), ("NOT_TB", "success")])
+def test_verdict_comes_from_the_pipeline_category(category, level):
+    v = summarise(analysed(category))
+    assert v.level == level and v.headline.startswith({"TB": "TB", "REFER": "REFER", "NOT_TB": "NOT TB"}[category])
+    assert "Calibrated TB probability: 87.6% (model cls)" in v.details
+    assert any("locked, read-only" in d and "0.20" in d and "0.80" in d for d in v.details)
+    assert "Lung crop fell back to the full image" in v.details
+    assert v.overlay_path == "x.png" and v.disclaimer == DISCLAIMER_TEXT
+    assert v.provenance["split_version"] == "v1" and v.provenance["git_sha"] == "abc1234"
+
+
+def test_link_rule_and_boxes_are_shown_as_returned():
+    v = summarise(analysed("TB", link=True, boxes=[(1, 2, 30, 40)]))
+    assert any("from REFER to TB" in d for d in v.details)
+    assert v.boxes == [{"xyxy": [1, 2, 30, 40], "score": 0.8}]
+
+
+def test_rejected_and_unreadable_cases_show_no_verdict():
+    rejected = summarise(case(CaseStatus.REJECTED_GATE,
+                              gate=GateBlock(quality_pass=False, quality_reasons=["blur"], gate_pass=False,
+                                             ood_score=0.5, ood_threshold=0.241)))
+    assert rejected.level == "info" and "no triage verdict" in rejected.headline
+    assert "Quality: blur" in rejected.details and any("0.500" in d for d in rejected.details)
+    assert summarise(case(CaseStatus.REJECTED_GATE)).details == ["The gate rejected this image."]
+    unreadable = summarise(case(CaseStatus.UNREADABLE, input=InputBlock(error="bad header")))
+    assert unreadable.level == "info" and unreadable.details == ["Reason: bad header"]
+
+
+def test_missing_triage_or_unknown_category_is_not_presented_as_a_verdict():
+    assert summarise(case()).level == "info"
+    v = summarise(analysed("MAYBE"))
+    assert v.level == "info" and "Unrecognised" in v.headline
+
+
+def test_dashboard_uses_only_r4_and_has_no_threshold_controls():
+    from p1_app import dashboard
+    source = inspect.getsource(dashboard)
+    assert "from p4_pipeline.api import run_case" in source
+    assert "triage_orchestrator" not in source and "orchestrator" not in source.split('"""', 2)[2]
+    assert "slider" not in source
+    assert view.PROVIDERS_REVIEWED is False  # banner stays until P4 reviews the providers
+
+
+def test_upload_goes_through_run_case_in_a_temporary_file_that_is_removed(monkeypatch):
+    from p1_app import dashboard
+    seen = {}
+
+    def fake_run_case(path):
+        seen["path"] = path
+        with open(path, "rb") as stream:
+            seen["data"] = stream.read()
+        return case(CaseStatus.UNREADABLE, input=InputBlock(error="test"))
+
+    monkeypatch.setattr(dashboard, "run_case", fake_run_case)
+    result = dashboard.analyse(b"bytes", "scan.PNG")
+    assert seen["data"] == b"bytes" and seen["path"].endswith(".png")
+    assert result.status == CaseStatus.UNREADABLE
+    import os
+    assert not os.path.exists(seen["path"])
+
+
+def test_r1_fits_the_r4_orchestrator(tmp_path):
+    """P1's R1 (p1_data.api) plugged into the R4 orchestrator standardises a synthetic image."""
+    from p1_data import api as r1
+    from p4_pipeline.orchestrator import TriagePipelineOrchestrator
+    path = tmp_path / "synthetic.png"
+    Image.fromarray((np.random.default_rng(0).random((600, 500)) * 255).astype("uint8")).save(path)
+    result = TriagePipelineOrchestrator(r1_module=r1).process_file(path)
+    assert result.status == CaseStatus.ANALYSED and result.input.error is None
+    assert result.segmentation is not None
+
+
+def test_dashboard_page_renders_with_the_not_reviewed_banner():
+    from pathlib import Path
+    from streamlit.testing.v1 import AppTest
+    app = AppTest.from_file(str(Path(__file__).resolve().parents[1] / "src" / "p1_app" / "dashboard.py"),
+                            default_timeout=120)
+    app.run()
+    assert not app.exception
+    assert any(view.NOT_REVIEWED_BANNER == e.value for e in app.error)
+    assert any("Upload a radiograph" in i.value for i in app.info)

@@ -1,0 +1,94 @@
+{
+ "decision_id": "D06",
+ "owner": "p2",
+ "title": "Near-duplicate cosine threshold for the split freeze (handshake H1)",
+ "criterion_preregistered": "tau is fixed BEFORE the search runs and is never adjusted after seeing the candidate list. Primary value tau = 0.98 on cosine similarity between L2-normalised full-image RAD-DINO CLS embeddings (C07, variant full_clahe0), comparison '>=' so a pair landing exactly on tau is a candidate. Because Person 1 reviews every candidate by hand (P1-07), a lower tau costs review effort but not correctness, while too high a tau silently misses real duplicates and nobody ever learns. The threshold sweep at 0.95/0.96/0.97/0.98/0.99 is therefore run first, and this rule decides the final value: if the band [0.95, 0.98) adds 150 or fewer cross-split pairs, tau is lowered to 0.95 and all of them are reviewed; otherwise tau stays at 0.98 and the number of pairs left unreviewed in that band is recorded here and reported in the limitations section.",
+ "preregistered_at": "2026-10-05",
+ "candidates": [
+  0.95,
+  0.96,
+  0.97,
+  0.98,
+  0.99
+ ],
+ "value": {
+  "tau": 0.95,
+  "comparison": ">=",
+  "embedding_variant": "full_clahe0",
+  "embedding_space": "L2-normalised RAD-DINO CLS, 768-d, fp16",
+  "scope": "tau for C17 candidate generation only. C17 v1 searched the 8,400 C01 v0 images; official test images were not searched (see TA-07). Cross-split candidates and within-split pairs are listed separately.",
+  "split_precedence": "Not set by D06. Which image is removed, including the H1 challenge-test exception, and how within-split pairs are handled, are all-team decisions under TA-01, TA-04 and TA-07; P1 records the outcome in D02/C01.",
+  "sweep_result": {
+   "status": "PROPOSED evidence basis (C17 v1); D06 is unlocked and not yet a finalised decision",
+   "run_on": "2026-11-19, C17 v1 on P1 C01 v0 (data/splits/tbx11k_splits_v0.csv), 8,400 images, variant full_clahe0, --restrict-to-c01, no --tau override",
+   "c01_sha256": "ef552611d966a1760fd557fc335cbfda515f9096b4e2b1be91e0c187030f0af5",
+   "coverage": "8,400 C01 IDs, 8,400 embedded, 0 missing, 0 extra: PASS (3,878 non-C01 embeddings dropped before the search)",
+   "cross_split_candidates": {
+    "0.95": 72,
+    "0.96": 70,
+    "0.97": 68,
+    "0.98": 68,
+    "0.99": 67
+   },
+   "band_0.95_to_0.98_adds": 4,
+   "preregistered_limit": 150,
+   "rule_outcome": "Observed result of applying the pre-registered rule to C17 v1: the band [0.95, 0.98) adds 4 pairs, and 4 <= 150, which under the rule points to tau = 0.95 with >=. Not final until P1-07 review and guide acknowledgement.",
+   "cross_split_review_status": "Candidate and evidence validation only: P1 checked the candidate CSV and sidecar hashes, that the sidecar C01 v0 SHA-256 matches P1's C01 v0 file, and that tau 0.95 with >= is consistent with the sweep. This is not duplicate review: P1-07 visual review of the 72 cross-split candidates is pending and no duplicate verdicts are recorded.",
+   "within_split_pairs": {
+    "count": 88,
+    "by_split": {
+     "train": 83,
+     "calibration": 2,
+     "internal_test": 3
+    },
+    "status": "Separate population, pending review. No duplicate verdicts recorded.",
+    "run_log_note": "Line 21 of near_dup_candidates_v1.run.log, printed by the script at run time, says these pairs \"belong in the report, not the split freeze\". That wording is not a decision. The log is kept byte-for-byte because its hash is pinned. Review and handling of the 88 within-split pairs remain pending the all-team decision under TA-04."
+   }
+  },
+  "sweep_result_provisional": {
+   "run_on": "2026-10-06, provisional official train/val/test splits, 12,278 images, variant full_clahe0",
+   "cross_split_candidates": {
+    "0.95": 158,
+    "0.96": 150,
+    "0.97": 145,
+    "0.98": 145,
+    "0.99": 144
+   },
+   "band_0.95_to_0.98_adds": 13,
+   "preregistered_limit": 150,
+   "rule_outcome": "13 <= 150 under the same rule (historical; the C17 v1 run in sweep_result is the proposed evidence basis).",
+   "status": "PROVISIONAL - historical only, not the decision evidence",
+   "scope_note": "Covered 12,278 images. The 3,878 not in C01 v0 are 3,302 images from the TBX11K test folder (renamed unknown_*) and 576 NLM/extra images. 9 of its 13 band pairs involve those images; the remaining 4 are the 4 band pairs in C17 v1."
+  },
+  "pairs_unreviewed_below_tau": 0,
+  "pairs_unreviewed_below_tau_note": "0 means no candidate pair falls below tau and is left out of the review set. It does NOT mean visual review is complete: P1-07 visual review of all 72 cross-split candidates and the 88 within-split pairs is pending, and no duplicate verdicts have been recorded."
+ },
+ "why_full_image_not_crop": "A lung crop discards the borders, collimation edges and burned-in markers that make two scans of the same patient distinguishable from one file stored twice, which is exactly the signal this search needs.",
+ "evidence": [
+  "artifacts/p2/dedup/near_dup_candidates_v1.csv",
+  "artifacts/p2/dedup/near_dup_candidates_v1.csv.json",
+  "artifacts/p2/dedup/near_dup_candidates_v1.run.log",
+  "artifacts/p2/dedup/within_split_pairs_v1.csv",
+  "artifacts/p2/dedup/near_dup_candidates_v1.verify.txt",
+  "artifacts/p2/dedup/provisional_near_dup_official_v0.csv"
+ ],
+ "evidence_sha256": {
+  "artifacts/p2/dedup/near_dup_candidates_v1.csv": "f5fa60b872e94fe1abf529d50911703d0644dd2bf2aab2a9214618f1a21476f6",
+  "artifacts/p2/dedup/near_dup_candidates_v1.csv.json": "2511d6bd095d797577dd5a3bc03cc4133fdee2630c1783db63af413f733c21c5",
+  "artifacts/p2/dedup/near_dup_candidates_v1.run.log": "b97056afa0be2d821c6f5337048131b30ee213004b45acddbee807c76baf2b47",
+  "artifacts/p2/dedup/within_split_pairs_v1.csv": "25da76928a854f89b33bf26e32757b10a058f981cf7ce44c4bba8e33a8a739e1",
+  "artifacts/p2/dedup/near_dup_candidates_v1.verify.txt": "131222ccdaf7b4712af33a4563fc2d638e7f5d4f7e9194b03fbf837949db5d07",
+  "artifacts/p2/dedup/provisional_near_dup_official_v0.csv": "0a0d8c18a8aab16a62e8bb27f60397c3750ca023e2a421ee94db1faa72762120"
+ },
+ "evidence_sha256_note": "SHA-256 of each evidence file as stored in git. The five C17 v1 files are stored byte-for-byte (.gitattributes -text). provisional_near_dup_official_v0.csv is hashed as the committed LF blob; a Windows CRLF working copy hashes differently.",
+ "data_used": [
+  "images_only_all_splits"
+ ],
+ "reviewed_by": "",
+ "guide_ack": false,
+ "locked": false,
+ "locked_at": null,
+ "git_sha": null,
+ "note": "tau = 0.95 (>=) is the value the pre-registered rule gives on both runs; it was not chosen from the output. Proposed evidence basis: C17 v1 on C01 v0. The 12,278-image sweep is kept as provisional history. Neither the 72 cross-split candidates nor the 88 within-split pairs have duplicate verdicts yet. Still to lock: P1-07 visual review and guide acknowledgement. See docs/p2_duplicate_finding.md for the byte-identical TBX11K copies.",
+ "sequencing_note": "H1 in docs/work_plan.txt says P2 locks tau in D06 before computing C17. What happened: the pre-registered rule (preregistered_at 2026-10-05) and tau = 0.95 were committed in 236a229 (2026-11-01) and are unchanged in 8013b42; C17 v1 ran on 2026-11-19 and read tau from that record (sidecar: tau_source D06, d06_locked false). tau was therefore fixed in git before C17 was computed, but D06 was not formally locked, because the team kept D06 unlocked until P1-07 review and guide acknowledgement. The lock is a later, separate change; C17 v1 is not rerun for it."
+}

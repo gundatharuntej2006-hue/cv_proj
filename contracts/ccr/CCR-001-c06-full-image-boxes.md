@@ -5,9 +5,9 @@
 **Author:** P1 (Tharun)
 **Date:** 2026-12-03 (v3: 2026-12-04; filed 2026-12-04)
 **Target Contract:** C06 (Lesion Boxes, COCO); touches C05 (crop-box convention, TA-22)
-**Status:** FILED, NOT YET APPROVED. P4 approved the change in principle on 2026-12-04, subject to the P1, P3
-and P4 signatures and completion of the updates listed in section 4. P3 confirmed the technical content on
-2026-12-03. The technical text is unchanged from v3. Covers TA-19, TA-20, TA-21, TA-23 and uses TA-22. No C06
+**Status:** APPROVED 2026-12-05 (contracts README rule 3: producer P1 and consumers P3 and P4 have all
+signed). Filed and merged to `main` (PR #5, 2026-12-04). Section 4 is complete. P4 signed by the PR #5 review
+of 2026-12-04; P3 signed on 2026-12-05 (written message to P1). The technical text is unchanged from v3. Covers TA-19, TA-20, TA-21, TA-23 and uses TA-22. No C06
 file has been produced from real data.
 
 **Changes in v2 (after P3 review, 2026-12-03):**
@@ -144,13 +144,16 @@ Approvers named by P4 (2026-12-04): P1, P3 and P4.
 | Approver | Role | Status |
 |---|---|---|
 | P1 (Tharun) | producer | [x] signed 2026-12-04 |
-| P3 (Ritika) | consumer | [ ] signature pending (technical content confirmed 2026-12-03) |
-| P4 (Kunal) | consumer and governance steward | [ ] approved in principle 2026-12-04, subject to signatures and section 4 |
+| P3 (Ritika) | consumer | [x] signed 2026-12-05 ("P3 (Ritika) signs CCR-001 §5", written message to P1; technical content confirmed 2026-12-03) |
+| P4 (Kunal) | consumer and governance steward | [x] signed 2026-12-04 by PR #5 review [6194156412](https://github.com/gundatharuntej2006-hue/cv_proj/pull/5#pullrequestreview-6194156412) (APPROVED at `e40ebb2`; P4 asked that it be recorded as the P4 signature) |
 | Guide | not required | P4 decision, 2026-12-04: the change does not alter the evaluation criterion. The full-image file provides the original boxes evaluation already requires. The guide may review the resulting study outputs later. |
 
 **Where it is filed:** at P4's request (2026-12-04), P1 files it as
 `contracts/ccr/CCR-001-c06-full-image-boxes.md` in one commit on `tharun`, together with the C06 entries in
-`contracts/specs/README.md` and `contracts/README.md`, for P4 review in PR #5.
+`contracts/specs/README.md` and `contracts/README.md`, for P4 review in PR #5. P4 approved PR #5 on 2026-12-04
+and merged it to `main` (`c9cedf8`).
+
+**Status:** P1, P3 and P4 signed; CCR-001 is approved.
 
 **Linked decisions:**
 - TA-19: P1, P4.
@@ -162,4 +165,4 @@ Approvers named by P4 (2026-12-04): P1, P3 and P4.
 **Not blocked by this CCR, but needed before any real file:** C01 v1 (P1-07) and, for cropped files, an
 approved D24 crop arm, C05 and the PSPNet weights (TA-17).
 
-**Mocks:** published on `tharun` at `aae541b` and verified by P3 on 2026-12-04.
+**Mocks:** published on `tharun` at `aae541b` (now on `main` through PR #5) and verified by P3 on 2026-12-04.
