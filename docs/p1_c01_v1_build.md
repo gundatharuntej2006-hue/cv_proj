@@ -6,6 +6,22 @@ C01 v1 has **not** been built: the P1-07 review has not started, and every ledge
 This is the C01 v1 documentation required by P1-07 rev 4, R-6 clause 6: the handling rule is written down
 before C01 v1 is frozen. The tool is `p1_data.c01_v1`; its tests are in `tests/test_p1_c01_v1.py`.
 
+## 0. Recording a batch after reveal (`p1_data.p107_record`)
+
+After reveal (NID clause 6), the coordinator records each batch:
+1. Collect the reviewer's and the approver's verdicts and reason codes, plus any adjudication, by neutral
+   label, into `verdicts.csv`. The columns are listed in the module docstring.
+2. Run `python -m p1_data.p107_record`. It checks:
+   - the revealed mapping's SHA-256 equals the posted commitment (NID clause 4);
+   - R-6 is followed: verdict values, the fixed reason codes, `OTHER` with text, adjudication exactly
+     when it is required;
+   - the batch is complete;
+   - every pair is still `PENDING` in the ledger.
+3. It writes new ledger copies and a records file with both the neutral and the candidate IDs. The input
+   ledger is never modified, and recorded verdicts are never overwritten.
+
+The recorded ledgers are the input to the C01 v1 build below.
+
 ## 1. What changes from v0
 
 C01 v1 keeps the v0 assignment (same seed and stratification; C01 v1 proposal P1, accepted by all four on
