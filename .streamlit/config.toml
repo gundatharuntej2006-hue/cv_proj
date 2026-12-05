@@ -1,0 +1,11 @@
+# P1 dashboard (src/p1_app/dashboard.py) theme. Read when Streamlit is started from the repository root.
+[theme]
+base = "light"
+primaryColor = "#2a5bd7"
+backgroundColor = "#f6f7f9"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#191919"
+font = "sans serif"
+
+[browser]
+gatherUsageStats = false

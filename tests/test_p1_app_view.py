@@ -111,5 +111,86 @@ def test_dashboard_page_renders_with_the_not_reviewed_banner():
                             default_timeout=120)
     app.run()
     assert not app.exception
-    assert any(view.NOT_REVIEWED_BANNER == e.value for e in app.error)
-    assert any("Upload a radiograph" in i.value for i in app.info)
+    shown = " ".join(m.value for m in app.markdown)
+    assert view.NOT_REVIEWED_BANNER in shown and "Not for clinical or study use" in shown
+    assert "Upload chest radiographs" in shown
+
+
+def test_batch_upload_builds_a_worklist_and_case_card(monkeypatch):
+    """Headless run with R4 replaced by a fake: tiles, worklist order and the case card render."""
+    from pathlib import Path
+    from streamlit.testing.v1 import AppTest
+
+    def script():
+        import io
+
+        import numpy as np
+        from PIL import Image
+        from streamlit.runtime.uploaded_file_manager import UploadedFile, UploadedFileRec
+
+        import p1_app.dashboard as d
+        from tbcore.enums import CaseStatus
+        from tbcore.schemas import (CaseResult, ClassifierBlock, DetectorBlock, InputBlock, TriageBlock,
+                                    VersionsBlock)
+
+        def fake(path):
+            n = len(open(path, "rb").read())
+            p = {0: 0.9, 1: 0.5, 2: 0.1}.get(n % 3)
+            cat = "TB" if p > 0.8 else "REFER" if p > 0.2 else "NOT_TB"
+            return CaseResult(case_id=f"c{n}", input=InputBlock(), versions=VersionsBlock(),
+                              classifier=ClassifierBlock(model_id="m", p_tb_raw=p, p_tb_cal=p),
+                              detector=DetectorBlock(model_id="det"),
+                              triage=TriageBlock(t_lower=0.2, t_upper=0.8, category_pre_link=cat,
+                                                 category_final=cat))
+
+        def png(size):
+            buf = io.BytesIO()
+            Image.fromarray(np.zeros((size, size), dtype="uint8")).save(buf, format="PNG")
+            return buf.getvalue()
+
+        files = []
+        for i, size in enumerate((40, 41, 42, 43, 44, 45)):
+            data = png(size)
+            files.append(UploadedFile(UploadedFileRec(file_id=str(i), name=f"f{i}.png", type="image/png",
+                                                      data=data), None))
+        saved = d.run_case, d.uploader
+        d.run_case, d.uploader = fake, lambda: files
+        try:
+            d.main()
+        finally:
+            d.run_case, d.uploader = saved
+
+    app = AppTest.from_function(script, default_timeout=120)
+    app.run()
+    assert not app.exception
+    shown = " ".join(m.value for m in app.markdown)
+    assert 'class="tb-tiles"' in shown and "tb-verdict" in shown
+    rows = app.dataframe[0].value
+    order = list(rows["Result"])
+    assert order == sorted(order, key=lambda r: [view.STATUS[k]["badge"] for k in ("TB", "REFER", "NOT_TB")].index(r.split()[0]))
+    assert len(app.selectbox) == 1
+
+
+def test_worklist_puts_the_most_urgent_first_and_counts_every_case():
+    tb_low, tb_high = summarise(analysed("TB")), summarise(analysed("TB"))
+    tb_high.probability = 0.95
+    refer, not_tb = summarise(analysed("REFER")), summarise(analysed("NOT_TB"))
+    unreadable = summarise(case(CaseStatus.UNREADABLE, input=InputBlock(error="bad")))
+    cases = [("u", unreadable), ("n", not_tb), ("r", refer), ("t1", tb_low), ("t2", tb_high)]
+    rows = view.worklist(cases)
+    assert [r["File"] for r in rows] == ["t2", "t1", "r", "n", "u"]
+    assert [r["#"] for r in rows] == [1, 2, 3, 4, 5] and rows[0]["key"] == 4
+    assert rows[-1]["Result"].endswith("Unreadable") and rows[-1]["TB probability"] is None
+    assert view.counts([v for _, v in cases]) == {"TB": 2, "REFER": 1, "NOT_TB": 1, "NONE": 1}
+
+
+def test_category_style_and_labels_never_rely_on_colour_alone():
+    for key, style in view.STATUS.items():
+        assert style["icon"] and style["badge"] and style["label"] and style["color"].startswith("#")
+    v = summarise(analysed("REFER"))
+    assert v.category == "REFER" and v.thresholds == (0.2, 0.8) and v.probability == pytest.approx(0.876)
+    assert view.result_label(v).endswith("Refer")
+    unknown = summarise(analysed("MAYBE"))
+    assert unknown.category is None and view.result_label(unknown).endswith("No verdict")
+    rejected = summarise(case(CaseStatus.REJECTED_GATE))
+    assert view.result_label(rejected).endswith("Rejected by gate") and rejected.style is view.NOT_ANALYSED

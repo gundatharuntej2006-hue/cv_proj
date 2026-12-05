@@ -27,6 +27,17 @@ VERDICTS = {
 }
 
 
+# Reserved status colours (dataviz status palette), always shown with an icon and a text label so the
+# category never depends on colour alone. Order = worklist priority.
+STATUS = {
+    "TB": {"label": "TB", "icon": "▲", "color": "#dc3c3d", "priority": 0, "badge": "🔴"},
+    "REFER": {"label": "Refer", "icon": "◆", "color": "#fbb315", "priority": 1, "badge": "🟡"},
+    "NOT_TB": {"label": "Not TB", "icon": "●", "color": "#0aac23", "priority": 2, "badge": "🟢"},
+}
+NOT_ANALYSED = {"label": "Not analysed", "icon": "○", "color": "#8a8a8a", "priority": 3, "badge": "⚪"}
+STATUS_LABELS = {"UNREADABLE": "Unreadable", "REJECTED_GATE": "Rejected by gate", "ANALYSED": "Analysed"}
+
+
 @dataclass
 class CaseView:
     case_id: str
@@ -39,6 +50,14 @@ class CaseView:
     provenance: dict[str, str] = field(default_factory=dict)
     timing_ms: dict[str, int] = field(default_factory=dict)
     disclaimer: str = DISCLAIMER_TEXT
+    category: str | None = None         # "TB" | "REFER" | "NOT_TB" when the pipeline returned one
+    probability: float | None = None    # calibrated TB probability, as returned
+    thresholds: tuple[float, float] | None = None
+    n_lesions: int | None = None
+
+    @property
+    def style(self) -> dict[str, object]:
+        return STATUS.get(self.category or "", NOT_ANALYSED)
 
 
 def _provenance(result: CaseResult) -> dict[str, str]:
@@ -74,6 +93,7 @@ def summarise(result: CaseResult) -> CaseView:
     if triage is None:
         return CaseView(level="info", headline="No triage result was returned",
                         details=["The pipeline returned ANALYSED without a triage block."], **base)
+    known = triage.category_final in VERDICTS
     level, headline = VERDICTS.get(triage.category_final,
                                    ("info", f"Unrecognised category {triage.category_final!r}"))
     details = []
@@ -94,4 +114,37 @@ def summarise(result: CaseResult) -> CaseView:
         boxes = [{"xyxy": list(b.xyxy), "score": round(float(b.score), 3)} for b in result.detector.boxes]
     overlay = result.explainability.overlay_path if result.explainability is not None else None
     return CaseView(level=level, headline=headline, details=details, boxes=boxes, overlay_path=overlay,
-                    **base)
+                    category=triage.category_final if known else None,
+                    probability=result.classifier.p_tb_cal if result.classifier is not None else None,
+                    thresholds=(triage.t_lower, triage.t_upper),
+                    n_lesions=result.detector.n_lesions if result.detector is not None else None, **base)
+
+
+def result_label(v: CaseView) -> str:
+    """Short text for the worklist: the category if there is one, otherwise why there is none."""
+    if v.category is not None:
+        return f"{v.style['badge']} {v.style['label']}"
+    if v.status == "ANALYSED":
+        return f"{NOT_ANALYSED['badge']} No verdict"
+    return f"{NOT_ANALYSED['badge']} {STATUS_LABELS.get(v.status, v.status)}"
+
+
+def worklist(cases: list[tuple[str, CaseView]]) -> list[dict[str, object]]:
+    """Rows for the worklist, most urgent first: TB, Refer, Not TB, then cases with no verdict.
+    Within a group, higher calibrated probability first; ties keep upload order."""
+    order = sorted(range(len(cases)), key=lambda i: (cases[i][1].style["priority"],
+                                                       -(cases[i][1].probability or 0.0), i))
+    rows = []
+    for rank, i in enumerate(order, start=1):
+        name, v = cases[i]
+        rows.append({"#": rank, "File": name, "Result": result_label(v), "TB probability": v.probability,
+                     "Lesions": v.n_lesions, "Time (ms)": v.timing_ms.get("total"), "key": i})
+    return rows
+
+
+def counts(views: list[CaseView]) -> dict[str, int]:
+    """Number of cases per category, plus the cases without a verdict."""
+    out = {k: 0 for k in STATUS} | {"NONE": 0}
+    for v in views:
+        out[v.category if v.category in STATUS else "NONE"] += 1
+    return out
