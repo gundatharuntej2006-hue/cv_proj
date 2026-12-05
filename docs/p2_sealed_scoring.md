@@ -34,9 +34,11 @@ second token cannot be issued by accident.
 
 **3. Unseal.** `score_sealed()` checks, in this order: a token exists → its signature
 verifies → it names this seal → its `config_sha` still matches → it has not expired → the
-seal is not already in the ledger → the weights on disk still match the seal → the
-authoritative P4 gate token (`tbcore.guard`, issued by `p4_eval.gate unlock internal_test`)
-exists and is unconsumed, and it is marked consumed. Only then is the test data read, so
+seal is not already in the ledger → the weights on disk still match the seal → the C01
+manifest used for scoring has the SHA-256 recorded in the seal → the authoritative P4 gate
+token (`tbcore.guard`, issued by `p4_eval.gate unlock internal_test`) exists and is
+unconsumed, and it is claimed atomically (an `O_EXCL` claim file, so of two concurrent
+attempts only one proceeds) and marked consumed. Only then is the test data read, so
 the single-use authorisation is spent before any sealed read. Any failure raises `SealError` and returns nothing; there is deliberately
 no mode that hands back partial scores, because a number that escaped the gate is
 indistinguishable afterwards from one that passed it.

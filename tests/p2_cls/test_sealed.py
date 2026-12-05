@@ -49,6 +49,7 @@ def grant(setup):
     """Write a fresh, unconsumed P4 gate token (what `p4_eval.gate unlock` writes)."""
     d = setup["gate"]
     d.mkdir(parents=True, exist_ok=True)
+    (d / "token_internal_test.json.consumed").unlink(missing_ok=True)
     (d / "token_internal_test.json").write_text(json.dumps(
         {"token_id": "tok_test", "split": "internal_test", "consumed": False,
          "consumed_at": None}), encoding="utf-8")
@@ -57,7 +58,59 @@ def grant(setup):
 def score(setup, *args, fresh=True, **kw):
     if fresh:
         grant(setup)
+    kw.setdefault("split_path", setup["split"])
     return S.score_sealed(*args, gate_token_dir=setup["gate"], **kw)
+
+
+# ------------------------------------------------------------------ C01 manifest
+def test_scoring_refuses_without_the_split_manifest(setup):
+    s = S.seal("s1", setup["entry"], THR, setup["split"], setup["out"])
+    fn = Counter()
+    with pytest.raises(S.SealError, match="no split manifest"):
+        score(setup, s, S.issue_token(s, KEY), KEY, fn, setup["out"], split_path=None)
+    assert fn.calls == 0
+
+
+def test_a_changed_c01_manifest_stops_before_scoring(setup):
+    s = S.seal("s1", setup["entry"], THR, setup["split"], setup["out"])
+    setup["split"].write_text("image_id,split\na,internal_test\nb,internal_test\n",
+                              encoding="utf-8")
+    fn = Counter()
+    with pytest.raises(S.SealError, match="does not match the seal"):
+        score(setup, s, S.issue_token(s, KEY), KEY, fn, setup["out"])
+    assert fn.calls == 0
+    tok = json.loads((setup["gate"] / "token_internal_test.json").read_text(encoding="utf-8"))
+    assert tok["consumed"] is False
+
+
+# ------------------------------------------------------------------ concurrency
+def test_only_one_of_two_concurrent_attempts_proceeds(setup):
+    """Two attempts pass every earlier check at the same moment; the P4 claim is atomic,
+    so exactly one of them reaches score_fn."""
+    import threading
+    s = S.seal("s1", setup["entry"], THR, setup["split"], setup["out"])
+    t = S.issue_token(s, KEY)
+    grant(setup)
+    barrier = threading.Barrier(2)
+    fn = Counter()
+    results = []
+
+    def attempt():
+        barrier.wait()
+        try:
+            score(setup, s, t, KEY, fn, setup["out"], fresh=False)
+            results.append("scored")
+        except S.SealError as e:
+            results.append("refused: %s" % e)
+
+    threads = [threading.Thread(target=attempt) for _ in range(2)]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join()
+    assert fn.calls == 1
+    assert sorted(r.split(":")[0] for r in results) == ["refused", "scored"]
+    assert len(S.ledger_entries(setup["out"])) == 1
 
 
 # ------------------------------------------------------------------ sealing

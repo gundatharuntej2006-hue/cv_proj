@@ -151,7 +151,8 @@ def cmd_score(args):
 
     try:
         res = SL.score_sealed(s, token, get_key(args), score_fn, SEAL_DIR,
-                              weight_path=entry.weight_path)
+                              weight_path=entry.weight_path,
+                              split_path=args.split or DEFAULT_SPLIT)
     except SL.SealError as e:
         print("REFUSED: %s" % e)
         return 2

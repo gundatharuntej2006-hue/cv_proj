@@ -38,3 +38,11 @@ artifacts/p2/dryrun/r2_verification.json
 artifacts/p2/labels_tbx11k_trainval_v1.csv
 artifacts/p1/labels/tbx11k_image_labels_v1.csv
 artifacts/dadb_focal_pooling_20261021_0905/lungs_png/
+artifacts/realworld_generalization_20261021_1015/tables/phase2_predictions.csv
+artifacts/p2/audit/vietnam_case_level_gate_audit.csv
+artifacts/overnight_scanner_run_20261021_0208/tables/vietnam_case_scores.csv
+artifacts/dadb_focal_pooling_20261021_0905/tables/predictions.csv
+artifacts/dadb_offset_validation_20261021_0255/tables/dadb_case_inventory.csv
+artifacts/dadb_focal_pooling_20261021_0905/tables/case_inventory.csv
+docs/p2_overlay_example_tb0037.png
+report/college/overlay_example.png
