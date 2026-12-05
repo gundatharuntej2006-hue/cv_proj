@@ -2,8 +2,10 @@
 
 import hashlib
 import logging
+import math
 import os
 import time
+from numbers import Real
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 import numpy as np
@@ -27,6 +29,19 @@ from tbcore.schemas import (
 from tbcore.version import get_version_info
 from p4_stats.temperature import TemperatureScaler
 from p4_stats.triage import triage_case
+
+
+def _finite_number(value: Any, field: str) -> float:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, Real) or not math.isfinite(value):
+        raise ValueError(f"Invalid R2 {field}")
+    return float(value)
+
+
+def _probability(value: Any, field: str) -> float:
+    probability = _finite_number(value, field)
+    if not 0 <= probability <= 1:
+        raise ValueError(f"R2 {field} must be a probability")
+    return probability
 
 
 class TriagePipelineOrchestrator:
@@ -142,46 +157,49 @@ class TriagePipelineOrchestrator:
         # Step 2: Quality & OOD Gate (R2)
         # -------------------------------------------------------------------
         t0 = time.perf_counter()
-        gate_block = GateBlock(
-            quality_pass=True,
-            quality_reasons=[],
-            ood_score=0.183,
-            ood_threshold=0.241,
-            gate_pass=True,
-            view=None
-        )
+        mock = os.environ.get("TB_MOCK") == "1"
 
-        try:
-            if self.r2_gate is not None and hasattr(self.r2_gate, "gate"):
-                g_res = self.r2_gate.gate(img512)
-                gate_block.quality_pass = getattr(g_res, "quality_pass", True)
-                gate_block.quality_reasons = getattr(g_res, "reasons", [])
-                gate_block.ood_score = float(getattr(g_res, "ood_score", 0.183))
-                gate_block.ood_threshold = float(getattr(g_res, "ood_threshold", 0.241))
-                gate_block.gate_pass = getattr(g_res, "gate_pass", True)
-        except Exception:
-            pass
-
-        timing.gate = int((time.perf_counter() - t0) * 1000)
-
-        # If gate rejected, abort downstream analysis and return null analysis blocks
-        if not gate_block.gate_pass:
+        def reject_r2(gate=None):
             timing.total = int((time.perf_counter() - start_total) * 1000)
             return CaseResult(
                 schema_version="1.0",
                 case_id=case_id,
                 status=CaseStatus.REJECTED_GATE,
                 input=input_block,
-                gate=gate_block,
-                segmentation=None,
-                classifier=None,
-                detector=None,
-                triage=None,
-                explainability=None,
+                gate=gate,
                 versions=versions,
                 timing_ms=timing,
                 disclaimer=DISCLAIMER_TEXT,
             )
+
+        try:
+            if mock and self.r2_gate is None:
+                gate_block = GateBlock(ood_score=0.183)
+            else:
+                gate = self.r2_gate.gate(img512)
+                if not all(isinstance(flag, (bool, np.bool_)) for flag in (gate.quality_pass, gate.gate_pass)):
+                    raise ValueError("R2 gate flags must be Boolean")
+                reasons = getattr(gate, "reasons", getattr(gate, "quality_reasons", []))
+                gate_block = GateBlock.model_validate(
+                    {
+                        "quality_pass": bool(gate.quality_pass),
+                        "gate_pass": bool(gate.gate_pass) and bool(gate.quality_pass),
+                        "quality_reasons": reasons,
+                        "ood_score": _finite_number(gate.ood_score, "ood_score"),
+                        "ood_threshold": _finite_number(gate.ood_threshold, "ood_threshold"),
+                        "view": getattr(gate, "view", None),
+                    },
+                    strict=True,
+                )
+        except Exception as exc:
+            logging.getLogger(__name__).warning("R2 gate unavailable or invalid: %s", type(exc).__name__)
+            input_block.error = "R2 quality/OOD gate provider unavailable or invalid"
+            timing.gate = int((time.perf_counter() - t0) * 1000)
+            return reject_r2()
+
+        timing.gate = int((time.perf_counter() - t0) * 1000)
+        if not gate_block.gate_pass:
+            return reject_r2(gate_block)
 
         # -------------------------------------------------------------------
         # Step 3: Lung ROI Segmentation (R1)
@@ -222,33 +240,40 @@ class TriagePipelineOrchestrator:
         # Step 4: Classifier (R2)
         # -------------------------------------------------------------------
         t0 = time.perf_counter()
-        model_id = "radino_crop_m0.10_clahe0_bin"
-        p_raw = 0.71
-        p3_healthy, p3_sick, p3_tb = 0.12, 0.27, 0.61
-
         try:
-            if self.r2_cls is not None and hasattr(self.r2_cls, "classify"):
-                cls_res = self.r2_cls.classify(analysis_img)
-                model_id = getattr(cls_res, "model_id", model_id)
-                p_raw = float(getattr(cls_res, "p_tb_raw", p_raw))
-                three_c = getattr(cls_res, "three_class", None)
-                if three_c:
-                    p3_healthy = float(getattr(three_c, "healthy", 0.12))
-                    p3_sick = float(getattr(three_c, "sick_non_tb", 0.27))
-                    p3_tb = float(getattr(three_c, "tb", 0.61))
-        except Exception:
-            pass
+            if mock and self.r2_cls is None:
+                model_id = "radino_crop_m0.10_clahe0_bin"
+                p_raw = 0.71
+                three_class = ThreeClassProbs(healthy=0.12, sick_non_tb=0.27, tb=0.61)
+            else:
+                classifier = self.r2_cls.classify(analysis_img)
+                model_id = classifier.model_id
+                if not isinstance(model_id, str) or not model_id.strip():
+                    raise ValueError("R2 classifier model ID is required")
+                p_raw = _probability(classifier.p_tb_raw, "p_tb_raw")
+                probabilities = getattr(classifier, "three_class", None)
+                three_class = None
+                if probabilities is not None:
+                    three_class = ThreeClassProbs(
+                        healthy=_probability(probabilities.healthy, "healthy"),
+                        sick_non_tb=_probability(probabilities.sick_non_tb, "sick_non_tb"),
+                        tb=_probability(probabilities.tb, "tb"),
+                    )
+            p_cal = _probability(self.scaler.calibrate(p_raw, is_prob=True), "p_tb_cal")
+            cls_block = ClassifierBlock(
+                model_id=model_id,
+                head="binary",
+                p_tb_raw=round(p_raw, 4),
+                p_tb_cal=round(p_cal, 4),
+                temperature=self.temperature,
+                three_class=three_class,
+            )
+        except Exception as exc:
+            logging.getLogger(__name__).warning("R2 classifier unavailable or invalid: %s", type(exc).__name__)
+            input_block.error = "R2 classifier provider unavailable or invalid"
+            timing.classify = int((time.perf_counter() - t0) * 1000)
+            return reject_r2()
 
-        p_cal = float(self.scaler.calibrate(p_raw, is_prob=True))
-
-        cls_block = ClassifierBlock(
-            model_id=model_id,
-            head="binary",
-            p_tb_raw=round(p_raw, 4),
-            p_tb_cal=round(p_cal, 4),
-            temperature=self.temperature,
-            three_class=ThreeClassProbs(healthy=p3_healthy, sick_non_tb=p3_sick, tb=p3_tb),
-        )
         timing.classify = int((time.perf_counter() - t0) * 1000)
 
         # -------------------------------------------------------------------

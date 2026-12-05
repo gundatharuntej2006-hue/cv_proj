@@ -1,5 +1,6 @@
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -9,7 +10,7 @@ from p3_ops import latency
 from p4_pipeline.orchestrator import TriagePipelineOrchestrator
 
 
-def test_pipeline_uses_full_image_scores_and_real_heatmap(tmp_path, monkeypatch):
+def test_pipeline_uses_full_image_scores_and_real_heatmap(tmp_path, monkeypatch, r2_providers):
     monkeypatch.setenv("TB_RUNS_DIR", str(tmp_path / "runs"))
     path = tmp_path / "case.png"
     path.write_bytes(b"fixture")
@@ -32,7 +33,9 @@ def test_pipeline_uses_full_image_scores_and_real_heatmap(tmp_path, monkeypatch)
                          lung_roi=lambda img: SimpleNamespace(crop_box=[10, 20, 400, 450]))
     det = SimpleNamespace(detect=detect, detector_info=lambda: {"model_id": "real", "conf_threshold": 0.5})
     xai = SimpleNamespace(explain=lambda img, crop: heatmap, render_overlay=overlay)
-    orch = TriagePipelineOrchestrator(r1_module=r1, r3_det_module=det, r3_xai_module=xai)
+    orch = TriagePipelineOrchestrator(
+        r1_module=r1, r3_det_module=det, r3_xai_module=xai, **r2_providers,
+    )
     result = orch.process_file(path)
     assert result.detector.n_lesions == 1
     assert seen["overlay"]
@@ -52,7 +55,67 @@ def analysed_case_input(tmp_path, monkeypatch):
     return path, reader
 
 
-def test_failed_detector_does_not_leave_fabricated_boxes(analysed_case_input):
+@pytest.fixture
+def r2_providers(monkeypatch):
+    monkeypatch.delenv("TB_MOCK", raising=False)
+    return {
+        "r2_gate_module": SimpleNamespace(gate=Mock(return_value=SimpleNamespace(
+            quality_pass=True, gate_pass=True, ood_score=0.1, ood_threshold=0.2,
+        ))),
+        "r2_cls_module": SimpleNamespace(classify=Mock(return_value=SimpleNamespace(
+            model_id="fixture-classifier", p_tb_raw=0.65,
+        ))),
+    }
+
+
+@pytest.mark.parametrize("fault", ["missing", "exception", "missing_fields", "invalid_number"])
+@pytest.mark.parametrize(("provider", "method", "label"), [
+    ("r2_gate_module", "gate", "quality/OOD gate"),
+    ("r2_cls_module", "classify", "classifier"),
+])
+def test_production_rejects_missing_or_invalid_r2(
+    analysed_case_input, r2_providers, provider, method, label, fault,
+):
+    path, reader = analysed_case_input
+    call = getattr(r2_providers[provider], method)
+    if fault == "missing":
+        r2_providers[provider] = None
+    elif fault == "exception":
+        call.side_effect = RuntimeError("Provider failed")
+    elif fault == "missing_fields":
+        call.return_value = SimpleNamespace()
+    elif method == "gate":
+        call.return_value.ood_score = float("nan")
+    else:
+        call.return_value.p_tb_raw = 1.2
+
+    detector = Mock()
+    explainer = Mock()
+    result = TriagePipelineOrchestrator(
+        r1_module=reader,
+        r3_det_module=SimpleNamespace(detect=detector),
+        r3_xai_module=SimpleNamespace(explain=explainer),
+        **r2_providers,
+    ).process_file(path)
+
+    assert result.status.value == "REJECTED_GATE"
+    assert result.input.error == f"R2 {label} provider unavailable or invalid"
+    assert result.classifier is result.triage is result.detector is result.explainability is None
+    detector.assert_not_called()
+    explainer.assert_not_called()
+    if method == "gate":
+        r2_providers["r2_cls_module"].classify.assert_not_called()
+
+
+def test_placeholder_r2_requires_explicit_mock(analysed_case_input, monkeypatch):
+    path, reader = analysed_case_input
+    monkeypatch.setenv("TB_MOCK", "1")
+    result = TriagePipelineOrchestrator(r1_module=reader).process_file(path)
+    assert result.status.value == "ANALYSED"
+    assert result.classifier.p_tb_raw == 0.71
+
+
+def test_failed_detector_does_not_leave_fabricated_boxes(analysed_case_input, r2_providers):
     path, reader = analysed_case_input
     calls = []
 
@@ -61,7 +124,7 @@ def test_failed_detector_does_not_leave_fabricated_boxes(analysed_case_input):
         raise RuntimeError("Missing checkpoint")
 
     result = TriagePipelineOrchestrator(
-        r1_module=reader, r3_det_module=SimpleNamespace(detect=broken),
+        r1_module=reader, r3_det_module=SimpleNamespace(detect=broken), **r2_providers,
     ).process_file(path)
     assert len(calls) == 1
     assert result.detector is None
@@ -69,12 +132,14 @@ def test_failed_detector_does_not_leave_fabricated_boxes(analysed_case_input):
     assert result.explainability is None
 
 
-def test_latency_accepts_nested_pydantic_case_result(analysed_case_input):
+def test_latency_accepts_nested_pydantic_case_result(analysed_case_input, r2_providers):
     path, reader = analysed_case_input
-    result = TriagePipelineOrchestrator(r1_module=reader).process_file(path)
+    result = TriagePipelineOrchestrator(r1_module=reader, **r2_providers).process_file(path)
     rows = latency.measure([path], lambda paths: [result], n_warmup=0)
     assert len(rows) == 1
     assert rows[0]["status"] == "ANALYSED"
+    assert result.classifier.p_tb_raw == 0.65
+    assert result.classifier.three_class is None
     assert isinstance(rows[0]["total"], (float, int))
 
 
