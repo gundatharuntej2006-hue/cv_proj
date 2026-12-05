@@ -71,7 +71,7 @@ def section(title: str, note: str) -> str:
 
 def chip(style: dict[str, object], label: str | None = None) -> str:
     """Triage label: icon (shape colour) plus text (accessible ink) on a tint."""
-    return (f'<span class="tb-chip" style="background:{style["tint"]};color:{style["ink"]}">'
+    return (f'<span class="tb-chip" style="background:{style["tint"]};color:{style["ink"]};--chip-l:{style["line"]}">'
             f'<span class="tb-glyph" style="color:{style["color"]}" aria-hidden="true">{style["icon"]}</span>'
             f'{esc(label or style["label"])}</span>')
 
@@ -94,8 +94,8 @@ def header() -> None:
       <div class="tb-tagline">Chest X-ray decision support. Every case runs through the R4 pipeline.</div></div>
   </div>
   <div class="tb-pills">{providers}
-    <span class="tb-pill is-ok"><span class="d"></span>Thresholds <b>locked</b></span>
-    <span class="tb-pill"><span class="d"></span>Decision support <b>only</b></span></div>
+    <span class="tb-pill is-teal"><span class="d"></span>Thresholds <b>locked</b></span>
+    <span class="tb-pill is-sky"><span class="d"></span>Decision support <b>only</b></span></div>
 </header>""")
     if not PROVIDERS_REVIEWED:
         _html(f'<div class="tb-alert" role="note" aria-label="Safety notice">{WARN_ICON}<div>'
@@ -129,14 +129,14 @@ def process(n_files: int, views: list[CaseView], running: bool) -> str:
 
 
 def empty_state() -> None:
-    rows = "".join(f'<div>{chip(s)}<span>{esc(desc)}</span></div>' for s, desc in [
+    rows = "".join(f'<div style="--lg-c:{s["color"]}">{chip(s)}<span>{esc(desc)}</span></div>' for s, desc in [
         (STATUS["TB"], "high priority for confirmatory testing"),
         (STATUS["REFER"], "indeterminate, needs expert review"),
         (STATUS["NOT_TB"], "screened out"),
         (NOT_ANALYSED, "unreadable or rejected by the input gate")])
     _html(f"""
 <div class="tb-card"><div class="tb-empty">
-  <div><div class="h" role="heading" aria-level="2">No cases yet</div>
+  <div class="tb-empty-info"><div class="h" role="heading" aria-level="2">No cases yet</div>
     <p>Upload chest radiographs in the area above. A batch is analysed file by file and listed most urgent
        first.</p>
     <p>Uploads are written to a private temporary file and deleted as soon as the pipeline returns.</p></div>
@@ -148,27 +148,33 @@ def tiles(views: list[CaseView]) -> str:
     c = counts(views)
     cells = [f'<div class="tb-tile is-total"><div class="lab">Cases</div><div class="val">{len(views):,}</div></div>']
     for key, style in [*STATUS.items(), ("NONE", NOT_ANALYSED)]:
-        cells.append(f'<div class="tb-tile"><div class="lab"><span class="tb-glyph" style="color:{style["color"]}" '
-                     f'aria-hidden="true">{style["icon"]}</span>{esc(style["label"])}</div>'
+        cells.append(f'<div class="tb-tile" style="--tile-c:{style["color"]};--tile-t:{style["tint"]}">'
+                     f'<div class="lab"><span class="ic" aria-hidden="true">{style["icon"]}</span>'
+                     f'{esc(style["label"])}</div>'
                      f'<div class="val">{c[key]:,}</div></div>')
     return f'<div class="tb-tiles">{"".join(cells)}</div>'
 
 
-def worklist_table(rows: list[dict[str, object]], views: list[CaseView]) -> str:
+def worklist_table(rows: list[dict[str, object]], views: list[CaseView], selected: int | None = None) -> str:
+    """Semantic worklist table. ``selected`` is the row position of the case open below (highlighted)."""
     body = []
-    for r in rows:
+    for pos, r in enumerate(rows):
         v = views[int(r["key"])]
         s = v.style
         p = r["TB probability"]
         prob = DASH if p is None else (
-            f'<div class="tb-prob"><div class="bar"><i style="width:{float(p) * 100:.1f}%"></i></div>'
+            f'<div class="tb-prob"><div class="bar"><i style="width:{float(p) * 100:.1f}%;--bar-c:{s["color"]}">'
+            f'</i></div>'
             f'<span class="v">{float(p) * 100:.1f}%</span></div>')
         lesions = DASH if r["Lesions"] is None else str(r["Lesions"])
         ms = r["Time (ms)"]
         time = DASH if ms is None else f"{int(ms):,} ms"
-        body.append(f'<tr data-priority="{s["key"]}"><td class="rank" style="--stripe:{s["color"]}">{r["#"]}</td>'
+        is_sel = pos == selected
+        tag = '<span class="tb-selected-tag">Open</span>' if is_sel else ""
+        body.append(f'<tr data-priority="{s["key"]}"{" class=is-selected aria-current=true" if is_sel else ""}>'
+                    f'<td class="rank" style="--stripe:{s["color"]}">{r["#"]}</td>'
                     f'<td>{chip(s, result_text(v))}</td>'
-                    f'<td class="file" title="{esc(r["File"])}">{esc(r["File"])}</td>'
+                    f'<td class="file" title="{esc(r["File"])}">{esc(r["File"])}{tag}</td>'
                     f'<td>{prob}</td><td class="num opt">{lesions}</td><td class="num opt">{time}</td></tr>')
     return ('<div class="tb-table-wrap" role="region" aria-label="Worklist" tabindex="0"><table class="tb-table">'
             '<caption class="tb-sr">Worklist, most urgent first</caption><thead><tr>'
@@ -192,8 +198,8 @@ def meter(v: CaseView) -> str:
             f'<div class="tb-scale" aria-hidden="true"><span style="left:0;transform:none">0</span>'
             f'<span style="left:{lo * 100:.2f}%">{lo:.2f}</span><span style="left:{hi * 100:.2f}%">{hi:.2f}</span>'
             f'<span style="left:100%;transform:translateX(-100%)">1</span></div>'
-            f'<div class="tb-zones" aria-hidden="true"><span>Not TB &lt; {lo:.2f}</span><span>Refer</span>'
-            f'<span>TB ≥ {hi:.2f}</span></div>')
+            f'<div class="tb-zones" aria-hidden="true"><span class="z-nottb">Not TB &lt; {lo:.2f}</span>'
+            f'<span class="z-refer">Refer</span><span class="z-tb">TB ≥ {hi:.2f}</span></div>')
 
 
 def verdict_card(v: CaseView) -> str:
@@ -204,7 +210,8 @@ def verdict_card(v: CaseView) -> str:
                 f'<span class="l">calibrated TB probability, as returned by the pipeline</span></div>{meter(v)}')
     notes = [d for d in v.details if not d.startswith(("Calibrated TB probability", "Operating thresholds"))]
     items = "".join(f"<li>{esc(d)}</li>" for d in notes)
-    return (f'<section class="tb-card tb-verdict" style="--accent-c:{s["color"]}" aria-label="Triage result">'
+    return (f'<section class="tb-card tb-verdict" style="--accent-c:{s["color"]};--accent-t:{s["tint"]};'
+            f'--accent-i:{s["ink"]}" aria-label="Triage result">'
             f'<div class="head">{chip(s, result_text(v))}<span class="case-id">{esc(v.case_id)}</span></div>'
             f'<div class="headline">{esc(v.headline)}</div>{hero}'
             f'{f"<ul class=tb-notes>{items}</ul>" if items else ""}</section>')
@@ -257,9 +264,10 @@ def sidebar(views: list[CaseView]) -> None:
     with st.sidebar:
         _html(f'<div class="tb-side-brand">{MARK}<div><b>TB triage</b><span>BAI506 mini project</span></div></div>')
         c = counts(views)
-        _html('<div class="tb-side"><h5>Session</h5><dl class="tb-kv">'
-              f'<dt>Cases</dt><dd>{len(views)}</dd><dt>With a verdict</dt><dd>{len(views) - c["NONE"]}</dd>'
-              f'<dt>Not analysed</dt><dd>{c["NONE"]}</dd></dl></div>')
+        _html('<div class="tb-side"><h5>Session</h5><div class="tb-panel"><dl class="tb-kv">'
+              f'<dt>Cases</dt><dd>{len(views)}</dd><dt>TB priority</dt><dd class="is-tb">{c["TB"]}</dd>'
+              f'<dt>With a verdict</dt><dd class="is-ok">{len(views) - c["NONE"]}</dd>'
+              f'<dt>Not analysed</dt><dd class="is-none">{c["NONE"]}</dd></dl></div></div>')
         if st.button("Clear results", use_container_width=True, disabled=not views,
                      help="Forget this session's results. Files in the upload area are analysed again."):
             st.session_state.pop("results", None)
@@ -268,7 +276,8 @@ def sidebar(views: list[CaseView]) -> None:
         thresholds = (f'<dl class="tb-kv"><dt>Lower (Not TB below)</dt><dd>{lo_hi[0]:.2f}</dd>'
                       f'<dt>Upper (TB at or above)</dt><dd>{lo_hi[1]:.2f}</dd></dl>' if lo_hi else
                       '<p>Shown once a case returns a verdict.</p>')
-        _html(f'<div class="tb-side"><h5>Operating thresholds</h5>{thresholds}'
+        _html(f'<div class="tb-side"><h5>Operating thresholds</h5><div class="tb-panel">{thresholds}'
+              '<span class="tb-lock">🔒 Locked, read-only</span></div>'
               '<p>From the locked decisions, as returned by the pipeline. They cannot be changed here.</p>'
               f'<h5>Intended use</h5><p>{esc(WHO_TARGET_INFO)}</p></div>')
 
@@ -308,11 +317,16 @@ def main() -> None:
     else:
         _html(tiles(views))
         rows = worklist(cases)
+        # The open case is read before the table is drawn so its row can be highlighted; changing the
+        # selection reruns the page.
+        current = st.session_state.get("open_case", 0)
+        current = current if isinstance(current, int) and 0 <= current < len(rows) else 0
+        st.session_state["open_case"] = current
         _html(section("Worklist", "Most urgent first: TB, Refer, Not TB, then cases without a verdict")
-              + worklist_table(rows, views))
+              + worklist_table(rows, views, selected=current))
         _html(section("Case review", "Choose a case from the worklist"))
         labels = [f'{r["#"]}. {result_text(views[int(r["key"])])} · {r["File"]}' for r in rows]
-        pick = st.selectbox("Open case", range(len(rows)), format_func=lambda i: labels[i])
+        pick = st.selectbox("Open case", range(len(rows)), format_func=lambda i: labels[i], key="open_case")
         chosen = int(rows[pick]["key"])
         name, v = cases[chosen]
         case_detail(name, files[keys[chosen]][1], v)

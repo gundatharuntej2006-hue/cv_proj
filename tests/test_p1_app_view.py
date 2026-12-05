@@ -166,8 +166,9 @@ def test_batch_upload_builds_a_worklist_and_case_card(monkeypatch):
     shown = " ".join(m.value for m in app.markdown)
     assert 'class="tb-tiles"' in shown and "tb-verdict" in shown and 'class="tb-trace"' in shown
     import re
-    order = re.findall(r'<tr data-priority="(\w+)">', shown)
+    order = re.findall(r'<tr data-priority="(\w+)"', shown)
     assert len(order) == 6 and order == sorted(order, key=["tb", "refer", "nottb"].index)
+    assert shown.count("class=is-selected") == 1 and '<tr data-priority="tb" class=is-selected' in shown
     assert 'aria-label="Workflow"' in shown and "Not for clinical or study use" in shown
     assert len(app.selectbox) == 1 and app.selectbox[0].label == "Open case"
 
@@ -240,3 +241,13 @@ def _contrast(a, b):
         return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b_)
     hi, lo = sorted((lum(a), lum(b)), reverse=True)
     return (hi + 0.05) / (lo + 0.05)
+
+
+def test_selected_row_is_highlighted_and_bars_use_category_colours():
+    from p1_app import dashboard
+    tb, nt = summarise(analysed("TB")), summarise(analysed("NOT_TB"))
+    rows = view.worklist([("a.png", nt), ("b.png", tb)])
+    html_ = dashboard.worklist_table(rows, [nt, tb], selected=1)
+    assert html_.count("is-selected") == 1 and 'data-priority="nottb" class=is-selected' in html_
+    assert f'--bar-c:{view.STATUS["TB"]["color"]}' in html_ and f'--bar-c:{view.STATUS["NOT_TB"]["color"]}' in html_
+    assert "is-selected" not in dashboard.worklist_table(rows, [nt, tb])

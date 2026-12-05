@@ -27,15 +27,19 @@ VERDICTS = {
 }
 
 
-# Reserved status colours (dataviz status palette), always shown with an icon and a text label so the
-# category never depends on colour alone. Order = worklist priority. `color` marks shapes only;
-# text uses `ink` (>= 4.5:1 on white and on `tint`).
+# Category colours: muted red (TB), amber (Refer), soft green (Not TB), neutral grey (no verdict). Always
+# shown with an icon and a text label, so the category never depends on colour alone. Order = worklist
+# priority. `color` marks shapes and borders; text uses `ink` (>= 4.5:1 on white and on `tint`).
 STATUS = {
-    "TB": {"label": "TB", "icon": "▲", "color": "#dc3c3d", "priority": 0, "ink": "#a61b1b", "tint": "#fcefee", "key": "tb", "badge": "🔴"},
-    "REFER": {"label": "Refer", "icon": "◆", "color": "#fbb315", "priority": 1, "ink": "#7a4f00", "tint": "#fdf5e1", "key": "refer", "badge": "🟡"},
-    "NOT_TB": {"label": "Not TB", "icon": "●", "color": "#0aac23", "priority": 2, "ink": "#0b6b21", "tint": "#eaf5ec", "key": "nottb", "badge": "🟢"},
+    "TB": {"label": "TB", "icon": "▲", "color": "#c0453f", "ink": "#9b2c2c", "tint": "#fbeceb",
+           "line": "#efc5c2", "priority": 0, "key": "tb", "badge": "\U0001f534"},
+    "REFER": {"label": "Refer", "icon": "◆", "color": "#d69e2e", "ink": "#7a4b00", "tint": "#fdf3dc",
+              "line": "#f1d9a6", "priority": 1, "key": "refer", "badge": "\U0001f7e1"},
+    "NOT_TB": {"label": "Not TB", "icon": "●", "color": "#3f9a62", "ink": "#1e6b41", "tint": "#e6f4ec",
+               "line": "#bfe0cb", "priority": 2, "key": "nottb", "badge": "\U0001f7e2"},
 }
-NOT_ANALYSED = {"label": "Not analysed", "icon": "○", "color": "#8a8a8a", "priority": 3, "ink": "#4a5568", "tint": "#f1efea", "key": "none", "badge": "⚪"}
+NOT_ANALYSED = {"label": "Not analysed", "icon": "○", "color": "#9aa0a8", "ink": "#4a5568", "tint": "#efeee9",
+                "line": "#dcd9d1", "priority": 3, "key": "none", "badge": "⚪"}
 STATUS_LABELS = {"UNREADABLE": "Unreadable", "REJECTED_GATE": "Rejected by gate", "ANALYSED": "Analysed"}
 
 
