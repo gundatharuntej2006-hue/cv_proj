@@ -20,10 +20,12 @@ class Counter:
     """A score_fn that records whether it ran."""
     def __init__(self, metrics=None):
         self.calls = 0
+        self.seen = None
         self.metrics = metrics if metrics is not None else {"auc": 0.97, "sens": 0.91}
 
-    def __call__(self):
+    def __call__(self, manifest):
         self.calls += 1
+        self.seen = manifest
         return dict(self.metrics)
 
 
@@ -71,7 +73,9 @@ def test_scoring_refuses_without_the_split_manifest(setup):
     assert fn.calls == 0
 
 
-def test_a_changed_c01_manifest_stops_before_scoring(setup):
+def test_a_changed_c01_manifest_stops_before_scoring_and_spends_the_token(setup):
+    """The P4 token is claimed before the sealed manifest is read, so a mismatch found on
+    that read still spends it and leaves a trace."""
     s = S.seal("s1", setup["entry"], THR, setup["split"], setup["out"])
     setup["split"].write_text("image_id,split\na,internal_test\nb,internal_test\n",
                               encoding="utf-8")
@@ -80,7 +84,31 @@ def test_a_changed_c01_manifest_stops_before_scoring(setup):
         score(setup, s, S.issue_token(s, KEY), KEY, fn, setup["out"])
     assert fn.calls == 0
     tok = json.loads((setup["gate"] / "token_internal_test.json").read_text(encoding="utf-8"))
-    assert tok["consumed"] is False
+    assert tok["consumed"] is True
+    assert "does not match the seal" in S.attempt_entries(setup["out"])[-1]["outcome"]
+
+
+def test_no_p4_token_means_the_manifest_is_never_read(setup, monkeypatch):
+    s = S.seal("s1", setup["entry"], THR, setup["split"], setup["out"])
+    reads = []
+    real = S.Path.read_bytes
+    monkeypatch.setattr(S.Path, "read_bytes", lambda self: reads.append(self) or real(self))
+    with pytest.raises(S.SealError, match="P4 gate refused"):
+        score(setup, s, S.issue_token(s, KEY), KEY, Counter(), setup["out"], fresh=False)
+    assert reads == []
+
+
+def test_score_fn_gets_the_exact_bytes_that_were_verified(setup):
+    s = S.seal("s1", setup["entry"], THR, setup["split"], setup["out"])
+    sealed_bytes = setup["split"].read_bytes()
+    fn = Counter()
+
+    def swap_after_read(manifest):
+        setup["split"].write_text("image_id,split\nz,internal_test\n", encoding="utf-8")
+        return fn(manifest)
+
+    score(setup, s, S.issue_token(s, KEY), KEY, swap_after_read, setup["out"])
+    assert fn.seen == sealed_bytes
 
 
 # ------------------------------------------------------------------ concurrency
@@ -269,7 +297,7 @@ def test_metrics_sha_detects_a_later_edit_of_the_result_file(setup):
 def test_score_fn_must_return_metrics(setup):
     s = S.seal("s1", setup["entry"], THR, setup["split"], setup["out"])
     with pytest.raises(S.SealError, match="must return a dict"):
-        score(setup, s, S.issue_token(s, KEY), KEY, lambda: 0.97, setup["out"])
+        score(setup, s, S.issue_token(s, KEY), KEY, lambda manifest: 0.97, setup["out"])
 
 
 # ------------------------------------------------------------------ the attempt trail
@@ -280,7 +308,7 @@ def test_a_crash_leaves_a_trace_and_spends_the_p4_token(setup):
     s = S.seal("s1", setup["entry"], THR, setup["split"], setup["out"])
     t = S.issue_token(s, KEY)
 
-    def boom():
+    def boom(manifest):
         raise ZeroDivisionError("peeked")
 
     with pytest.raises(ZeroDivisionError):
@@ -310,7 +338,7 @@ def test_p4_token_is_consumed_before_any_sealed_data_is_read(setup):
     tok = setup["gate"] / "token_internal_test.json"
     seen = {}
 
-    def fn():
+    def fn(manifest):
         seen["consumed"] = json.loads(tok.read_text(encoding="utf-8"))["consumed"]
         return {"auc": 0.9}
 

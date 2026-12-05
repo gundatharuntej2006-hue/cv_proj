@@ -259,11 +259,11 @@ def score_sealed(seal_obj, token, key, score_fn, out_dir, weight_path=None, now=
                  gate_token_dir=None, split_path=None):
     """Score the held-out split, once, if and only if everything still checks out.
 
-    `score_fn()` is called with no arguments and must return a JSON-able dict of metrics.
-    It is called *after* every check passes, so a refused seal never reads the test data.
-    `split_path` is the C01 manifest `score_fn` will read; its SHA-256 must equal the seal's.
-    The last check consumes the single-use P4 gate token (`tbcore.guard`, issued by
-    `p4_eval.gate unlock internal_test`), so authorisation is spent before any read.
+    `split_path` is the C01 manifest. Order: seal checks, then the single-use P4 gate token
+    (`tbcore.guard`, issued by `p4_eval.gate unlock internal_test`) is claimed, then the
+    manifest is read once and its SHA-256 checked against the seal. `score_fn(manifest_bytes)`
+    receives exactly those verified bytes and must not reopen the file, so what is scored is
+    what was verified. It must return a JSON-able dict of metrics.
     """
     out = Path(out_dir)
     if token is None:
@@ -282,25 +282,25 @@ def score_sealed(seal_obj, token, key, score_fn, out_dir, weight_path=None, now=
     if split_path is None:
         raise SealError("no split manifest given: the C01 file used for scoring must be "
                         "checked against the seal")
-    live = file_sha256(split_path)
-    if live != seal_obj.split_sha256:
-        raise SealError("the C01 manifest does not match the seal (expected %s, found %s)"
-                        % (seal_obj.split_sha256[:12], live[:12]))
 
-    # The authoritative P4 gate: its token is single-use and is consumed here, before any
-    # sealed data is read. A crash in score_fn therefore spends it.
+    # The authoritative P4 gate: its token is single-use and is claimed here, before the
+    # sealed manifest is read. Any later failure, including a crash, therefore spends it.
     from tbcore.guard import check_split_access, SealedSplitAccessError
     try:
         check_split_access("internal_test", token_dir=gate_token_dir, consume_token=True)
     except SealedSplitAccessError as e:
         raise SealError("P4 gate refused: %s" % e)
 
-    # Past this line the test data is about to be read, so every outcome — including a
-    # crash — is recorded: 'crash on purpose, read the numbers from the traceback' must
-    # not be an invisible way in.
+    # Past this line sealed data is read, so every outcome is recorded: 'crash on purpose,
+    # read the numbers from the traceback' must not be an invisible way in.
     t0 = time.perf_counter()
     try:
-        metrics = score_fn()
+        manifest = Path(split_path).read_bytes()
+        live = hashlib.sha256(manifest).hexdigest()
+        if live != seal_obj.split_sha256:
+            raise SealError("the C01 manifest does not match the seal (expected %s, found %s)"
+                            % (seal_obj.split_sha256[:12], live[:12]))
+        metrics = score_fn(manifest)
         if not isinstance(metrics, dict):
             raise SealError("score_fn must return a dict of metrics")
     except BaseException as e:
