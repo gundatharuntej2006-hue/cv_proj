@@ -21,7 +21,7 @@
 | **D10** | `p2_training_recipe.json` | P2 | Imbalance Mitigation Recipe | Weighted sampler vs logit-adjusted loss | train, development | LOCKED |
 | **D11** | `p2_head.json` | P2 | Primary Classification Head | Binary vs 3-class head on dev sensitivity | train, development | LOCKED |
 | **D12** | `p2_effnet_baseline.json` | P2 | EfficientNet-B3 Baseline Weights | Dev AUC early stopping checkpoint | train, development | LOCKED |
-| **D13** | `p2_ood_gate.json` | P2 | kNN OOD Gate Parameters | k=5 mean cosine distance, 95% dev pass threshold | train, development | LOCKED |
+| **D13** | `p2_ood_gate.json` | P2 | kNN OOD Gate Parameters | k=5 mean cosine distance, 95% dev pass threshold | train, development | DRAFT |
 | **D14** | `p2_model_registry.json` | P2 | Frozen Model Registry Weights | SHA-256 hashes of all models entering sealed test | none | LOCKED |
 | **D15** | `p2_licences.json` | P2 | Model & OOD Licences (P2) | RAD-DINO research licence, CheXpert research terms | none | LOCKED |
 | **D16** | `p3_det_input_size.json` | P3 | Detector Input Resolution | 512x512 vs 640x640 by dev AP@0.50 | train, development | LOCKED |

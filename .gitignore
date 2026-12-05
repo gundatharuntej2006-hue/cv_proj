@@ -26,3 +26,15 @@ report/arxiv/paper.log
 !artifacts/fusion_on_stacked_head_20261101_0800/tables/X_noNLM_head.npz
 report/college/report.log
 report/college/build.log
+
+# Case-level data (image IDs with labels, scores, splits or pairs; image files) stays local.
+artifacts/active_tb_label_raydino_20261024_1254/outputs/predictions/
+artifacts/active_tb_label_raydino_20261024_1254/tables/near_duplicate_cross_split.csv
+artifacts/active_tb_label_raydino_20261024_1254/tables/phase01_audit.json
+artifacts/p2/dedup/*.csv
+artifacts/p2/audit/cross_dataset_case_predictions.csv
+artifacts/p2/dryrun/provisional_c01.csv
+artifacts/p2/dryrun/r2_verification.json
+artifacts/p2/labels_tbx11k_trainval_v1.csv
+artifacts/p1/labels/tbx11k_image_labels_v1.csv
+artifacts/dadb_focal_pooling_20261021_0905/lungs_png/
