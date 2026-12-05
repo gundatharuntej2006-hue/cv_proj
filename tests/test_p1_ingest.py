@@ -19,7 +19,7 @@ import pydicom
 import pytest
 from PIL import Image
 from pydicom.dataset import Dataset, FileMetaDataset
-from pydicom.uid import ExplicitVRLittleEndian, SecondaryCaptureImageStorage, generate_uid
+from pydicom.uid import ExplicitVRLittleEndian, SecondaryCaptureImageStorage
 
 from p1_data.ingest import PHI_KEYWORDS, standardise, strip_phi
 
@@ -36,6 +36,10 @@ NESTED_NAME = "NESTED^PERSONNAME"
 PRIVATE_VALUE = "PRIVATE-SECRET-TAG"
 ALL_IDENTIFIERS = [*PHI_VALUES.values(), NESTED_NAME, PRIVATE_VALUE,
                    "DOE", "JOHNATHAN", "7731", "1962-04-17"]
+# Fixed instance UID. A random generate_uid() can contain an identifier substring such as "7731"
+# by chance, which made the serialised-bytes check below fail about once in a few hundred runs.
+TEST_INSTANCE_UID = "1.2.826.0.1.3680043.8.498.10"
+assert not any(v in TEST_INSTANCE_UID for v in ALL_IDENTIFIERS)
 
 
 def gradient(h: int = 600, w: int = 480, max_value: int = 4095) -> np.ndarray:
@@ -48,7 +52,7 @@ def build_dicom(pixels: np.ndarray, photometric: str = "MONOCHROME2",
                 window: tuple[float, float] | None = None) -> Dataset:
     meta = FileMetaDataset()
     meta.MediaStorageSOPClassUID = SecondaryCaptureImageStorage
-    meta.MediaStorageSOPInstanceUID = generate_uid()
+    meta.MediaStorageSOPInstanceUID = TEST_INSTANCE_UID
     meta.TransferSyntaxUID = ExplicitVRLittleEndian
 
     ds = Dataset()
