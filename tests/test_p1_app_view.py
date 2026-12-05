@@ -164,11 +164,12 @@ def test_batch_upload_builds_a_worklist_and_case_card(monkeypatch):
     app.run()
     assert not app.exception
     shown = " ".join(m.value for m in app.markdown)
-    assert 'class="tb-tiles"' in shown and "tb-verdict" in shown
-    rows = app.dataframe[0].value
-    order = list(rows["Result"])
-    assert order == sorted(order, key=lambda r: [view.STATUS[k]["badge"] for k in ("TB", "REFER", "NOT_TB")].index(r.split()[0]))
-    assert len(app.selectbox) == 1
+    assert 'class="tb-tiles"' in shown and "tb-verdict" in shown and 'class="tb-trace"' in shown
+    import re
+    order = re.findall(r'<tr data-priority="(\w+)">', shown)
+    assert len(order) == 6 and order == sorted(order, key=["tb", "refer", "nottb"].index)
+    assert 'aria-label="Workflow"' in shown and "Not for clinical or study use" in shown
+    assert len(app.selectbox) == 1 and app.selectbox[0].label == "Open case"
 
 
 def test_worklist_puts_the_most_urgent_first_and_counts_every_case():
@@ -194,3 +195,48 @@ def test_category_style_and_labels_never_rely_on_colour_alone():
     assert unknown.category is None and view.result_label(unknown).endswith("No verdict")
     rejected = summarise(case(CaseStatus.REJECTED_GATE))
     assert view.result_label(rejected).endswith("Rejected by gate") and rejected.style is view.NOT_ANALYSED
+
+
+def test_pipeline_stages_come_only_from_returned_blocks():
+    full = summarise(analysed("TB", boxes=[(1, 2, 3, 4)]))
+    states = {s["name"]: s["state"] for s in full.stages}
+    assert states == {"Read input": "ok", "Quality and OOD gate": "missing", "Lung crop": "warn",
+                      "Classifier": "ok", "Detector": "ok", "Triage": "ok"}
+    assert next(s for s in full.stages if s["name"] == "Classifier")["note"] == "87.6% calibrated"
+
+    unreadable = summarise(case(CaseStatus.UNREADABLE, input=InputBlock(error="bad header")))
+    assert [s["state"] for s in unreadable.stages] == ["fail"] + ["skipped"] * 5
+    assert unreadable.stages[0]["note"] == "bad header"
+
+    rejected = summarise(case(CaseStatus.REJECTED_GATE, gate=GateBlock(gate_pass=False, ood_score=0.5,
+                                                                       ood_threshold=0.241)))
+    assert [s["state"] for s in rejected.stages] == ["ok", "fail"] + ["skipped"] * 4
+    assert "0.500" in rejected.stages[1]["note"]
+
+    bare = summarise(case())
+    assert [s["state"] for s in bare.stages][2:] == ["missing"] * 4
+    assert summarise(analysed("MAYBE")).stages[-1]["state"] == "warn"
+    assert all(s["state"] in view.STAGE_STATES for s in full.stages + unreadable.stages)
+
+
+def test_thresholds_are_shown_only_as_returned():
+    assert view.locked_thresholds([summarise(case(CaseStatus.UNREADABLE))]) is None
+    assert view.locked_thresholds([summarise(case(CaseStatus.UNREADABLE)), summarise(analysed("TB"))]) == (0.2, 0.8)
+
+
+def test_page_escapes_file_names_and_keeps_text_contrast():
+    from p1_app import dashboard
+    v = summarise(analysed("REFER"))
+    html_ = dashboard.worklist_table(view.worklist([("<img src=x onerror=1>.png", v)]), [v])
+    assert "<img src=x" not in html_ and "&lt;img src=x onerror=1&gt;.png" in html_
+    for style in [*view.STATUS.values(), view.NOT_ANALYSED]:
+        assert _contrast(style["ink"], style["tint"]) >= 4.5 and _contrast(style["ink"], "#ffffff") >= 4.5
+
+
+def _contrast(a, b):
+    def lum(h):
+        r, g, b_ = (int(h[i:i + 2], 16) / 255 for i in (1, 3, 5))
+        f = lambda c: c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4  # noqa: E731
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b_)
+    hi, lo = sorted((lum(a), lum(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)

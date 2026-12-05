@@ -1,11 +1,23 @@
 # P1 dashboard (src/p1_app/dashboard.py) theme. Read when Streamlit is started from the repository root.
+# Fonts are local system stacks only: the app makes no requests to font services, so it works offline.
 [theme]
 base = "light"
-primaryColor = "#2a5bd7"
-backgroundColor = "#f6f7f9"
+primaryColor = "#0f6e6a"
+backgroundColor = "#f6f5f1"
+secondaryBackgroundColor = "#fbfaf7"
+textColor = "#15233b"
+linkColor = "#0f6e6a"
+borderColor = "#e4e1da"
+showWidgetBorder = true
+baseRadius = "8px"
+buttonRadius = "8px"
+font = "'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif"
+headingFont = "'Iowan Old Style', 'Sitka Heading', Charter, 'Bitstream Charter', Cambria, Georgia, serif"
+codeFont = "'Cascadia Mono', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace"
+
+[theme.sidebar]
+backgroundColor = "#fbfaf7"
 secondaryBackgroundColor = "#ffffff"
-textColor = "#191919"
-font = "sans serif"
 
 [browser]
 gatherUsageStats = false

@@ -28,13 +28,14 @@ VERDICTS = {
 
 
 # Reserved status colours (dataviz status palette), always shown with an icon and a text label so the
-# category never depends on colour alone. Order = worklist priority.
+# category never depends on colour alone. Order = worklist priority. `color` marks shapes only;
+# text uses `ink` (>= 4.5:1 on white and on `tint`).
 STATUS = {
-    "TB": {"label": "TB", "icon": "▲", "color": "#dc3c3d", "priority": 0, "badge": "🔴"},
-    "REFER": {"label": "Refer", "icon": "◆", "color": "#fbb315", "priority": 1, "badge": "🟡"},
-    "NOT_TB": {"label": "Not TB", "icon": "●", "color": "#0aac23", "priority": 2, "badge": "🟢"},
+    "TB": {"label": "TB", "icon": "▲", "color": "#dc3c3d", "priority": 0, "ink": "#a61b1b", "tint": "#fcefee", "key": "tb", "badge": "🔴"},
+    "REFER": {"label": "Refer", "icon": "◆", "color": "#fbb315", "priority": 1, "ink": "#7a4f00", "tint": "#fdf5e1", "key": "refer", "badge": "🟡"},
+    "NOT_TB": {"label": "Not TB", "icon": "●", "color": "#0aac23", "priority": 2, "ink": "#0b6b21", "tint": "#eaf5ec", "key": "nottb", "badge": "🟢"},
 }
-NOT_ANALYSED = {"label": "Not analysed", "icon": "○", "color": "#8a8a8a", "priority": 3, "badge": "⚪"}
+NOT_ANALYSED = {"label": "Not analysed", "icon": "○", "color": "#8a8a8a", "priority": 3, "ink": "#4a5568", "tint": "#f1efea", "key": "none", "badge": "⚪"}
 STATUS_LABELS = {"UNREADABLE": "Unreadable", "REJECTED_GATE": "Rejected by gate", "ANALYSED": "Analysed"}
 
 
@@ -54,6 +55,7 @@ class CaseView:
     probability: float | None = None    # calibrated TB probability, as returned
     thresholds: tuple[float, float] | None = None
     n_lesions: int | None = None
+    stages: list[dict[str, str]] = field(default_factory=list)
 
     @property
     def style(self) -> dict[str, object]:
@@ -67,10 +69,67 @@ def _provenance(result: CaseResult) -> dict[str, str]:
             "schema_version": result.schema_version}
 
 
+STAGE_STATES = ("ok", "warn", "fail", "skipped", "missing")
+
+
+def pipeline_stages(result: CaseResult) -> list[dict[str, str]]:
+    """What each R4 stage returned for this case, read only from the CaseResult blocks.
+
+    States: ok (block returned), warn (returned with a fallback or an unrecognised value), fail (the
+    stage stopped the case), skipped (not reached because an earlier stage stopped the case) and
+    missing (the case continued but this block was not returned).
+    """
+    def stage(name, state, note=""):
+        return {"name": name, "state": state, "note": note}
+
+    unreadable = result.status == CaseStatus.UNREADABLE
+    rejected = result.status == CaseStatus.REJECTED_GATE
+    out = [stage("Read input", "fail", result.input.error or "could not be read") if unreadable
+           else stage("Read input", "ok", result.input.format.upper())]
+    if unreadable:
+        gate = stage("Quality and OOD gate", "skipped")
+    elif rejected:
+        reasons = list(result.gate.quality_reasons) if result.gate is not None else []
+        if result.gate is not None and not result.gate.gate_pass:
+            reasons.append(f"OOD {result.gate.ood_score:.3f} > {result.gate.ood_threshold:.3f}")
+        gate = stage("Quality and OOD gate", "fail", "; ".join(reasons) or "rejected")
+    elif result.gate is None:
+        gate = stage("Quality and OOD gate", "missing", "not reported")
+    else:
+        gate = stage("Quality and OOD gate", "ok", "passed")
+    out.append(gate)
+
+    later = [("Lung crop", result.segmentation), ("Classifier", result.classifier),
+             ("Detector", result.detector), ("Triage", result.triage)]
+    if unreadable or rejected:
+        return out + [stage(name, "skipped") for name, _ in later]
+    for name, block in later:
+        if block is None:
+            out.append(stage(name, "missing", "not reported"))
+        elif name == "Lung crop":
+            out.append(stage(name, "warn", "fell back to the full image") if block.fallback_full
+                       else stage(name, "ok", "lung box"))
+        elif name == "Classifier":
+            out.append(stage(name, "ok", f"{block.p_tb_cal * 100:.1f}% calibrated"))
+        elif name == "Detector":
+            out.append(stage(name, "ok", f"{block.n_lesions} lesion(s)"))
+        else:
+            label = STATUS[block.category_final]["label"] if block.category_final in STATUS else None
+            out.append(stage(name, "ok", str(label)) if label
+                       else stage(name, "warn", f"unrecognised {block.category_final!r}"))
+    return out
+
+
+def locked_thresholds(views: list[CaseView]) -> tuple[float, float] | None:
+    """The operating thresholds as returned by the pipeline (first analysed case), or None if none yet."""
+    return next((v.thresholds for v in views if v.thresholds is not None), None)
+
+
 def summarise(result: CaseResult) -> CaseView:
     """Build the dashboard view of one case. Never raises on a well-formed CaseResult."""
     base = dict(case_id=result.case_id, status=result.status.value, provenance=_provenance(result),
-                timing_ms=result.timing_ms.model_dump(), disclaimer=result.disclaimer or DISCLAIMER_TEXT)
+                timing_ms=result.timing_ms.model_dump(), disclaimer=result.disclaimer or DISCLAIMER_TEXT,
+                stages=pipeline_stages(result))
 
     if result.status == CaseStatus.UNREADABLE:
         reason = result.input.error or "the file could not be read"
