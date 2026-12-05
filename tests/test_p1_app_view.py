@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -93,13 +94,20 @@ def test_upload_goes_through_run_case_in_a_temporary_file_that_is_removed(monkey
     assert not os.path.exists(seen["path"])
 
 
-def test_r1_fits_the_r4_orchestrator(tmp_path):
+def test_r1_fits_the_r4_orchestrator(tmp_path, monkeypatch):
     """P1's R1 (p1_data.api) plugged into the R4 orchestrator standardises a synthetic image."""
     from p1_data import api as r1
     from p4_pipeline.orchestrator import TriagePipelineOrchestrator
     path = tmp_path / "synthetic.png"
     Image.fromarray((np.random.default_rng(0).random((600, 500)) * 255).astype("uint8")).save(path)
-    result = TriagePipelineOrchestrator(r1_module=r1).process_file(path)
+    monkeypatch.delenv("TB_MOCK", raising=False)
+    gate = SimpleNamespace(gate=lambda _: GateBlock(ood_score=0.1, ood_threshold=0.2))
+    classifier = SimpleNamespace(
+        classify=lambda _: SimpleNamespace(model_id="fixture-classifier", p_tb_raw=0.65),
+    )
+    result = TriagePipelineOrchestrator(
+        r1_module=r1, r2_gate_module=gate, r2_cls_module=classifier,
+    ).process_file(path)
     assert result.status == CaseStatus.ANALYSED and result.input.error is None
     assert result.segmentation is not None
 

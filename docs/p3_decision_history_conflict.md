@@ -1,0 +1,47 @@
+# P3 decision history conflict — research review required
+
+Detected 2026-11-03 while checking the actual rebased team history.
+
+The current D16–D19 files are unlocked rule-only records. However, the same paths already held different
+criteria and locked values in team commit `675e0529a8`. That commit precedes P3's rule-only commits:
+
+| Decision | Current rule-only commit | Earlier conflicting contents |
+|---|---|---|
+| D16 | `dbccc8d460` | Input size 512, development AP50 0.421, locked; different criterion |
+| D17 | `e7ba134e13` | 36 epochs, AP50 0.421, shortened checkpoint hash; different criterion |
+| D18 | `b9585216a9` | Earlier locked result under a different criterion |
+| D19 | `01ddf6878c` | Earlier locked result under a different criterion |
+
+The earlier records use placeholder-looking provenance (`git_sha: c0ffee1`); some recorded lock dates are
+later than their containing commit. This suggests scaffold records, but is not sufficient evidence to
+silently discard them or claim that the current criteria were registered before every result.
+
+For D18, the historical `reviewed_by: p4` and `guide_ack: true` fields
+accompany that same placeholder SHA. The current P3 rule-only record is
+unlocked and has no guide acknowledgement. Review the new development
+threshold and record the guide's acknowledgement of that value before locking.
+
+## Implemented handling
+
+- The history verifier continues to report FAIL. It does not delete, hide, or reinterpret old commits.
+- Result-recording tools now refuse a conflicting history before writing new values.
+- Current decisions and guide acknowledgements remain unchanged and unlocked.
+- The audit's duplicate B4 row was fixed; a failing history is recorded once.
+- The ordinary gate unit tests use temporary synthetic decisions, with an additional test proving that an
+  unlocked D16 is refused. They do not assert that this research checkout is ready to evaluate.
+
+## P4 disposition and prospective registration
+
+Kunal's P4 review directs P3 to retain the earlier D16–D19 records in Git
+as unsupported drafts or unverified results. They are ineligible as
+evidence or sign-off for the prospective protocol. Keep D18's value and
+evidence empty and its reviewer, guide acknowledgement, lock date and
+SHA unset until a real threshold is measured and reviewed.
+
+Record the team-reviewed version and Git boundary for the revised
+criteria in the PR #4 follow-up before collecting evidence. The history
+guard still requires that reviewed boundary. Use the actual registration
+commit and date for the new rules.
+
+The original Grad-CAM D19 also predates the regional P2 model. Its replacement needs a stated target score,
+preprocessing, layer, sanity rule and measured VRAM; do not treat the adapter code as a locked protocol.

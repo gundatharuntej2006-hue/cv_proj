@@ -1,0 +1,96 @@
+{
+  "env": {
+    "timestamp_utc": "2026-12-03T17:39:55+00:00",
+    "platform": "kaggle",
+    "python": "3.13.16",
+    "torch": "2.11.0+cu130",
+    "cuda": "13.0",
+    "gpu": "Tesla T4",
+    "gpu_total_gb": 15.64,
+    "dfine_commit": "956d1709314c2c6a4df6f34de232054578a7449f",
+    "seed": 0,
+    "seed_util": "fallback (tbcore.seed not available)"
+  },
+  "settings": {
+    "amp": true,
+    "peak_limit_gb": 14.0,
+    "probe_only": false,
+    "num_classes": 2,
+    "n_mock_images": 320,
+    "n_train_for_extrapolation": 5940,
+    "n_dev_for_extrapolation": 660,
+    "workers": 4,
+    "pretrained": true
+  },
+  "runs": [
+    {
+      "model": "s",
+      "size": 512,
+      "max_train_scale": 640,
+      "probes": [
+        {
+          "batch": 16,
+          "ok": true,
+          "peak_alloc_gb": 6.967,
+          "peak_reserved_gb": 7.68
+        }
+      ],
+      "largest_workable_batch": 16,
+      "chosen_batch": 16,
+      "largest_tried_batch": 16,
+      "common_batch": 16,
+      "timed_at_batch": 16,
+      "epoch_times_s": [
+        17.78,
+        15.39
+      ],
+      "s_per_epoch_mock": 15.39,
+      "s_per_image": 0.0481,
+      "s_per_epoch_extrapolated": 285.7,
+      "eval_s_mock": 4.09,
+      "eval_n_mock": 320,
+      "eval_s_per_image": 0.0128,
+      "eval_s_extrapolated": 8.4,
+      "epoch_peak_alloc_gb": 7.051,
+      "epoch_peak_reserved_gb": 8.598,
+      "epoch_within_limit": true
+    },
+    {
+      "model": "s",
+      "size": 640,
+      "max_train_scale": 800,
+      "probes": [
+        {
+          "batch": 16,
+          "ok": true,
+          "peak_alloc_gb": 10.024,
+          "peak_reserved_gb": 10.538
+        }
+      ],
+      "largest_workable_batch": 16,
+      "chosen_batch": 16,
+      "largest_tried_batch": 16,
+      "common_batch": 16,
+      "timed_at_batch": 16,
+      "epoch_times_s": [
+        17.98,
+        19.36
+      ],
+      "s_per_epoch_mock": 19.36,
+      "s_per_image": 0.0605,
+      "s_per_epoch_extrapolated": 359.4,
+      "eval_s_mock": 5.92,
+      "eval_n_mock": 320,
+      "eval_s_per_image": 0.0185,
+      "eval_s_extrapolated": 12.2,
+      "epoch_peak_alloc_gb": 8.793,
+      "epoch_peak_reserved_gb": 11.752,
+      "epoch_within_limit": true
+    }
+  ],
+  "code_snapshot": {
+    "git_sha": "1ee6322d4d07dc369c024489614b44ad801c861a",
+    "working_tree_dirty": true,
+    "manifest_sha256": "29c51506635e20a62fea2f2129230b86d60e52b71b3c6b8fd95724e22809fe9d"
+  }
+}

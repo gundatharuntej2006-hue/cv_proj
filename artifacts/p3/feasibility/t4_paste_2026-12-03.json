@@ -1,0 +1,64 @@
+{
+ "schema": "p3-01-feasibility-v1",
+ "model": "s",
+ "gpu": "Tesla T4",
+ "gpu_total_gb": 15.64,
+ "amp": true,
+ "seed": 0,
+ "seed_util": "fallback (tbcore.seed not available)",
+ "torch": "2.11.0+cu130",
+ "cuda": "13.0",
+ "dfine_commit": "956d1709314c2c6a4df6f34de232054578a7449f",
+ "platform": "kaggle",
+ "date_utc": "2026-12-03T17:39:55+00:00",
+ "peak_limit_gb": 14.0,
+ "n_mock": 320,
+ "n_train": 5940,
+ "n_dev": 660,
+ "sizes": {
+  "512": {
+   "max_train_scale": 640,
+   "largest_batch_fits": 16,
+   "largest_batch_no_oom": 16,
+   "peak_gpu_mem_gb": 7.68,
+   "peak_by_batch_gb": {
+    "16": 7.68
+   },
+   "timed_at_batch": 16,
+   "epoch_peak_gpu_mem_gb": 8.598,
+   "train_s_per_epoch_mock": 15.39,
+   "train_s_per_image": 0.0481,
+   "train_s_per_epoch": 285.7,
+   "eval_s_per_epoch": 8.4,
+   "s_per_epoch": 294.1
+  },
+  "640": {
+   "max_train_scale": 800,
+   "largest_batch_fits": 16,
+   "largest_batch_no_oom": 16,
+   "peak_gpu_mem_gb": 10.538,
+   "peak_by_batch_gb": {
+    "16": 10.538
+   },
+   "timed_at_batch": 16,
+   "epoch_peak_gpu_mem_gb": 11.752,
+   "train_s_per_epoch_mock": 19.36,
+   "train_s_per_image": 0.0605,
+   "train_s_per_epoch": 359.4,
+   "eval_s_per_epoch": 12.2,
+   "s_per_epoch": 371.6
+  }
+ },
+ "code_snapshot": {
+  "git_sha": "1ee6322d4d07dc369c024489614b44ad801c861a",
+  "working_tree_dirty": true,
+  "manifest_sha256": "29c51506635e20a62fea2f2129230b86d60e52b71b3c6b8fd95724e22809fe9d"
+ },
+ "fill_inputs": {
+  "hours_per_session": 8.0,
+  "sessions_per_size": 1,
+  "setup_minutes": 15.0
+ },
+ "batch_size": 16,
+ "epochs": 75
+}
