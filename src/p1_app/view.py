@@ -1,0 +1,97 @@
+"""P1 dashboard view model: turns an R4 ``CaseResult`` (C14) into what the dashboard shows.
+
+Pure functions with no Streamlit import, so they can be tested directly. The dashboard shows only what
+the pipeline returned. It never recomputes probabilities, thresholds or the triage category, and the
+operating thresholds are read-only (they come from the locked decisions, not from the user).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from tbcore.disclaimer import DISCLAIMER_TEXT
+from tbcore.enums import CaseStatus
+from tbcore.schemas import CaseResult
+
+# Set to True only after P4 has reviewed the R4 providers behind run_case. Until then, the orchestrator
+# can fill missing or failing classifier and detector steps with built-in placeholder values, so no
+# result shown by the dashboard is valid for clinical or study use.
+PROVIDERS_REVIEWED = False
+NOT_REVIEWED_BANNER = ("R4 pipeline providers have not been reviewed (P4). Results shown here may come "
+                       "from placeholder values and are not valid for clinical or study use.")
+
+VERDICTS = {
+    "TB": ("error", "TB: high priority for confirmatory testing"),
+    "REFER": ("warning", "REFER: indeterminate, needs expert review"),
+    "NOT_TB": ("success", "NOT TB: screened out"),
+}
+
+
+@dataclass
+class CaseView:
+    case_id: str
+    status: str
+    level: str                      # "error" | "warning" | "success" | "info"
+    headline: str
+    details: list[str] = field(default_factory=list)
+    boxes: list[dict[str, object]] = field(default_factory=list)
+    overlay_path: str | None = None
+    provenance: dict[str, str] = field(default_factory=dict)
+    timing_ms: dict[str, int] = field(default_factory=dict)
+    disclaimer: str = DISCLAIMER_TEXT
+
+
+def _provenance(result: CaseResult) -> dict[str, str]:
+    v = result.versions
+    return {"model_version": v.model_version, "split_version": v.split_version,
+            "decisions_hash": v.decisions_hash, "git_sha": v.git_sha,
+            "schema_version": result.schema_version}
+
+
+def summarise(result: CaseResult) -> CaseView:
+    """Build the dashboard view of one case. Never raises on a well-formed CaseResult."""
+    base = dict(case_id=result.case_id, status=result.status.value, provenance=_provenance(result),
+                timing_ms=result.timing_ms.model_dump(), disclaimer=result.disclaimer or DISCLAIMER_TEXT)
+
+    if result.status == CaseStatus.UNREADABLE:
+        reason = result.input.error or "the file could not be read"
+        return CaseView(level="info", headline="Unreadable input: no analysis was run",
+                        details=[f"Reason: {reason}"], **base)
+
+    if result.status == CaseStatus.REJECTED_GATE:
+        details = []
+        if result.gate is not None:
+            details += [f"Quality: {r}" for r in result.gate.quality_reasons]
+            if not result.gate.gate_pass:
+                details.append(f"Out-of-distribution score {result.gate.ood_score:.3f} "
+                               f"(threshold {result.gate.ood_threshold:.3f})")
+            if result.gate.view:
+                details.append(f"View: {result.gate.view}")
+        return CaseView(level="info", headline="Rejected by the input gate: no triage verdict",
+                        details=details or ["The gate rejected this image."], **base)
+
+    triage = result.triage
+    if triage is None:
+        return CaseView(level="info", headline="No triage result was returned",
+                        details=["The pipeline returned ANALYSED without a triage block."], **base)
+    level, headline = VERDICTS.get(triage.category_final,
+                                   ("info", f"Unrecognised category {triage.category_final!r}"))
+    details = []
+    if result.classifier is not None:
+        c = result.classifier
+        details.append(f"Calibrated TB probability: {c.p_tb_cal * 100:.1f}% (model {c.model_id})")
+    details.append(f"Operating thresholds (locked, read-only): lower {triage.t_lower:.2f}, "
+                   f"upper {triage.t_upper:.2f}; operating point {triage.operating_point}")
+    if triage.link_fired:
+        details.append(f"Lesion link rule changed the category from {triage.category_pre_link} "
+                       f"to {triage.category_final}")
+    if result.segmentation is not None and result.segmentation.fallback_full:
+        details.append("Lung crop fell back to the full image")
+    boxes = []
+    if result.detector is not None:
+        details.append(f"Detector {result.detector.model_id}: {result.detector.n_lesions} lesion(s) "
+                       f"at confidence >= {result.detector.conf_threshold:.2f}")
+        boxes = [{"xyxy": list(b.xyxy), "score": round(float(b.score), 3)} for b in result.detector.boxes]
+    overlay = result.explainability.overlay_path if result.explainability is not None else None
+    return CaseView(level=level, headline=headline, details=details, boxes=boxes, overlay_path=overlay,
+                    **base)
