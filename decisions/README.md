@@ -14,7 +14,7 @@
 | **D03** | `p1_seg_sanity_ranges.json` | P1 | Lung Segmentation Sanity Ranges | Area & lung box size in [1st, 99th] percentile of dev split | development | LOCKED |
 | **D04** | `p1_external_source.json` | P1 | External Cohort Data Sources | NLM Shenzhen & Montgomery cohorts | none | LOCKED |
 | **D05** | `p1_licences.json` | P1 | Dataset Licences (P1) | TBX11K CC BY 4.0, NLM terms, TXRV Apache-2.0 | none | LOCKED |
-| **D06** | `p2_dedup_threshold.json` | P2 | Near-Duplicate Cosine Threshold | Cosine distance tau=0.98 on L2-normalized embeddings | images_only_all_splits | LOCKED |
+| **D06** | `p2_dedup_tau.json` | P2 | Near-Duplicate Cosine Threshold | Cosine similarity >= tau on L2-normalized RAD-DINO full_clahe0 embeddings; proposed tau=0.95 | images_only_all_splits | DRAFT (unlocked) |
 | **D07** | `p2_quality_rules.json` | P2 | Image Quality Gate Rules | Blank, exposure, and crop thresholds on synthetic tests | development | LOCKED |
 | **D08** | `p2_clahe.json` | P2 | CLAHE Preprocessing On/Off | Sensitivity at 70% specificity on dev split | train, development | LOCKED |
 | **D09** | `p2_crop_margin.json` | P2 | Lung Box Crop Margin Selection | Margin in {0.0, 0.05, 0.10, 0.15} by dev sensitivity | train, development | LOCKED |

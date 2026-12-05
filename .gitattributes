@@ -19,3 +19,10 @@ Makefile text eol=lf
 *.pth binary
 *.onnx binary
 *.pdf binary
+
+# C17 v1 evidence: stored byte-for-byte so the SHA-256 values recorded in D06 stay valid
+artifacts/p2/dedup/near_dup_candidates_v1.csv -text
+artifacts/p2/dedup/near_dup_candidates_v1.csv.json -text
+artifacts/p2/dedup/near_dup_candidates_v1.run.log -text
+artifacts/p2/dedup/within_split_pairs_v1.csv -text
+artifacts/p2/dedup/near_dup_candidates_v1.verify.txt -text
