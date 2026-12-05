@@ -34,8 +34,12 @@ second token cannot be issued by accident.
 
 **3. Unseal.** `score_sealed()` checks, in this order: a token exists → its signature
 verifies → it names this seal → its `config_sha` still matches → it has not expired → the
-seal is not already in the ledger → the weights on disk still match the seal. Only then is
-the test data read. Any failure raises `SealError` and returns nothing; there is deliberately
+seal is not already in the ledger → the weights on disk still match the seal → the C01
+manifest used for scoring has the SHA-256 recorded in the seal → the authoritative P4 gate
+token (`tbcore.guard`, issued by `p4_eval.gate unlock internal_test`) exists and is
+unconsumed, and it is claimed atomically (an `O_EXCL` claim file, so of two concurrent
+attempts only one proceeds) and marked consumed. Only then is the test data read, so
+the single-use authorisation is spent before any sealed read. Any failure raises `SealError` and returns nothing; there is deliberately
 no mode that hands back partial scores, because a number that escaped the gate is
 indistinguishable afterwards from one that passed it.
 
@@ -46,9 +50,9 @@ issuer and a hash of the metrics. A seal in the ledger can never be scored again
 **5. Attempt trail.** A separate `sealed_attempts.jsonl` records every time the test data was
 actually read, including reads that crashed. This closes a loophole that a real bug exposed
 during the rehearsal: a `score_fn` that raises has already read the test set, and the numbers
-could be recovered from a traceback. A crash does **not** spend the seal — a transient bug
-must not burn the one permitted read — but it cannot be silent either. The ledger says what
-counted; the attempt trail says what happened.
+could be recovered from a traceback. Because the P4 token is consumed before the read, a
+crash spends that authorisation: a second attempt needs a new token from P4. The ledger says
+what counted; the attempt trail says what happened.
 
 What the mechanism does *not* do: stop someone determined to bypass it by writing their own
 script against the embeddings. Nothing in a shared repository can. What it does is make the

@@ -41,7 +41,76 @@ def setup(tmp_path):
                             backbone="microsoft/rad-dino@110cbc18", weight_path=str(w),
                             weight_sha256=S.file_sha256(w), n_classes=2, is_primary=True)
     out = tmp_path / "sealed"
-    return {"entry": entry, "split": split, "out": out, "weight": w}
+    return {"entry": entry, "split": split, "out": out, "weight": w,
+            "gate": tmp_path / "p4gate"}
+
+
+def grant(setup):
+    """Write a fresh, unconsumed P4 gate token (what `p4_eval.gate unlock` writes)."""
+    d = setup["gate"]
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "token_internal_test.json.consumed").unlink(missing_ok=True)
+    (d / "token_internal_test.json").write_text(json.dumps(
+        {"token_id": "tok_test", "split": "internal_test", "consumed": False,
+         "consumed_at": None}), encoding="utf-8")
+
+
+def score(setup, *args, fresh=True, **kw):
+    if fresh:
+        grant(setup)
+    kw.setdefault("split_path", setup["split"])
+    return S.score_sealed(*args, gate_token_dir=setup["gate"], **kw)
+
+
+# ------------------------------------------------------------------ C01 manifest
+def test_scoring_refuses_without_the_split_manifest(setup):
+    s = S.seal("s1", setup["entry"], THR, setup["split"], setup["out"])
+    fn = Counter()
+    with pytest.raises(S.SealError, match="no split manifest"):
+        score(setup, s, S.issue_token(s, KEY), KEY, fn, setup["out"], split_path=None)
+    assert fn.calls == 0
+
+
+def test_a_changed_c01_manifest_stops_before_scoring(setup):
+    s = S.seal("s1", setup["entry"], THR, setup["split"], setup["out"])
+    setup["split"].write_text("image_id,split\na,internal_test\nb,internal_test\n",
+                              encoding="utf-8")
+    fn = Counter()
+    with pytest.raises(S.SealError, match="does not match the seal"):
+        score(setup, s, S.issue_token(s, KEY), KEY, fn, setup["out"])
+    assert fn.calls == 0
+    tok = json.loads((setup["gate"] / "token_internal_test.json").read_text(encoding="utf-8"))
+    assert tok["consumed"] is False
+
+
+# ------------------------------------------------------------------ concurrency
+def test_only_one_of_two_concurrent_attempts_proceeds(setup):
+    """Two attempts pass every earlier check at the same moment; the P4 claim is atomic,
+    so exactly one of them reaches score_fn."""
+    import threading
+    s = S.seal("s1", setup["entry"], THR, setup["split"], setup["out"])
+    t = S.issue_token(s, KEY)
+    grant(setup)
+    barrier = threading.Barrier(2)
+    fn = Counter()
+    results = []
+
+    def attempt():
+        barrier.wait()
+        try:
+            score(setup, s, t, KEY, fn, setup["out"], fresh=False)
+            results.append("scored")
+        except S.SealError as e:
+            results.append("refused: %s" % e)
+
+    threads = [threading.Thread(target=attempt) for _ in range(2)]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join()
+    assert fn.calls == 1
+    assert sorted(r.split(":")[0] for r in results) == ["refused", "scored"]
+    assert len(S.ledger_entries(setup["out"])) == 1
 
 
 # ------------------------------------------------------------------ sealing
@@ -80,7 +149,7 @@ def test_no_token_refuses_without_reading_the_test_data(setup):
     s = S.seal("s1", setup["entry"], THR, setup["split"], setup["out"])
     fn = Counter()
     with pytest.raises(S.SealError, match="no gate token"):
-        S.score_sealed(s, None, KEY, fn, setup["out"])
+        score(setup, s, None, KEY, fn, setup["out"])
     assert fn.calls == 0
 
 
@@ -89,7 +158,7 @@ def test_p2_cannot_mint_a_token_with_a_guessed_key(setup):
     forged = S.issue_token(s, "a-key-p2-made-up")
     fn = Counter()
     with pytest.raises(S.SealError, match="signature invalid"):
-        S.score_sealed(s, forged, KEY, fn, setup["out"])
+        score(setup, s, forged, KEY, fn, setup["out"])
     assert fn.calls == 0
 
 
@@ -107,7 +176,7 @@ def test_a_token_for_one_seal_does_not_open_another(setup):
     t = S.issue_token(a, KEY)
     fn = Counter()
     with pytest.raises(S.SealError, match="different configuration|token is for seal"):
-        S.score_sealed(b, t, KEY, fn, setup["out"])
+        score(setup, b, t, KEY, fn, setup["out"])
     assert fn.calls == 0
 
 
@@ -116,7 +185,7 @@ def test_expired_token_refuses(setup):
     t = S.issue_token(s, KEY, ttl_hours=1)
     fn = Counter()
     with pytest.raises(S.SealError, match="expired"):
-        S.score_sealed(s, t, KEY, fn, setup["out"], now=t.expires_utc + 1)
+        score(setup, s, t, KEY, fn, setup["out"], now=t.expires_utc + 1)
     assert fn.calls == 0
 
 
@@ -131,7 +200,7 @@ def test_valid_token_scores_once_and_writes_the_ledger(setup):
     s = S.seal("s1", setup["entry"], THR, setup["split"], setup["out"])
     t = S.issue_token(s, KEY)
     fn = Counter({"auc": 0.9712})
-    res = S.score_sealed(s, t, KEY, fn, setup["out"], weight_path=setup["weight"])
+    res = score(setup, s, t, KEY, fn, setup["out"], weight_path=setup["weight"])
 
     assert fn.calls == 1
     assert res["metrics"]["auc"] == 0.9712
@@ -145,10 +214,10 @@ def test_a_second_run_of_the_same_seal_is_refused(setup):
     """The whole point: 'we tweaked it and re-ran the test' cannot happen quietly."""
     s = S.seal("s1", setup["entry"], THR, setup["split"], setup["out"])
     t = S.issue_token(s, KEY)
-    S.score_sealed(s, t, KEY, Counter(), setup["out"])
+    score(setup, s, t, KEY, Counter(), setup["out"])
     fn = Counter()
     with pytest.raises(S.SealError, match="already been scored"):
-        S.score_sealed(s, t, KEY, fn, setup["out"])
+        score(setup, s, t, KEY, fn, setup["out"])
     assert fn.calls == 0
     assert len(S.ledger_entries(setup["out"])) == 1
 
@@ -159,14 +228,14 @@ def test_swapping_the_weights_after_sealing_is_caught(setup):
     setup["weight"].write_bytes(b"a better model, trained after the seal")
     fn = Counter()
     with pytest.raises(S.SealError, match="no longer match the seal"):
-        S.score_sealed(s, t, KEY, fn, setup["out"], weight_path=setup["weight"])
+        score(setup, s, t, KEY, fn, setup["out"], weight_path=setup["weight"])
     assert fn.calls == 0
 
 
 def test_a_refused_seal_leaves_no_ledger_row_and_no_result_file(setup):
     s = S.seal("s1", setup["entry"], THR, setup["split"], setup["out"])
     with pytest.raises(S.SealError):
-        S.score_sealed(s, None, KEY, Counter(), setup["out"])
+        score(setup, s, None, KEY, Counter(), setup["out"])
     assert S.ledger_entries(setup["out"]) == []
     assert not (setup["out"] / "sealed_result_s1.json").exists()
 
@@ -175,7 +244,7 @@ def test_ledger_is_append_only_across_different_seals(setup):
     for sid in ("s1", "s2", "s3"):
         s = S.seal(sid, setup["entry"], dict(THR, t_upper=0.8 + len(sid) / 100),
                    setup["split"], setup["out"])
-        S.score_sealed(s, S.issue_token(s, KEY), KEY, Counter(), setup["out"])
+        score(setup, s, S.issue_token(s, KEY), KEY, Counter(), setup["out"])
     rows = S.ledger_entries(setup["out"])
     assert [r["seal_id"] for r in rows] == ["s1", "s2", "s3"]
     assert all(r["scored_utc"] for r in rows)
@@ -184,13 +253,13 @@ def test_ledger_is_append_only_across_different_seals(setup):
 def test_already_scored_helper_is_usable_before_asking_for_a_token(setup):
     s = S.seal("s1", setup["entry"], THR, setup["split"], setup["out"])
     assert not S.already_scored("s1", setup["out"])
-    S.score_sealed(s, S.issue_token(s, KEY), KEY, Counter(), setup["out"])
+    score(setup, s, S.issue_token(s, KEY), KEY, Counter(), setup["out"])
     assert S.already_scored("s1", setup["out"])
 
 
 def test_metrics_sha_detects_a_later_edit_of_the_result_file(setup):
     s = S.seal("s1", setup["entry"], THR, setup["split"], setup["out"])
-    res = S.score_sealed(s, S.issue_token(s, KEY), KEY, Counter({"auc": 0.90}),
+    res = score(setup, s, S.issue_token(s, KEY), KEY, Counter({"auc": 0.90}),
                          setup["out"])
     d = json.load(open(res["path"], encoding="utf-8"))
     d["metrics"]["auc"] = 0.99
@@ -200,13 +269,14 @@ def test_metrics_sha_detects_a_later_edit_of_the_result_file(setup):
 def test_score_fn_must_return_metrics(setup):
     s = S.seal("s1", setup["entry"], THR, setup["split"], setup["out"])
     with pytest.raises(S.SealError, match="must return a dict"):
-        S.score_sealed(s, S.issue_token(s, KEY), KEY, lambda: 0.97, setup["out"])
+        score(setup, s, S.issue_token(s, KEY), KEY, lambda: 0.97, setup["out"])
 
 
 # ------------------------------------------------------------------ the attempt trail
-def test_a_crash_leaves_a_trace_but_does_not_spend_the_seal(setup):
-    """'Crash on purpose and read the numbers from the traceback' must not be invisible —
-    but a transient bug must not burn the one permitted read either."""
+def test_a_crash_leaves_a_trace_and_spends_the_p4_token(setup):
+    """'Crash on purpose and read the numbers from the traceback' must not be invisible,
+    and the single-use P4 authorisation is spent before the read, so a crash cannot be
+    followed by a quiet second attempt."""
     s = S.seal("s1", setup["entry"], THR, setup["split"], setup["out"])
     t = S.issue_token(s, KEY)
 
@@ -214,22 +284,53 @@ def test_a_crash_leaves_a_trace_but_does_not_spend_the_seal(setup):
         raise ZeroDivisionError("peeked")
 
     with pytest.raises(ZeroDivisionError):
-        S.score_sealed(s, t, KEY, boom, setup["out"])
+        score(setup, s, t, KEY, boom, setup["out"])
 
-    assert S.ledger_entries(setup["out"]) == [], "a crash must not count as a scoring"
+    assert S.ledger_entries(setup["out"]) == []
     att = S.attempt_entries(setup["out"])
     assert len(att) == 1 and att[0]["outcome"].startswith("failed: ZeroDivisionError")
 
-    # the seal is still usable, and using it now shows both reads in the trail
-    S.score_sealed(s, t, KEY, Counter(), setup["out"])
-    att = S.attempt_entries(setup["out"])
-    assert [a["outcome"] for a in att] == [att[0]["outcome"], "completed"]
-    assert len(S.ledger_entries(setup["out"])) == 1
+    fn = Counter()
+    with pytest.raises(S.SealError, match="P4 gate refused"):
+        score(setup, s, t, KEY, fn, setup["out"], fresh=False)
+    assert fn.calls == 0
+
+
+def test_no_p4_gate_token_refuses_without_reading_the_test_data(setup):
+    s = S.seal("s1", setup["entry"], THR, setup["split"], setup["out"])
+    fn = Counter()
+    with pytest.raises(S.SealError, match="P4 gate refused"):
+        score(setup, s, S.issue_token(s, KEY), KEY, fn, setup["out"], fresh=False)
+    assert fn.calls == 0
+    assert S.attempt_entries(setup["out"]) == []
+
+
+def test_p4_token_is_consumed_before_any_sealed_data_is_read(setup):
+    s = S.seal("s1", setup["entry"], THR, setup["split"], setup["out"])
+    tok = setup["gate"] / "token_internal_test.json"
+    seen = {}
+
+    def fn():
+        seen["consumed"] = json.loads(tok.read_text(encoding="utf-8"))["consumed"]
+        return {"auc": 0.9}
+
+    score(setup, s, S.issue_token(s, KEY), KEY, fn, setup["out"])
+    assert seen["consumed"] is True
+
+
+def test_refusals_before_the_gate_do_not_spend_the_p4_token(setup):
+    s = S.seal("s1", setup["entry"], THR, setup["split"], setup["out"])
+    t = S.issue_token(s, KEY)
+    setup["weight"].write_bytes(b"swapped")
+    with pytest.raises(S.SealError, match="no longer match the seal"):
+        score(setup, s, t, KEY, Counter(), setup["out"], weight_path=setup["weight"])
+    tok = setup["gate"] / "token_internal_test.json"
+    assert json.loads(tok.read_text(encoding="utf-8"))["consumed"] is False
 
 
 def test_refused_before_reading_leaves_no_attempt_row(setup):
     """A gate failure happens before the data is touched, so it is not an attempt at all."""
     s = S.seal("s1", setup["entry"], THR, setup["split"], setup["out"])
     with pytest.raises(S.SealError):
-        S.score_sealed(s, None, KEY, Counter(), setup["out"])
+        score(setup, s, None, KEY, Counter(), setup["out"])
     assert S.attempt_entries(setup["out"]) == []
