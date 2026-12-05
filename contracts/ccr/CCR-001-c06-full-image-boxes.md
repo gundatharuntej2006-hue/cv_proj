@@ -5,9 +5,9 @@
 **Author:** P1 (Tharun)
 **Date:** 2026-12-03 (v3: 2026-12-04; filed 2026-12-04)
 **Target Contract:** C06 (Lesion Boxes, COCO); touches C05 (crop-box convention, TA-22)
-**Status:** FILED and merged to `main` (PR #5, 2026-12-04); NOT YET APPROVED. Section 4 is complete. P1 and P4
-have signed (P4 by the PR #5 review of 2026-12-04). The P3 signature is pending; P3 confirmed the technical
-content on 2026-12-03. The technical text is unchanged from v3. Covers TA-19, TA-20, TA-21, TA-23 and uses TA-22. No C06
+**Status:** APPROVED 2026-12-05 (contracts README rule 3: producer P1 and consumers P3 and P4 have all
+signed). Filed and merged to `main` (PR #5, 2026-12-04). Section 4 is complete. P4 signed by the PR #5 review
+of 2026-12-04; P3 signed on 2026-12-05 (written message to P1). The technical text is unchanged from v3. Covers TA-19, TA-20, TA-21, TA-23 and uses TA-22. No C06
 file has been produced from real data.
 
 **Changes in v2 (after P3 review, 2026-12-03):**
@@ -144,7 +144,7 @@ Approvers named by P4 (2026-12-04): P1, P3 and P4.
 | Approver | Role | Status |
 |---|---|---|
 | P1 (Tharun) | producer | [x] signed 2026-12-04 |
-| P3 (Ritika) | consumer | [ ] signature pending (technical content confirmed 2026-12-03) |
+| P3 (Ritika) | consumer | [x] signed 2026-12-05 ("P3 (Ritika) signs CCR-001 §5", written message to P1; technical content confirmed 2026-12-03) |
 | P4 (Kunal) | consumer and governance steward | [x] signed 2026-12-04 by PR #5 review [6194156412](https://github.com/gundatharuntej2006-hue/cv_proj/pull/5#pullrequestreview-6194156412) (APPROVED at `e40ebb2`; P4 asked that it be recorded as the P4 signature) |
 | Guide | not required | P4 decision, 2026-12-04: the change does not alter the evaluation criterion. The full-image file provides the original boxes evaluation already requires. The guide may review the resulting study outputs later. |
 
@@ -153,7 +153,7 @@ Approvers named by P4 (2026-12-04): P1, P3 and P4.
 `contracts/specs/README.md` and `contracts/README.md`, for P4 review in PR #5. P4 approved PR #5 on 2026-12-04
 and merged it to `main` (`c9cedf8`).
 
-**Status:** P1 and P4 signed. **Not yet accepted:** the P3 signature is pending.
+**Status:** P1, P3 and P4 signed; CCR-001 is approved.
 
 **Linked decisions:**
 - TA-19: P1, P4.
