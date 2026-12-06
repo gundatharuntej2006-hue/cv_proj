@@ -44,6 +44,20 @@ def _probability(value: Any, field: str) -> float:
     return probability
 
 
+def _three_class_probabilities(values: Any) -> ThreeClassProbs | None:
+    if values is None:
+        return None
+    if isinstance(values, (list, tuple)):
+        healthy, sick_non_tb, tb = values
+    else:
+        healthy, sick_non_tb, tb = values.healthy, values.sick_non_tb, values.tb
+    return ThreeClassProbs(
+        healthy=_probability(healthy, "healthy"),
+        sick_non_tb=_probability(sick_non_tb, "sick_non_tb"),
+        tb=_probability(tb, "tb"),
+    )
+
+
 class TriagePipelineOrchestrator:
     """
     Executes the clinical CXR triage pipeline adhering to methodology Figure 1.
@@ -177,6 +191,8 @@ class TriagePipelineOrchestrator:
                 gate_block = GateBlock(ood_score=0.183)
             else:
                 gate = self.r2_gate.gate(img512)
+                if not mock and getattr(gate, "is_stub", False):
+                    raise ValueError("Stub R2 gate results require mock mode")
                 if not all(isinstance(flag, (bool, np.bool_)) for flag in (gate.quality_pass, gate.gate_pass)):
                     raise ValueError("R2 gate flags must be Boolean")
                 reasons = getattr(gate, "reasons", getattr(gate, "quality_reasons", []))
@@ -247,18 +263,13 @@ class TriagePipelineOrchestrator:
                 three_class = ThreeClassProbs(healthy=0.12, sick_non_tb=0.27, tb=0.61)
             else:
                 classifier = self.r2_cls.classify(analysis_img)
+                if not mock and getattr(classifier, "is_stub", False):
+                    raise ValueError("Stub R2 classifier results require mock mode")
                 model_id = classifier.model_id
                 if not isinstance(model_id, str) or not model_id.strip():
                     raise ValueError("R2 classifier model ID is required")
                 p_raw = _probability(classifier.p_tb_raw, "p_tb_raw")
-                probabilities = getattr(classifier, "three_class", None)
-                three_class = None
-                if probabilities is not None:
-                    three_class = ThreeClassProbs(
-                        healthy=_probability(probabilities.healthy, "healthy"),
-                        sick_non_tb=_probability(probabilities.sick_non_tb, "sick_non_tb"),
-                        tb=_probability(probabilities.tb, "tb"),
-                    )
+                three_class = _three_class_probabilities(getattr(classifier, "three_class", None))
             p_cal = _probability(self.scaler.calibrate(p_raw, is_prob=True), "p_tb_cal")
             cls_block = ClassifierBlock(
                 model_id=model_id,

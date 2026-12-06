@@ -68,7 +68,7 @@ def r2_providers(monkeypatch):
     }
 
 
-@pytest.mark.parametrize("fault", ["missing", "exception", "missing_fields", "invalid_number"])
+@pytest.mark.parametrize("fault", ["missing", "exception", "missing_fields", "invalid_number", "stub"])
 @pytest.mark.parametrize(("provider", "method", "label"), [
     ("r2_gate_module", "gate", "quality/OOD gate"),
     ("r2_cls_module", "classify", "classifier"),
@@ -84,6 +84,8 @@ def test_production_rejects_missing_or_invalid_r2(
         call.side_effect = RuntimeError("Provider failed")
     elif fault == "missing_fields":
         call.return_value = SimpleNamespace()
+    elif fault == "stub":
+        call.return_value.is_stub = True
     elif method == "gate":
         call.return_value.ood_score = float("nan")
     else:
@@ -105,6 +107,39 @@ def test_production_rejects_missing_or_invalid_r2(
     explainer.assert_not_called()
     if method == "gate":
         r2_providers["r2_cls_module"].classify.assert_not_called()
+
+
+@pytest.mark.parametrize(("probabilities", "expected"), [
+    ([0.1, 0.2, 0.7], {"healthy": 0.1, "sick_non_tb": 0.2, "tb": 0.7}),
+    (SimpleNamespace(healthy=0.3, sick_non_tb=0.2, tb=0.5), {"healthy": 0.3, "sick_non_tb": 0.2, "tb": 0.5}),
+    ([0.1, 0.9], None),
+    ([0.1, 0.2, 0.3, 0.4], None),
+    ([float("nan"), 0.2, 0.7], None),
+    ([0.1, -0.2, 0.7], None),
+    ([0.1, 0.2, 1.2], None),
+])
+def test_production_validates_r2_three_class_probabilities(
+    analysed_case_input, r2_providers, probabilities, expected,
+):
+    path, reader = analysed_case_input
+    r2_providers["r2_cls_module"].classify.return_value.three_class = probabilities
+    result = TriagePipelineOrchestrator(r1_module=reader, **r2_providers).process_file(path)
+    if expected is None:
+        assert result.status.value == "REJECTED_GATE"
+        assert result.classifier is result.triage is None
+    else:
+        assert result.status.value == "ANALYSED"
+        assert result.classifier.three_class.model_dump() == expected
+
+
+def test_stub_r2_results_are_allowed_in_explicit_mock(analysed_case_input, r2_providers, monkeypatch):
+    path, reader = analysed_case_input
+    monkeypatch.setenv("TB_MOCK", "1")
+    r2_providers["r2_gate_module"].gate.return_value.is_stub = True
+    r2_providers["r2_cls_module"].classify.return_value.is_stub = True
+    result = TriagePipelineOrchestrator(r1_module=reader, **r2_providers).process_file(path)
+    assert result.status.value == "ANALYSED"
+    assert result.classifier.p_tb_raw == 0.65
 
 
 def test_placeholder_r2_requires_explicit_mock(analysed_case_input, monkeypatch):
