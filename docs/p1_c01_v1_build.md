@@ -92,3 +92,45 @@ both outputs are checked for conflicts before either is written.
 - The neutral-ID mapping is never an input. Verdicts are entered in the ledger by candidate ID only after
   reveal (NID clause 6).
 - Exposure records (C01 v1 proposal P2 and P5) are kept separately.
+
+## 5. Release day: index, notice, checks and notes (`p1_data.release`)
+
+Items 1.3 and 1.4. The index format is the TA-34/35 draft v3. It is **not approved**, so every index is
+written as `status: provisional` with an empty `approved_by`. Tested on synthetic data and the committed
+mocks only (`tests/test_p1_release.py`).
+
+1. Build C01 v1 (section 2) once every pre-v1 pair is recorded.
+2. Write a spec listing the release's files (format in the module docstring). It names C01 v1 with its
+   build report, C04 (`pixel_digest: "compute"` decodes every PNG once), and the full-image C06 for train
+   and development. C05 and cropped C06 are added only if a crop arm is approved. Then run:
+
+   ```
+   python -m p1_data.release build --spec release_spec.json --data-root <data root>
+   ```
+
+   This writes `data/releases/<id>.json` and `<id>.NOTICE.md`. The NOTICE carries the TBX11K
+   attribution, both licence statements, the interim CC BY-NC-SA rule, the TA-17 limit and the changes
+   made; it contains no image IDs. The index is verified before anything is written. A release is
+   immutable: the same `release_id` over different files is refused. Pass `--set-current` only once the
+   team agrees to move `CURRENT`.
+3. Check the release (item 1.4, "verify the release index"):
+
+   ```
+   python -m p1_data.release verify --index data/releases/<id>.json --data-root <data root> --deep \
+       --report artifacts/p1/<id>_verify.json
+   ```
+
+   It re-hashes every file and checks rows and boxes, `built_from` links, C04 pixel-digest links, that
+   the C01 build report passed and names the file, the notice, and that no image ID appears in the
+   index or notice.
+4. Every recipient runs the same command after an R-7 handoff, adding `--expect C01=<sha256 received>`.
+5. Fill sections 1–2 of the release notes from the build:
+
+   ```
+   python -m p1_data.release notes --index data/releases/<id>.json \
+       --c01-report <c01 v1 report> --v0 data/splits/tbx11k_splits_v0.csv --out notes_generated.md
+   ```
+
+   The exposure sections are written by hand from the members' declarations.
+
+Hashes are file-byte SHA-256. When the shared hashing rule (TA-36) is agreed, this module should use it.
