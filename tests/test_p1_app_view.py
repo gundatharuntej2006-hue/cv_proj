@@ -251,3 +251,22 @@ def test_selected_row_is_highlighted_and_bars_use_category_colours():
     assert html_.count("is-selected") == 1 and 'data-priority="nottb" class=is-selected' in html_
     assert f'--bar-c:{view.STATUS["TB"]["color"]}' in html_ and f'--bar-c:{view.STATUS["NOT_TB"]["color"]}' in html_
     assert "is-selected" not in dashboard.worklist_table(rows, [nt, tb])
+
+
+def test_sidebar_illustration_is_a_local_asset_or_a_labelled_placeholder(tmp_path, monkeypatch):
+    from p1_app import dashboard
+    monkeypatch.setattr(dashboard, "ASSET_DIR", tmp_path)
+    missing = dashboard.anatomy_html()
+    assert "is-missing" in missing and "sidebar_lungs.png" in missing and "<img" not in missing
+    (tmp_path / "sidebar_lungs.png").write_bytes(b"\x89PNG fake")
+    shown = dashboard.anatomy_html()
+    assert '<img src="data:image/png;base64,' in shown and "http" not in shown and 'alt="' in shown
+
+
+def test_loading_card_shows_progress_but_no_result_values():
+    from p1_app import dashboard
+    card = dashboard.loading_card(3)
+    assert 'role="status"' in card and "Analysing 3 radiographs" in card
+    assert all(t not in card.lower() for t in ("probability", "tb:", "lesion(s)", "refer", "not tb"))
+    assert 'aria-busy="true"' in dashboard.process(3, None, True) and "is-running" in dashboard.process(3, None, True)
+    assert "is-running" not in dashboard.process(0, None, False)
