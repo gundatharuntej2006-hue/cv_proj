@@ -17,7 +17,7 @@
 | Determinism check | 200-image stratified sample; bit-identical, else Dice ≥ 0.999 | P1 lead |
 | QC review sample | 60 images (30 random, 30 tails) | P1 lead |
 | Compute | CPU-only torch build, or a CUDA build | P1 lead (installing CUDA changes the environment) |
-| Weights | download from the TorchXRayVision release; licence to be confirmed | **on hold** (TA-17 2.13, option (b), P4, 2026-12-05): no download until the maintainers confirm the licence in writing; recorded in D05 |
+| Weights | download from the TorchXRayVision release; licence to be confirmed | **on hold** (TA-17 2.13, option (b), P4, 2026-12-05): no download until the maintainers confirm the licence in writing; recorded in D05. Asked in [mlmed/torchxrayvision#205](https://github.com/mlmed/torchxrayvision/issues/205) on 2026-12-10; no reply yet |
 | Reference masks | **undecided**. P2's existing masks are not accepted as the reference (see §1a), and P1's are not yet the reference either | P1 lead with P2 |
 | Sanity thresholds | **not set in P1-08**. P2's values appear only as a labelled provisional count | D03 in P1-09, after C01 v1 |
 
