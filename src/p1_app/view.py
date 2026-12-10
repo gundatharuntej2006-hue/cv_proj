@@ -76,6 +76,17 @@ def _provenance(result: CaseResult) -> dict[str, str]:
 STAGE_STATES = ("ok", "warn", "fail", "skipped", "missing")
 
 
+PROVIDER_HEADLINE = "Not analysed: a pipeline component is unavailable"
+
+
+def _stopped_by_provider(result: CaseResult) -> bool:
+    """R4 (since PR #9) fails closed with REJECTED_GATE and ``input.error`` set when an R2 provider is
+    unavailable or invalid. Then the gate did not reject the image, unless its own block says so."""
+    gate = result.gate
+    gate_rejected = gate is not None and (not gate.quality_pass or not gate.gate_pass)
+    return result.status == CaseStatus.REJECTED_GATE and bool(result.input.error) and not gate_rejected
+
+
 def pipeline_stages(result: CaseResult) -> list[dict[str, str]]:
     """What each R4 stage returned for this case, read only from the CaseResult blocks.
 
@@ -92,6 +103,18 @@ def pipeline_stages(result: CaseResult) -> list[dict[str, str]]:
            else stage("Read input", "ok", result.input.format.upper())]
     if unreadable:
         gate = stage("Quality and OOD gate", "skipped")
+    elif _stopped_by_provider(result):
+        # R4 names the provider in input.error ("R2 quality/OOD gate ..." or "R2 classifier ...").
+        error = str(result.input.error)
+        if "gate" in error.lower():
+            return out + [stage("Quality and OOD gate", "fail", error),
+                          *(stage(name, "skipped") for name in ("Lung crop", "Classifier", "Detector", "Triage"))]
+        gate_ok = result.gate is not None
+        return out + [stage("Quality and OOD gate", "ok" if gate_ok else "missing", "passed" if gate_ok
+                            else "not reported"),
+                      stage("Lung crop", "missing", "not reported"),
+                      stage("Classifier", "fail", error),
+                      stage("Detector", "skipped"), stage("Triage", "skipped")]
     elif rejected:
         reasons = list(result.gate.quality_reasons) if result.gate is not None else []
         if result.gate is not None and not result.gate.gate_pass:
@@ -139,6 +162,11 @@ def summarise(result: CaseResult) -> CaseView:
         reason = result.input.error or "the file could not be read"
         return CaseView(level="info", headline="Unreadable input: no analysis was run",
                         details=[f"Reason: {reason}"], **base)
+
+    if _stopped_by_provider(result):
+        return CaseView(level="info", headline=PROVIDER_HEADLINE,
+                        details=[f"Reason: {result.input.error}",
+                                 "The image was not judged; no triage verdict was produced."], **base)
 
     if result.status == CaseStatus.REJECTED_GATE:
         details = []
@@ -189,6 +217,8 @@ def result_label(v: CaseView) -> str:
         return f"{v.style['badge']} {v.style['label']}"
     if v.status == "ANALYSED":
         return f"{NOT_ANALYSED['badge']} No verdict"
+    if v.headline == PROVIDER_HEADLINE:
+        return f"{NOT_ANALYSED['badge']} Not analysed"
     return f"{NOT_ANALYSED['badge']} {STATUS_LABELS.get(v.status, v.status)}"
 
 

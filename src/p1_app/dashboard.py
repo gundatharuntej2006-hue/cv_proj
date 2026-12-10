@@ -25,8 +25,8 @@ import streamlit as st
 from PIL import Image
 
 from p1_app.styles import CSS
-from p1_app.view import (NOT_ANALYSED, NOT_REVIEWED_BANNER, PROVIDERS_REVIEWED, STATUS, CaseView, counts,
-                         locked_thresholds, summarise, worklist)
+from p1_app.view import (NOT_ANALYSED, NOT_REVIEWED_BANNER, PROVIDER_HEADLINE, PROVIDERS_REVIEWED, STATUS,
+                         CaseView, counts, locked_thresholds, summarise, worklist)
 from tbcore.disclaimer import DISCLAIMER_TEXT, SCOPE_HONESTY_TEXT, WHO_TARGET_INFO
 
 
@@ -144,7 +144,11 @@ def chip(style: dict[str, object], label: str | None = None) -> str:
 
 def result_text(v: CaseView) -> str:
     """The chip text: the category if the pipeline returned one, otherwise why there is none."""
-    return str(v.style["label"]) if v.category is not None else NO_VERDICT.get(v.status, "No verdict")
+    if v.category is not None:
+        return str(v.style["label"])
+    if v.headline == PROVIDER_HEADLINE:  # R4 stopped because a model is unavailable, not the gate
+        return "Not analysed"
+    return NO_VERDICT.get(v.status, "No verdict")
 
 
 def accent(v: CaseView) -> str:
