@@ -80,11 +80,19 @@ PROVIDER_HEADLINE = "Not analysed: a pipeline component is unavailable"
 
 
 def _stopped_by_provider(result: CaseResult) -> bool:
-    """R4 (since PR #9) fails closed with REJECTED_GATE and ``input.error`` set when an R2 provider is
-    unavailable or invalid. Then the gate did not reject the image, unless its own block says so."""
+    """True when R4 stopped because a model provider is missing, not because of the image.
+
+    R4 (main, since PR #9) fails closed: with no R1 provider it returns UNREADABLE with an
+    ``input.error`` naming the provider ("... R1 standardisation provider is not configured"), and with an
+    unavailable R2 gate or classifier it returns REJECTED_GATE with ``input.error`` set and no gate
+    block. A gate block that itself fails still counts as a real gate rejection.
+    """
+    error = (result.input.error or "").lower()
+    if result.status == CaseStatus.UNREADABLE:
+        return "provider" in error
     gate = result.gate
     gate_rejected = gate is not None and (not gate.quality_pass or not gate.gate_pass)
-    return result.status == CaseStatus.REJECTED_GATE and bool(result.input.error) and not gate_rejected
+    return result.status == CaseStatus.REJECTED_GATE and bool(error) and not gate_rejected
 
 
 def pipeline_stages(result: CaseResult) -> list[dict[str, str]]:
@@ -158,15 +166,15 @@ def summarise(result: CaseResult) -> CaseView:
                 timing_ms=result.timing_ms.model_dump(), disclaimer=result.disclaimer or DISCLAIMER_TEXT,
                 stages=pipeline_stages(result))
 
-    if result.status == CaseStatus.UNREADABLE:
-        reason = result.input.error or "the file could not be read"
-        return CaseView(level="info", headline="Unreadable input: no analysis was run",
-                        details=[f"Reason: {reason}"], **base)
-
     if _stopped_by_provider(result):
         return CaseView(level="info", headline=PROVIDER_HEADLINE,
                         details=[f"Reason: {result.input.error}",
                                  "The image was not judged; no triage verdict was produced."], **base)
+
+    if result.status == CaseStatus.UNREADABLE:
+        reason = result.input.error or "the file could not be read"
+        return CaseView(level="info", headline="Unreadable input: no analysis was run",
+                        details=[f"Reason: {reason}"], **base)
 
     if result.status == CaseStatus.REJECTED_GATE:
         details = []

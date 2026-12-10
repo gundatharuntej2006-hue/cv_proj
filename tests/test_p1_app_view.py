@@ -228,14 +228,15 @@ def test_pipeline_stages_come_only_from_returned_blocks():
     assert all(s["state"] in view.STAGE_STATES for s in full.stages + unreadable.stages)
 
 
-@pytest.mark.parametrize("error, stopped_at", [
-    ("R2 quality/OOD gate provider unavailable or invalid", "Quality and OOD gate"),
-    ("R2 classifier provider unavailable or invalid", "Classifier"),
+@pytest.mark.parametrize("status, error, stopped_at", [
+    (CaseStatus.UNREADABLE, "Unreadable input: R1 standardisation provider is not configured", "Read input"),
+    (CaseStatus.REJECTED_GATE, "R2 quality/OOD gate provider unavailable or invalid", "Quality and OOD gate"),
+    (CaseStatus.REJECTED_GATE, "R2 classifier provider unavailable or invalid", "Classifier"),
 ])
-def test_r4_fail_closed_provider_is_not_shown_as_a_gate_rejection(error, stopped_at):
-    """R4 (main, PR #9) returns REJECTED_GATE with input.error and no gate block when an R2 provider is
-    missing. The dashboard must not say the gate rejected the image."""
-    v = summarise(case(CaseStatus.REJECTED_GATE, input=InputBlock(error=error)))
+def test_r4_missing_provider_is_not_blamed_on_the_image(status, error, stopped_at):
+    """R4 on main (PR #9) fails closed when a provider is missing; these are its exact errors. The
+    dashboard must not call the file unreadable or say the gate rejected it."""
+    v = summarise(case(status, input=InputBlock(error=error)))
     assert v.headline == view.PROVIDER_HEADLINE and f"Reason: {error}" in v.details
     assert not any("gate rejected" in d.lower() for d in [v.headline, *v.details])
     assert view.result_label(v).endswith("Not analysed") and v.category is None
@@ -245,10 +246,13 @@ def test_r4_fail_closed_provider_is_not_shown_as_a_gate_rejection(error, stopped
         assert states["Quality and OOD gate"] == "missing"
     assert all(s["state"] in view.STAGE_STATES for s in v.stages)
 
-    # A real gate rejection is still reported as one, even if an error string is present.
+
+def test_image_problems_are_still_reported_as_such():
     gate = GateBlock(gate_pass=False, ood_score=0.5, ood_threshold=0.241)
-    real = summarise(case(CaseStatus.REJECTED_GATE, input=InputBlock(error=error), gate=gate))
+    real = summarise(case(CaseStatus.REJECTED_GATE, input=InputBlock(error="x provider"), gate=gate))
     assert real.headline.startswith("Rejected by the input gate")
+    bad = summarise(case(CaseStatus.UNREADABLE, input=InputBlock(error="Unreadable input: bad header")))
+    assert bad.headline.startswith("Unreadable input") and view.result_label(bad).endswith("Unreadable")
 
 
 def test_thresholds_are_shown_only_as_returned():
