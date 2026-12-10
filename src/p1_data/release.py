@@ -13,8 +13,11 @@ so every index this tool writes has ``status: provisional`` and an empty ``appro
 ``verify``
     The release-index check of item 1.4, runnable by P1 and by every consumer. It re-hashes every file
     under the data root and checks rows, ``built_from`` links, the C04 pixel-digest links, the C01
-    build report, the notice, and that no image ID appears in the index or the notice. ``--expect
-    C01=<sha256>`` compares a file with the hash received through the agreed R-7 handoff.
+    build report (required for every non-mock release), the notice, and that no image ID appears in
+    the index or the notice. ``--expect C01=<sha256>`` compares a file with the hash received through
+    the agreed R-7 handoff. ``--handoff`` is the recipient's TA-17 item 2.13 scope check: every C04,
+    C05 and C06 row must be a core TBX11K train or development image, checked from metadata before any
+    PNG is read; if it fails, ``--deep`` reads nothing.
 
 ``notes``
     Renders the "[at release]" facts of the C01 release notes (identity, outcome counts, split sizes)
@@ -69,6 +72,11 @@ TOP_KEYS = ("format", "release_id", "status", "approved_by", "created_at", "git_
 ENTRY_KEYS = ("contract", "path", "version", "split", "margin", "rows", "sha256", "content_sha256",
               "pixel_digest", "built_from", "validation_report", "decisions")
 CONTENT_KEYS = {"C05": ["image_id", "margin"]}  # C04 uses store.manifest_content_sha256
+# TA-17 item 2.13 (P4, 2026-12-05): recipients may use the verified core TBX11K train and development
+# inputs only. ``verify --handoff`` checks every C04, C05 and C06 row against this before any PNG is read.
+HANDOFF_DATASET = "tbx11k"
+HANDOFF_SPLITS = ("train", "development")
+CORE_OFFICIAL_SPLITS = ("train", "val")  # the 8,400 core images; official "test" is not core
 
 # --------------------------------------------------------------------------- notice
 
@@ -245,6 +253,8 @@ def build_index(spec: dict, root: Path, *, created_at: str | None = None,
         seen.add(key)
         if contract == "C06" and (item.get("split") is None or item.get("margin") is None):
             raise ReleaseError(f"C06 entry {item.get('path')!r} needs split and margin")
+        if contract == "C01" and not item.get("validation_report"):
+            raise ReleaseError("C01 needs validation_report: the p1_data.c01_v1 build report for this file")
 
     measured = {id(item): measure(item["contract"], contained(root, item["path"])) for item in specs}
     sha_of = {item["contract"]: measured[id(item)]["sha256"]
@@ -322,16 +332,96 @@ def build_index(spec: dict, root: Path, *, created_at: str | None = None,
 # --------------------------------------------------------------------------- verify
 
 
+def is_mock(index: dict) -> bool:
+    """The committed synthetic mock index: ``mock: true`` and a ``mock-`` release ID, nothing else."""
+    return index.get("mock") is True and str(index.get("release_id", "")).startswith("mock-")
+
+
+def _tally(frame: pd.DataFrame) -> dict[str, int]:
+    """Out-of-scope rows counted by (dataset, split); counts only, never image IDs."""
+    if frame.empty:
+        return {}
+    keys = frame.fillna("missing").astype(str).agg("/".join, axis=1)
+    return {k: int(v) for k, v in keys.value_counts().sort_index().items()}
+
+
+def handoff_scope(index: dict, root: Path) -> list[tuple[str, bool, object]]:
+    """TA-17 item 2.13 recipient check, from metadata only (CSV, Parquet and JSON; no PNG is opened).
+
+    Every C04, C05 and C06 row must be a core TBX11K image (official train or val) whose C01 split is
+    train or development; C04 rows must also say so themselves, and each C06 file must be a train or
+    development file. Details give counts, never image IDs.
+    """
+    results: list[tuple[str, bool, object]] = []
+    entries = index.get("entries") or []
+    c01_entry = next((e for e in entries if e.get("contract") == "C01"), None)
+    if c01_entry is None:
+        return [("handoff: C01 is in the release (needed to resolve each image's split)", False, "")]
+    try:
+        c01 = pd.read_csv(contained(root, str(c01_entry.get("path", ""))),
+                          usecols=["image_id", "official_split", "split"], dtype=str, keep_default_na=False)
+    except (OSError, ValueError, ReleaseError) as exc:
+        return [("handoff: C01 readable", False, f"{type(exc).__name__}: {exc}")]
+    core = c01[c01.official_split.isin(CORE_OFFICIAL_SPLITS) & c01.split.isin(HANDOFF_SPLITS)]
+    allowed = set(core.image_id)
+    lookup = c01.drop_duplicates("image_id").set_index("image_id")
+
+    def outside(ids: pd.Series) -> dict[str, int]:
+        bad = ids[~ids.isin(allowed)]
+        rows = lookup.reindex(bad)[["official_split", "split"]]
+        return _tally(rows.rename(columns={"official_split": "official"}))
+
+    for e in entries:
+        contract, label = e.get("contract"), f"{e.get('contract')} {e.get('path')}"
+        if contract not in ("C04", "C05", "C06"):
+            continue
+        try:
+            path = contained(root, str(e.get("path", "")))
+            if contract == "C06":
+                doc = json.loads(path.read_text(encoding="utf-8"))
+                ids = pd.Series([str(img.get("file_name", "")) for img in doc.get("images", [])], dtype=str)
+            else:
+                frame = pd.read_parquet(path)
+                ids = frame.image_id.astype(str)
+        except (OSError, ValueError, KeyError, AttributeError, ReleaseError) as exc:
+            results.append((f"handoff: {label} readable", False, f"{type(exc).__name__}: {exc}"))
+            continue
+        if contract == "C06":
+            results.append((f"handoff: {label} is a train or development file",
+                            e.get("split") in HANDOFF_SPLITS, {"split": e.get("split")}))
+        if contract == "C04":
+            own = frame[(frame.dataset.astype(str) != HANDOFF_DATASET)
+                        | ~frame.split.astype(str).isin(HANDOFF_SPLITS)]
+            results.append((f"handoff: {label} rows are TBX11K train or development",
+                            own.empty, {"out_of_scope_rows": _tally(own[["dataset", "split"]])}))
+        bad = outside(ids)
+        results.append((f"handoff: {label} images are core TBX11K train or development in C01",
+                        not bad, {"out_of_scope_rows (official/split)": bad}))
+    return results
+
+
 def verify_index(index: dict, root: Path, *, expect: dict[str, str] | None = None,
-                 deep: bool = False, notice: str | None = None) -> dict[str, object]:
-    """Check an index against the files under ``root``. ``notice`` overrides reading it from disk."""
+                 deep: bool = False, notice: str | None = None, handoff: bool = False) -> dict[str, object]:
+    """Check an index against the files under ``root``. ``notice`` overrides reading it from disk.
+
+    ``handoff`` adds the TA-17 item 2.13 recipient scope check (``handoff_scope``). It runs first, and
+    if it fails no PNG is read: ``deep`` is then skipped and reported as a failure.
+    """
     checks: list[dict[str, object]] = []
 
     def check(name: str, ok: bool, detail: object = "") -> None:
         checks.append({"check": name, "pass": bool(ok), "detail": detail})
 
+    pixels_allowed = True
+    if handoff:
+        for name, ok, detail in handoff_scope(index, root):
+            check(name, ok, detail)
+        pixels_allowed = all(c["pass"] for c in checks)
+
     missing = [k for k in TOP_KEYS if k not in index]
     check("index has the top-level fields", not missing, missing)
+    if index.get("mock") is True and not is_mock(index):
+        check("mock: true only on a mock- release", False, {"release_id": index.get("release_id")})
     check("status is provisional, or approved with approvers",
           index.get("status") == "provisional"
           or (index.get("status") == "approved" and bool(index.get("approved_by"))),
@@ -400,7 +490,9 @@ def verify_index(index: dict, root: Path, *, expect: dict[str, str] | None = Non
             check(f"{label}: pixel digest is a hash, or unavailable with a reason",
                   bool(HEX64.match(str(value))) or (value == "unavailable" and bool(pixel.get("reason"))),
                   pixel)
-            if deep and HEX64.match(str(value)):
+            if deep and HEX64.match(str(value)) and not pixels_allowed:
+                check(f"{label}: --deep skipped, handoff scope failed (no PNG read)", False)
+            elif deep and HEX64.match(str(value)):
                 actual = store.pixel_digest(store.store_pixel_hashes(pd.read_parquet(path), root))
                 check(f"{label}: pixel digest recomputed from the PNGs", actual == value,
                       {"index": value, "recomputed": actual})
@@ -409,6 +501,9 @@ def verify_index(index: dict, root: Path, *, expect: dict[str, str] | None = Non
                   pixel.get("value") == "not_applicable" and pixel.get("built_from_c04") == c04_value,
                   pixel)
         report = e.get("validation_report")
+        if e.get("contract") == "C01" and not is_mock(index):
+            check(f"{label}: C01 build report is named (required for a non-mock release)", bool(report),
+                  {"validation_report": report})
         if report:
             try:
                 rpath = contained(root, report["path"])
@@ -424,11 +519,13 @@ def verify_index(index: dict, root: Path, *, expect: dict[str, str] | None = Non
                 check(f"{label}: validation report is JSON", False, str(exc))
                 continue
             if e.get("contract") == "C01":  # must be a p1_data.c01_v1 build report for this file
+                doc = doc if isinstance(doc, dict) else {}
                 check(f"{label}: C01 build report passed and names this file",
-                      isinstance(doc, dict) and "frozen_rows_sha256" in doc and doc.get("all_pass") is True
-                      and doc.get("sha256") == m["sha256"],
-                      {"all_pass": doc.get("all_pass") if isinstance(doc, dict) else None,
-                       "report_sha256": doc.get("sha256") if isinstance(doc, dict) else None})
+                      doc.get("all_pass") is True and doc.get("sha256") == m["sha256"]
+                      and doc.get("frozen_rows_sha256") == m.get("frozen_rows_sha256"),
+                      {"all_pass": doc.get("all_pass"), "report_sha256": doc.get("sha256"),
+                       "file_sha256": m["sha256"], "report_frozen_rows": doc.get("frozen_rows_sha256"),
+                       "file_frozen_rows": m.get("frozen_rows_sha256")})
 
     for contract, wanted in (expect or {}).items():
         target = by_contract.get(contract)
@@ -540,6 +637,9 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("--data-root", type=Path, default=Path("."))
     v.add_argument("--expect", action="append", default=[], metavar="CONTRACT=SHA256")
     v.add_argument("--deep", action="store_true", help="recompute the C04 pixel digest from the PNGs")
+    v.add_argument("--handoff", action="store_true",
+                   help="recipient check (TA-17 item 2.13): C04/C05/C06 must be core TBX11K train or "
+                        "development only; checked before any PNG is read")
     v.add_argument("--report", type=Path, help="write the check results as JSON here")
     n = sub.add_parser("notes", help="render the generated part of the C01 release notes")
     n.add_argument("--index", type=Path, required=True)
@@ -594,7 +694,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "verify":
         index = json.loads(args.index.read_text(encoding="utf-8"))
-        result = verify_index(index, args.data_root, expect=_expect(args.expect), deep=args.deep)
+        result = verify_index(index, args.data_root, expect=_expect(args.expect), deep=args.deep,
+                              handoff=args.handoff)
         result["index_sha256"] = store.file_sha256(args.index)
         result["verified_utc"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         for item in result["checks"]:

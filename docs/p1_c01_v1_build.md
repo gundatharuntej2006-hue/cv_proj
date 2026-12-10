@@ -121,9 +121,23 @@ mocks only (`tests/test_p1_release.py`).
    ```
 
    It re-hashes every file and checks rows and boxes, `built_from` links, C04 pixel-digest links, that
-   the C01 build report passed and names the file, the notice, and that no image ID appears in the
-   index or notice.
-4. Every recipient runs the same command after an R-7 handoff, adding `--expect C01=<sha256 received>`.
+   the C01 build report is present, passed, and names the file's SHA-256 and frozen-rows hash (a
+   release without the report fails; only the committed `mock-` index is exempt), the notice, and that
+   no image ID appears in the index or notice.
+4. Every recipient runs the same command after an R-7 handoff, adding `--expect C01=<sha256 received>`
+   and `--handoff`:
+
+   ```
+   python -m p1_data.release verify --index data/releases/<id>.json --data-root <data root> \
+       --expect C01=<sha256 received> --handoff --deep
+   ```
+
+   `--handoff` is the TA-17 item 2.13 scope check (P4, 2026-12-05: core TBX11K train and development
+   inputs only). From metadata alone it checks that every C04, C05 and C06 row is a core TBX11K image
+   (official train or val) whose C01 split is train or development, that C04 rows say so themselves,
+   and that each C06 file is a train or development file. It runs before anything else; if it fails, no
+   PNG is read and `--deep` is reported as skipped. Failures give counts by split, never image IDs.
+   A release meant for a recipient therefore lists a train+development C04 manifest, not the full store.
 5. Fill sections 1–2 of the release notes from the build:
 
    ```
