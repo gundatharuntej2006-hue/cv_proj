@@ -8,9 +8,8 @@
   "value": {"imbalance_method": "weighted_sampler", "epochs": 25},
   "evidence": ["artifacts/p2/cls/imbalance_eval.csv"],
   "data_used": ["train", "development"],
-  "reviewed_by": "p4",
+  "reviewed_by": "",
   "guide_ack": false,
-  "locked": true,
-  "locked_at": "2026-10-24",
-  "git_sha": "c0ffee1"
+  "locked": false,
+  "git_sha": null
 }

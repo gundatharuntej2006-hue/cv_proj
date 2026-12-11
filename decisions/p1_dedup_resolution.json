@@ -8,9 +8,8 @@
   "value": {"dedup_rule": "remove_later_split", "n_duplicates_removed": 14},
   "evidence": ["artifacts/p1/dedup_review.csv"],
   "data_used": ["images_only_all_splits"],
-  "reviewed_by": "p4",
+  "reviewed_by": "",
   "guide_ack": false,
-  "locked": true,
-  "locked_at": "2026-10-02",
-  "git_sha": "c0ffee1"
+  "locked": false,
+  "git_sha": null
 }

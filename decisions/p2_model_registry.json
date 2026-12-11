@@ -12,9 +12,8 @@
   },
   "evidence": ["artifacts/p2/model_registry_v1.json"],
   "data_used": ["none"],
-  "reviewed_by": "p4",
+  "reviewed_by": "",
   "guide_ack": false,
-  "locked": true,
-  "locked_at": "2026-11-10",
-  "git_sha": "c0ffee1"
+  "locked": false,
+  "git_sha": null
 }

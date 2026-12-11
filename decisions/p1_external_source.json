@@ -8,9 +8,8 @@
   "value": {"primary_external": "shenzhen", "secondary_external": "montgomery"},
   "evidence": ["data/splits/external_v1.csv"],
   "data_used": ["none"],
-  "reviewed_by": "p4",
+  "reviewed_by": "",
   "guide_ack": false,
-  "locked": true,
-  "locked_at": "2026-10-15",
-  "git_sha": "c0ffee1"
+  "locked": false,
+  "git_sha": null
 }

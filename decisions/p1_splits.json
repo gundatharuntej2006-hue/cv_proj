@@ -8,9 +8,8 @@
   "value": {"seed": 20260921, "stratification": "5_category", "split_version": "v1"},
   "evidence": ["data/splits/tbx11k_splits_v1.csv"],
   "data_used": ["none"],
-  "reviewed_by": "p4",
+  "reviewed_by": "",
   "guide_ack": true,
-  "locked": true,
-  "locked_at": "2026-09-28",
-  "git_sha": "c0ffee1"
+  "locked": false,
+  "git_sha": null
 }

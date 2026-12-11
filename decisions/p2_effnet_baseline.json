@@ -8,9 +8,8 @@
   "value": {"checkpoint_sha256": "3b9c04a7e91d8f2b", "dev_auc": 0.912},
   "evidence": ["artifacts/p2/cls/effnet_b3_train_log.csv"],
   "data_used": ["train", "development"],
-  "reviewed_by": "p4",
+  "reviewed_by": "",
   "guide_ack": false,
-  "locked": true,
-  "locked_at": "2026-11-05",
-  "git_sha": "c0ffee1"
+  "locked": false,
+  "git_sha": null
 }
