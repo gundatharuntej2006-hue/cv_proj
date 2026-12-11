@@ -24,7 +24,10 @@ boundary traces the lung outline) and blur leaves low-frequency pathology in pla
 value is the per-image mean, so the masked region does not announce itself as unusually
 bright or dark.
 
-    py -3 scripts/p2_19_shortcut_probe.py --stage all
+    py -3 scripts/p2_19_shortcut_probe.py --stage all --c01-sha256 <sha256 of the provisional C01>
+
+The embed stage keeps only C01 train/development/calibration rows (the p2_03 split filter), so
+internal_test and challenge_test are never embedded; compare scores train/development only.
 
 Stages are cached; embedding each variant takes about 14 minutes on the laptop GPU.
 """
@@ -96,6 +99,15 @@ def masked_image(img, mask, mode):
     return np.clip(out, 0, 255).astype(np.uint8)
 
 
+def _p2_03():
+    """scripts/p2_03_embed.py, for its split filter (scripts are not a package)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("p2_03_embed", ROOT / "scripts" / "p2_03_embed.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
 def stage_embed(args, log=print):
     """Embed both masked variants with the same backbone and settings as every other run."""
     import cv2
@@ -104,6 +116,8 @@ def stage_embed(args, log=print):
 
     variant = E.parse_variant("full_clahe0")
     df, _ = E.load_manifest(MANIFEST, variant)
+    df, counts = _p2_03().keep_unsealed(df, args.splits, args.c01_sha256)   # sealed splits never embedded
+    log("split filter: %s" % ", ".join("%s %d" % kv for kv in counts.items()))
     roi = pd.read_parquet(ROI).drop_duplicates("image_id").set_index("image_id")
     OUT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -113,7 +127,7 @@ def stage_embed(args, log=print):
             log("cached: %s" % out.name)
             continue
         emb = E.Embedder(batch=args.batch)
-        ids, vecs, skipped = [], [], 0
+        ids, vecs, skipped, failed = [], [], 0, {}
         rows = list(df.itertuples(index=False))
         t0 = time.perf_counter()
         buf_imgs, buf_ids = [], []
@@ -137,8 +151,8 @@ def stage_embed(args, log=print):
                     mask = cv2.resize(mask, (img.shape[1], img.shape[0]),
                                       interpolation=cv2.INTER_NEAREST)
                 a = masked_image(img, mask, mode)
-            except Exception as e:
-                log("  skipped %s: %s" % (r.image_id, e))
+            except Exception as e:                 # counted by error type: no image IDs in the log
+                failed[type(e).__name__] = failed.get(type(e).__name__, 0) + 1
                 skipped += 1
                 continue
             if a is None:
@@ -152,6 +166,9 @@ def stage_embed(args, log=print):
                 log("  %s %5d/%d  %.1f img/s"
                     % (mode, k, len(rows), k / max(1e-9, time.perf_counter() - t0)))
         flush()
+        if failed:
+            log("  %s: unreadable images skipped: %s"
+                % (mode, ", ".join("%s %d" % kv for kv in sorted(failed.items()))))
         arr = np.concatenate(vecs)
         tmp = out.with_suffix(".tmp")
         with open(tmp, "wb") as fh:          # savez would append .npz to the path
@@ -307,12 +324,16 @@ def stage_compare(log=print):
     log("\nwrote %s" % p)
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--stage", choices=("embed", "compare", "all"), default="all")
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--force", action="store_true")
-    args = ap.parse_args()
+    ap.add_argument("--splits", default=str(SPLITS), help="C01 split file for the split filter")
+    ap.add_argument("--c01-sha256", help="SHA-256 of --splits; required to embed")
+    args = ap.parse_args(argv)
+    if args.stage in ("embed", "all") and not args.c01_sha256:
+        ap.error("embedding needs --c01-sha256, so sealed splits are never embedded")
     if args.stage in ("embed", "all"):
         stage_embed(args)
     if args.stage in ("compare", "all"):
