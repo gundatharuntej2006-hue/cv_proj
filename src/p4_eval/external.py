@@ -15,10 +15,13 @@ def evaluate_external_cohort(
     df_scores: pd.DataFrame,
     dataset_name: str,
     t_lower: float = 0.18,
-    alpha_target: float = 0.10
+    alpha_target: float = 0.10,
+    seed: int = 42
 ) -> pd.DataFrame:
     """
     Evaluates classifier and conformal triage performance on an external dataset.
+
+    ``seed`` is the ROC-AUC bootstrap seed; for a reported run pass ``d21_derived_seed(<agreed analysis ID>)``.
     """
     y = df_scores["tb_label"].to_numpy().astype(int)
     p_cal = df_scores["p_tb_cal"].to_numpy().astype(float) if "p_tb_cal" in df_scores.columns else df_scores["p_tb_raw"].to_numpy().astype(float)
@@ -31,7 +34,8 @@ def evaluate_external_cohort(
         np.arange(len(y)),
         lambda idx: compute_roc_auc(y[idx], p_cal[idx]),
         stratified=True,
-        y=y
+        y=y,
+        seed=seed
     )
 
     # 2. Conformal Sensitivity (p >= t_lower)

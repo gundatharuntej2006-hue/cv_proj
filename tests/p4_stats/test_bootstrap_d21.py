@@ -95,3 +95,14 @@ def test_single_class_stratified_data_still_resamples_that_class():
     pt, lo, hi = bootstrap_ci(x, np.mean, B=500, seed=3, stratified=True, y=[1, 1, 1])
     assert lo < pt < hi
     assert (pt, lo, hi) == _reference(x, np.mean, 500, 3, y=[1, 1, 1])
+
+
+def test_derived_seed_matches_d21_and_the_p3_comparison():
+    from p3_det.compare_preprocessing import ANALYSIS_ID, _derived_seed
+    from p4_stats.ci import d21_derived_seed
+    assert d21_derived_seed("p3_detector_preprocessing_v1") == D21_DERIVED_SEED
+    assert d21_derived_seed(ANALYSIS_ID, 42) == _derived_seed(42)
+    assert d21_derived_seed("p4_t12_1_internal_test_v1") != D21_DERIVED_SEED   # one seed per analysis ID
+    assert 0 <= d21_derived_seed("x", 7) < 2**32
+    with pytest.raises(ValueError, match="analysis_id"):
+        d21_derived_seed(" ")
