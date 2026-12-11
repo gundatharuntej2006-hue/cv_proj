@@ -170,7 +170,7 @@ def cmd_score(args):
         import pandas as pd
         from p2_cls import heads as H
 
-        c01 = pd.read_csv(io.BytesIO(manifest))
+        c01 = pd.read_csv(io.BytesIO(manifest), converters={"image_id": str})
         split = c01.loc[c01["split"] == "internal_test"]
         split_ids = split["image_id"].astype(str)
         eligible = split.loc[~split_ids.isin(excluded)]

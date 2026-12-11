@@ -67,7 +67,7 @@ The read-only gate check on 2026-12-11 passes D21 and lists blockers in D01–D2
 
 1. Run `py -3 -m p4_eval.gate check` and confirm `[GATE PASS]`.
 2. Once P2 has the final approved bundle, P2 seals it with `py -3 scripts/p2_14_score_sealed.py seal --seal-id <id> --c01-sha256 <published C01 SHA-256>`. P4 runs `py -3 scripts/p2_14_score_sealed.py review-seal --seal-id <id> --c01-sha256 <reviewed C01 SHA-256>`. The review uses the seal and locked decision records.
-3. Write the exclusions record as specified in [P4 sealed-run prerequisites](p4_sealed_prerequisites.md). Record `(Get-FileHash <record.json> -Algorithm SHA256).Hash.ToLower()` in the sign-off.
+3. Use `p4_eval.gate build-exclusions` and `validate-exclusions` with the approved C01 v1 and reconciled exposure inputs. Record the output SHA-256 in the sign-off. See [P4 sealed-run prerequisites](p4_sealed_prerequisites.md#building-and-validating-the-local-record).
 4. Run `py -3 -m p4_eval.gate prereq internal_test --c01 <C01 v1 csv> --exclusions <record.json> --exclusions-sha256 <sha>`. This issues no token.
 5. After the reviews and prerequisite check pass, use `unlock` with those same arguments once. Issue the signed model token with `py -3 scripts/p2_14_score_sealed.py issue --seal-id <id> --key-file <key outside the repo>`. P2 then scores once.
 6. Run `py -3 scripts/p2_14_score_sealed.py tables --seal-id <id>`. It verifies the saved CSV hash and cohort counts, then writes the aggregate CSVs under `runs/p4-sealed-scores/tables_<config_sha>/`. Confirm the D21 analysis IDs before publishing the tables.

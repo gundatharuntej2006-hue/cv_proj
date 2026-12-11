@@ -33,7 +33,9 @@ from tbcore.paths import get_contracts_dir, get_decisions_dir, get_repo_root, re
 from tbcore.schemas import DecisionRecord
 from tbcore.validators import validate_c16_decision
 from tbcore.version import compute_decisions_hash, get_full_git_sha
-from p4_eval.sealed_prereq import SealedPrerequisiteError, validate_exclusions_record
+from p4_eval.sealed_prereq import (
+    SUPPORTED_SPLITS, SealedPrerequisiteError, build_exclusions_record, validate_exclusions_record,
+)
 
 DECISION_IDS = [f"D{i:02d}" for i in range(1, 25)]
 SEALED_TARGETS = ("internal_test", "challenge_test", "external_test", "ood_eval")
@@ -462,6 +464,18 @@ def main(argv: Optional[List[str]] = None):
     subparsers = parser.add_subparsers(dest="command", required=True)
 
     subparsers.add_parser("check", help="Verify all decision files and gate readiness")
+    builder = subparsers.add_parser("build-exclusions", help="Build and validate a local exclusions record")
+    builder.add_argument("split", choices=SUPPORTED_SPLITS)
+    builder.add_argument("--c01", type=Path, required=True)
+    builder.add_argument("--c01-sha256", required=True, help="approved C01 v1 SHA-256")
+    builder.add_argument("--exposure", type=Path, action="append", required=True,
+                         help="reviewed image-level exposure CSV (repeat for multiple CSVs)")
+    builder.add_argument("--confirmed-duplicates", type=Path,
+                         help="reviewed CSV with image_id and duplicate_of columns")
+    builder.add_argument("--out", type=Path, required=True, help="new private exclusions JSON")
+    validator = subparsers.add_parser(
+        "validate-exclusions", help="Validate exclusions without checking decisions or issuing a token")
+    _add_prereq_args(validator)
     prereq_parser = subparsers.add_parser(
         "prereq", help="Verify decisions and the sealed-run prerequisites without issuing")
     _add_prereq_args(prereq_parser)
@@ -469,6 +483,26 @@ def main(argv: Optional[List[str]] = None):
     _add_prereq_args(unlock_parser)
 
     args = parser.parse_args(argv)
+
+    if args.command in ("build-exclusions", "validate-exclusions"):
+        try:
+            if args.command == "build-exclusions":
+                summary = build_exclusions_record(args.c01, args.c01_sha256, args.split,
+                                                  args.exposure, args.out, args.confirmed_duplicates)
+            else:
+                summary = validate_exclusions_record(args.exclusions, args.c01, args.split,
+                                                     args.exclusions_sha256)
+        except SealedPrerequisiteError as e:
+            print(f"[EXCLUSIONS FAIL] {e}", file=sys.stderr)
+            sys.exit(1)
+        print(f"[EXCLUSIONS PASS] {args.split}: {summary['eligible_denominator']} of "
+              f"{summary['n_split_rows']} eligible; {summary['n_viewer_excluded']} directly exposed; "
+              f"{summary['n_duplicate_excluded']} confirmed duplicates excluded.")
+        print(f"C01 SHA-256: {summary['c01_sha256']}")
+        print(f"Exclusions SHA-256: {summary['exclusions_sha256']}")
+        if summary["eligible_denominator"] == 0:
+            print("No eligible cases remain for scoring.")
+        sys.exit(0)
 
     if args.command == "check":
         try:
