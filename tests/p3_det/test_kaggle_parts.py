@@ -7,6 +7,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import os
 import subprocess
 import sys
 import zipfile
@@ -611,3 +612,16 @@ def test_deps_dataset_build_verify_and_offline_install_command(tmp_path, monkeyp
     (deps / "extra.txt").write_text("x")
     with pytest.raises(ValueError, match="differ from its manifest"):
         kaggle_deps.verify(deps, digest)
+
+
+def test_data_gate_refuses_a_junction_without_os_path_isjunction(release, tmp_path, monkeypatch):
+    """Python 3.11 has no os.path.isjunction; the gate must still see a junction and not walk into it."""
+    index = _copy(release, tmp_path)
+    root = index.parents[2]
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "x0.png").write_bytes(b"x")
+    link_dir(root / "data/processed/v1/tbx11k/img512_internal_test", outside, "junction")
+    monkeypatch.delattr(os.path, "isjunction", raising=False)
+    with pytest.raises(ValueError, match="1 symlinks or junctions"):
+        verify_extract(_load(index), clahe=False)

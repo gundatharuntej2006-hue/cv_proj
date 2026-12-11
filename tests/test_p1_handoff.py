@@ -4,6 +4,7 @@ extract each Kaggle part uploads, with the P1 index, the detector index and the 
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import sys
@@ -383,3 +384,19 @@ def test_the_extract_is_scope_checked_before_it_is_published(built, tmp_path, mo
         handoff.build_extract(built / "data/releases/tbx11k-r1.json", built, tmp_path / "extract")
     assert calls == ["tbx11k-r1-handoff"]
     assert not (tmp_path / "extract").exists() and not list(tmp_path.glob(".extract.staging-*"))
+
+
+def test_folder_manifest_refuses_a_junction_without_os_path_isjunction(tmp_path, monkeypatch):
+    """Python 3.11 has no os.path.isjunction; the manifest must still refuse a junction."""
+    if sys.platform != "win32":
+        pytest.skip("junctions are Windows only")
+    import _winapi
+
+    folder, outside = tmp_path / "folder", tmp_path / "outside"
+    (folder / "data").mkdir(parents=True)
+    outside.mkdir()
+    (outside / "x.png").write_bytes(b"x")
+    _winapi.CreateJunction(str(outside.resolve()), str(folder / "data/linked"))
+    monkeypatch.delattr(os.path, "isjunction", raising=False)
+    with pytest.raises(handoff.HandoffError, match="1 symlinks or junctions"):
+        handoff.folder_manifest(folder, {})

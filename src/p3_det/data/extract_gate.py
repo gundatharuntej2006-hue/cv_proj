@@ -16,6 +16,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 from pathlib import Path
 
 import numpy as np
@@ -34,16 +35,28 @@ def _file_sha256(path) -> str:
     return h.hexdigest()
 
 
+_MOUNT_POINT = getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", 0xA0000003)    # a Windows junction
+
+
 def _is_link(path: Path) -> bool:
+    if path.is_symlink():
+        return True
     isjunction = getattr(os.path, "isjunction", None)           # Python 3.12+; junctions are Windows only
-    return path.is_symlink() or bool(isjunction and isjunction(path))
+    if isjunction is not None:
+        return isjunction(path)
+    try:                                                         # Python 3.11: read the reparse tag directly
+        return getattr(os.lstat(path), "st_reparse_tag", 0) == _MOUNT_POINT
+    except OSError:
+        return False
 
 
 def walk_files(root: Path) -> set[Path]:
     """Every file under ``root``, without following links; refuses any symlink or junction below it."""
     files, links = set(), 0
     for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
-        links += sum(1 for name in (*dirnames, *filenames) if _is_link(Path(dirpath) / name))
+        linked = {name for name in (*dirnames, *filenames) if _is_link(Path(dirpath) / name)}
+        links += len(linked)
+        dirnames[:] = [name for name in dirnames if name not in linked]   # never walk into a link
         files.update((Path(dirpath) / name).resolve() for name in filenames)
     if links:
         raise ValueError(f"the data root holds {links} symlinks or junctions; upload real files only")
