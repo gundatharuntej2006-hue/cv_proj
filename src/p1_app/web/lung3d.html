@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- P1 dashboard: stylised 3D lungs for the Upload page. Plain WebGL 1, no libraries, no network requests.
+     An illustration only (procedural geometry): not anatomy data and not patient data. -->
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font-family: 'Segoe UI', system-ui, sans-serif; }
+  #wrap { position: relative; width: 100%; height: 100%; }
+  canvas { width: 100%; height: 100%; display: block; }
+  .hud { position: absolute; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: rgba(214, 240, 232, .78); }
+  .hud b { color: #fff; font-weight: 600; }
+  .tl { top: 14px; left: 16px; } .br { right: 16px; bottom: 12px; text-align: right; }
+  .corner { position: absolute; width: 22px; height: 22px; border: 2px solid rgba(124, 220, 196, .55); }
+  .c1 { top: 10px; left: 10px; border-right: 0; border-bottom: 0; border-radius: 8px 0 0 0; }
+  .c2 { top: 10px; right: 10px; border-left: 0; border-bottom: 0; border-radius: 0 8px 0 0; }
+  .c3 { bottom: 10px; left: 10px; border-right: 0; border-top: 0; border-radius: 0 0 0 8px; }
+  .c4 { bottom: 10px; right: 10px; border-left: 0; border-top: 0; border-radius: 0 0 8px 0; }
+  #fallback { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; }
+</style>
+</head>
+<body>
+<div id="wrap" role="img" aria-label="Stylised illustration of human lungs with the trachea and bronchi, slowly turning">
+  <canvas id="c"></canvas>
+  <div id="fallback">
+    <svg viewBox="0 0 240 240" width="70%" height="70%" aria-hidden="true">
+      <defs><radialGradient id="g" cx="50%" cy="40%" r="60%"><stop offset="0" stop-color="#ffb08f"/><stop offset="1" stop-color="#c4553b"/></radialGradient></defs>
+      <path d="M120 22v70M120 92l-26 22M120 92l26 22" stroke="#e8d6c8" stroke-width="8" stroke-linecap="round" fill="none"/>
+      <path d="M108 70c-30 4-60 40-66 98-3 30 14 46 40 42 22-3 28-22 28-48V96z" fill="url(#g)" opacity=".9"/>
+      <path d="M132 70c30 4 60 40 66 98 3 30-14 46-40 42-22-3-28-22-28-48V96z" fill="url(#g)" opacity=".9"/>
+    </svg>
+  </div>
+  <span class="corner c1"></span><span class="corner c2"></span><span class="corner c3"></span><span class="corner c4"></span>
+  <div class="hud tl"><b>Thorax</b> · 3D view</div>
+  <div class="hud br">Illustration · not patient data</div>
+</div>
+<script>
+(function () {
+  "use strict";
+  var canvas = document.getElementById("c");
+  var gl = null;
+  try { gl = canvas.getContext("webgl", { antialias: true, premultipliedAlpha: false, alpha: true }); } catch (e) { gl = null; }
+  if (!gl) { canvas.style.display = "none"; document.getElementById("fallback").style.display = "flex"; return; }
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // ------------------------------------------------------------------ small math
+  function smooth(a, b, x) { var t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); }
+  function mul(a, b) { var o = new Float32Array(16); for (var i = 0; i < 4; i++) for (var j = 0; j < 4; j++) {
+    var s = 0; for (var k = 0; k < 4; k++) s += a[k * 4 + j] * b[i * 4 + k]; o[i * 4 + j] = s; } return o; }
+  function persp(f, asp, n, fa) { var t = 1 / Math.tan(f / 2); return new Float32Array([t / asp,0,0,0, 0,t,0,0, 0,0,(fa + n) / (n - fa),-1, 0,0,2 * fa * n / (n - fa),0]); }
+  function rotY(a) { var c = Math.cos(a), s = Math.sin(a); return new Float32Array([c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1]); }
+  function rotX(a) { var c = Math.cos(a), s = Math.sin(a); return new Float32Array([1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1]); }
+  function trans(x, y, z) { return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, x,y,z,1]); }
+  var seed = 7; function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
+
+  // ------------------------------------------------------------------ geometry: lungs
+  function lung(side) {               // side = +1 right lung (viewer's left), -1 left lung
+    var U = 64, V = 48, pos = [], idx = [];
+    for (var j = 0; j <= V; j++) {
+      var v = j / V * Math.PI;
+      for (var i = 0; i <= U; i++) {
+        var u = i / U * Math.PI * 2;
+        var px = Math.sin(v) * Math.cos(u), py = Math.cos(v), pz = Math.sin(v) * Math.sin(u);
+        var k = 0.5 + 0.5 * smooth(1.0, -0.45, py);          // narrow apex, broad base
+        var x = px * 0.62 * k, y = py * 1.08, z = pz * 0.52 * k;
+        if (x * side < 0) x *= 0.42;                           // flat medial face toward the heart
+        if (side < 0 && x > 0) {                               // cardiac notch on the left lung
+          var notch = Math.exp(-Math.pow((py + 0.25) / 0.32, 2)) * smooth(-0.2, 0.6, pz + 0.3);
+          x *= 1 - 0.55 * notch;
+        }
+        if (py < 0) y += 0.34 * Math.exp(-(x * x / 0.13 + z * z / 0.09)) * smooth(0, -1, py);   // diaphragm dome
+        y += 0.05 * Math.sin(u * 3 + v * 2) * Math.sin(v);  // gentle lobar relief
+        pos.push(x + side * 0.56, y - 0.05, z);
+      }
+    }
+    for (j = 0; j < V; j++) for (i = 0; i < U; i++) {
+      var a = j * (U + 1) + i, b = a + U + 1;
+      idx.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+    return withNormals(pos, idx);
+  }
+  function withNormals(pos, idx) {
+    var nrm = new Float32Array(pos.length);
+    for (var t = 0; t < idx.length; t += 3) {
+      var a = idx[t] * 3, b = idx[t + 1] * 3, c = idx[t + 2] * 3;
+      var ux = pos[b] - pos[a], uy = pos[b + 1] - pos[a + 1], uz = pos[b + 2] - pos[a + 2];
+      var vx = pos[c] - pos[a], vy = pos[c + 1] - pos[a + 1], vz = pos[c + 2] - pos[a + 2];
+      var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      [a, b, c].forEach(function (p) { nrm[p] += nx; nrm[p + 1] += ny; nrm[p + 2] += nz; });
+    }
+    return { pos: new Float32Array(pos), nrm: nrm, idx: idx };
+  }
+  // ------------------------------------------------------------------ geometry: airway tree
+  function tubes() {
+    var pos = [], idx = [];
+    function tube(a, b, r0, r1) {
+      var dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = Math.hypot(dx, dy, dz) || 1;
+      dx /= L; dy /= L; dz /= L;
+      var ux = -dy, uy = dx, uz = 0; var ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
+      if (Math.abs(dz) > 0.95) { ux = 1; uy = 0; uz = 0; }
+      var wx = dy * uz - dz * uy, wy = dz * ux - dx * uz, wz = dx * uy - dy * ux, N = 10, base = pos.length / 3;
+      for (var e = 0; e < 2; e++) {
+        var c = e ? b : a, r = e ? r1 : r0;
+        for (var s = 0; s < N; s++) {
+          var ang = s / N * Math.PI * 2, cs = Math.cos(ang), sn = Math.sin(ang);
+          pos.push(c[0] + r * (ux * cs + wx * sn), c[1] + r * (uy * cs + wy * sn), c[2] + r * (uz * cs + wz * sn));
+        }
+      }
+      for (s = 0; s < N; s++) { var p = base + s, q = base + (s + 1) % N; idx.push(p, p + N, q, q, p + N, q + N); }
+    }
+    function branch(p, dir, len, r, depth) {
+      var e = [p[0] + dir[0] * len, p[1] + dir[1] * len, p[2] + dir[2] * len];
+      tube(p, e, r, r * 0.78);
+      if (depth === 0) return;
+      for (var k = 0; k < 2; k++) {
+        var spread = 0.55 + rnd() * 0.35, sgn = k ? 1 : -1;
+        var d = [dir[0] + sgn * spread * (0.6 + rnd() * 0.4) * (Math.abs(dir[0]) < 0.5 ? 1 : 0.5),
+                 dir[1] - 0.25 - rnd() * 0.3, dir[2] + (rnd() - 0.5) * 0.9];
+        var dl = Math.hypot(d[0], d[1], d[2]); d = [d[0] / dl, d[1] / dl, d[2] / dl];
+        branch(e, d, len * (0.68 + rnd() * 0.12), r * 0.72, depth - 1);
+      }
+    }
+    tube([0, 1.42, 0], [0, 0.55, 0], 0.085, 0.08);                       // trachea
+    branch([0, 0.55, 0], [0.62, -0.78, 0.05], 0.36, 0.07, 4);              // right main bronchus
+    branch([0, 0.55, 0], [-0.78, -0.62, 0.05], 0.4, 0.062, 4);             // left main bronchus (longer, more horizontal)
+    return withNormals(pos, idx);
+  }
+  // ------------------------------------------------------------------ geometry: particles
+  function particles(n) {
+    var a = new Float32Array(n * 4);
+    for (var i = 0; i < n; i++) {
+      var th = rnd() * Math.PI * 2, ph = Math.acos(2 * rnd() - 1), r = 1.35 + rnd() * 0.9;
+      a[i * 4] = r * Math.sin(ph) * Math.cos(th); a[i * 4 + 1] = r * Math.cos(ph) * 0.9;
+      a[i * 4 + 2] = r * Math.sin(ph) * Math.sin(th); a[i * 4 + 3] = rnd() * 6.28;
+    }
+    return a;
+  }
+
+  // ------------------------------------------------------------------ shaders
+  function prog(vs, fs) {
+    function sh(t, s) { var o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; }
+    var p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(p); return p;
+  }
+  var surf = prog(
+    "attribute vec3 p; attribute vec3 n; uniform mat4 mvp; uniform mat4 m; varying vec3 vn; varying vec3 wp;" +
+    "void main(){ wp = (m*vec4(p,1.)).xyz; vn = (m*vec4(n,0.)).xyz; gl_Position = mvp*vec4(p,1.); }",
+    "precision mediump float; varying vec3 vn; varying vec3 wp; uniform vec3 col; uniform float alpha; uniform float scan; uniform float rim;" +
+    "void main(){ vec3 N = normalize(vn); vec3 V = normalize(vec3(0.,0.,4.2) - wp); if (dot(N,V) < 0.) N = -N;" +
+    " vec3 L1 = normalize(vec3(.5,.8,.7)); vec3 L2 = normalize(vec3(-.7,-.2,.4));" +
+    " float d = max(dot(N,L1),0.)*.85 + max(dot(N,L2),0.)*.3 + .22;" +
+    " float s = pow(max(dot(reflect(-L1,N),V),0.), 24.)*.45;" +
+    " float f = pow(1. - max(dot(N,V),0.), 2.2);" +
+    " float band = exp(-pow((wp.y - scan)/.035, 2.));" +
+    " vec3 c = col*d + s + vec3(.45,.95,.85)*(f*rim) + vec3(.55,1.,.9)*band*.9;" +
+    " gl_FragColor = vec4(c, clamp(alpha + f*.35 + band*.5, 0., 1.)); }");
+  var pts = prog(
+    "attribute vec4 a; uniform mat4 mvp; uniform float t; varying float tw;" +
+    "void main(){ vec3 q = a.xyz + vec3(sin(t*.3+a.w)*.04, sin(t*.25+a.w*2.)*.06, cos(t*.3+a.w)*.04);" +
+    " gl_Position = mvp*vec4(q,1.); tw = .45 + .55*sin(t*1.3 + a.w*3.); gl_PointSize = (2.2 + 2.6*tw) * " + Math.min(window.devicePixelRatio || 1, 2).toFixed(1) + "; }",
+    "precision mediump float; varying float tw; void main(){ vec2 d = gl_PointCoord - .5; float r = dot(d,d);" +
+    " if (r > .25) discard; gl_FragColor = vec4(.55,.95,.85, (1. - r*4.)*.55*tw); }");
+
+  function buf(data, kind) { var b = gl.createBuffer(); gl.bindBuffer(kind || gl.ARRAY_BUFFER, b); gl.bufferData(kind || gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); return b; }
+  function mesh(g) { return { p: buf(g.pos), n: buf(g.nrm), i: buf(new Uint16Array(g.idx), gl.ELEMENT_ARRAY_BUFFER), count: g.idx.length }; }
+  var lungs = [mesh(lung(1)), mesh(lung(-1))], air = mesh(tubes()), P = particles(260), pbuf = buf(P);
+
+  function draw(m, mvp, model, col, alpha, scan, rim) {
+    gl.useProgram(surf);
+    var lp = gl.getAttribLocation(surf, "p"), ln = gl.getAttribLocation(surf, "n");
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.p); gl.enableVertexAttribArray(lp); gl.vertexAttribPointer(lp, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, m.n); gl.enableVertexAttribArray(ln); gl.vertexAttribPointer(ln, 3, gl.FLOAT, false, 0, 0);
+    gl.uniformMatrix4fv(gl.getUniformLocation(surf, "mvp"), false, mvp);
+    gl.uniformMatrix4fv(gl.getUniformLocation(surf, "m"), false, model);
+    gl.uniform3fv(gl.getUniformLocation(surf, "col"), col);
+    gl.uniform1f(gl.getUniformLocation(surf, "alpha"), alpha);
+    gl.uniform1f(gl.getUniformLocation(surf, "scan"), scan);
+    gl.uniform1f(gl.getUniformLocation(surf, "rim"), rim);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.i); gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0);
+  }
+
+  // ------------------------------------------------------------------ interaction + loop
+  var mx = 0, my = 0, tx = 0, ty = 0;
+  window.addEventListener("pointermove", function (e) {
+    var r = canvas.getBoundingClientRect(); tx = ((e.clientX - r.left) / r.width - .5) * 2; ty = ((e.clientY - r.top) / r.height - .5) * 2;
+  });
+  window.addEventListener("pointerleave", function () { tx = 0; ty = 0; });
+  try {   // follow the pointer over the whole dashboard, not only over this frame (same-origin component frame)
+    var host = window.frameElement;
+    window.parent.document.addEventListener("pointermove", function (e) {
+      if (!host) return; var r = host.getBoundingClientRect();
+      tx = Math.max(-1.5, Math.min(1.5, ((e.clientX - r.left) / r.width - .5) * 2));
+      ty = Math.max(-1.5, Math.min(1.5, ((e.clientY - r.top) / r.height - .5) * 2));
+    }, { passive: true });
+  } catch (e) { /* cross-origin frame: pointer inside the frame still works */ }
+
+  var visible = true;
+  if ("IntersectionObserver" in window) new IntersectionObserver(function (es) { visible = es[0].isIntersecting; }).observe(canvas);
+  var t0 = performance.now();
+  function frame(now) {
+    var w = canvas.clientWidth, h = canvas.clientHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+    if (visible || reduce) {
+      var t = reduce ? 1.2 : (now - t0) / 1000;
+      mx += (tx - mx) * .05; my += (ty - my) * .05;
+      gl.viewport(0, 0, canvas.width, canvas.height);
+      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      var model = mul(trans(0, Math.sin(t * .8) * .05, 0), mul(rotX(.12 + my * .12), rotY(Math.sin(t * .35) * .42 + mx * .3)));
+      var mvp = mul(persp(.62, w / Math.max(h, 1), .1, 20), mul(trans(0, -.08, -4.6), model));
+      var scan = -1.15 + ((t * .32) % 1) * 2.6;
+      gl.enable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(true);
+      draw(air, mvp, model, [.93, .86, .80], 1, scan, .25);                 // airways: opaque, ivory
+      gl.depthMask(false);
+      draw(lungs[0], mvp, model, [.86, .42, .34], .34, scan, 1.1);           // lungs: translucent coral
+      draw(lungs[1], mvp, model, [.86, .42, .34], .34, scan, 1.1);
+      gl.useProgram(pts); gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+      var la = gl.getAttribLocation(pts, "a");
+      gl.bindBuffer(gl.ARRAY_BUFFER, pbuf); gl.enableVertexAttribArray(la); gl.vertexAttribPointer(la, 4, gl.FLOAT, false, 0, 0);
+      gl.uniformMatrix4fv(gl.getUniformLocation(pts, "mvp"), false, mvp); gl.uniform1f(gl.getUniformLocation(pts, "t"), t);
+      gl.drawArrays(gl.POINTS, 0, P.length / 4);
+      gl.depthMask(true);
+    }
+    if (!reduce) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
