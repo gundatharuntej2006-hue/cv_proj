@@ -207,6 +207,10 @@ def test_mock_mode_still_serves_stub(setup, monkeypatch):
 def test_latency_rtx4050_under_500ms():
     if not torch.cuda.is_available():
         pytest.skip("no CUDA GPU")
+    unlocked = [name for name in ("p3_det_input_size", "p3_det_checkpoint", "p3_det_conf_threshold")
+                if json.loads((REPO / "decisions" / f"{name}.json").read_text()).get("locked") is not True]
+    if unlocked:
+        pytest.skip(f"D16-D18 not locked yet ({', '.join(unlocked)}): the latency test needs the locked detector")
     for k in ("TB_DECISIONS_DIR", "TB_DET_RUNS_DIR", "TB_DET_CHECKPOINT", "TB_DET_ALLOW_UNLOCKED", "TB_DET_DEVICE",
               "TB_MOCK"):
         os.environ.pop(k, None)

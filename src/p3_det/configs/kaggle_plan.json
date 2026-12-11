@@ -1,0 +1,41 @@
+{
+ "format": "p3_kaggle_plan_v1",
+ "note": "Assigns every P3 Kaggle training run to Part A, B or C (one person per Kaggle account, one account per part). The notebook sets only PART, STAGE and RUN_NUMBER; the arm, config and run name come from here. This file travels in the code bundle, so its hash is recorded with every run.",
+ "stage1_variant": null,
+ "stage1_variant_note": "Set by the team before the Stage 1 bundle is built, from the recorded eligible-arm list: all_arms, no_crop_arms or baseline_only. The notebook refuses while this is null.",
+ "replicate_declaration": "The baseline replicate (same seed, different account) is declared here before training as descriptive run-to-run noise evidence only. It is not part of the D24 selection rule; using it in any rule needs P4 and team approval before any arm result is seen.",
+ "arms": {
+  "baseline": {"view": "full", "clahe": "off"},
+  "full_clahe_on": {"view": "full", "clahe": "on"},
+  "lung_m0.10_clahe_off": {"view": "lung", "margin": 0.10, "clahe": "off"},
+  "lung_m0.10_clahe_on": {"view": "lung", "margin": 0.10, "clahe": "on"}
+ },
+ "configs": {"512": "dfine_512.yaml", "640": "dfine_640.yaml"},
+ "stages": {
+  "1": {
+   "all_arms": {
+    "A": [{"arm": "baseline"}, {"arm": "lung_m0.10_clahe_on"}],
+    "B": [{"arm": "full_clahe_on"}],
+    "C": [{"arm": "lung_m0.10_clahe_off"}, {"arm": "baseline", "replicate": 1}]
+   },
+   "no_crop_arms": {
+    "A": [{"arm": "baseline"}],
+    "B": [{"arm": "full_clahe_on"}],
+    "C": [{"arm": "baseline", "replicate": 1}]
+   },
+   "baseline_only": {
+    "A": [{"arm": "baseline"}],
+    "B": [],
+    "C": [{"arm": "baseline", "replicate": 1, "optional": true}]
+   }
+  },
+  "2": {
+   "finals": {
+    "A": [],
+    "B": [{"final": 640}],
+    "C": [{"final": 512}]
+   }
+  }
+ },
+ "spare_note": "Part A is the spare in Stage 2. A failed run is rerun from scratch on Part A with RERUN_OF = (part, run_number); a run never moves accounts mid-run."
+}
