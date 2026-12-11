@@ -20,6 +20,7 @@ Draft 13 (C01 v1 from the 77 reviewed pairs, the remaining pairs in v1.1): Kunal
 | Exposure CSV | The format that `scripts/p2_47_exposure_v1.py` writes | this file |
 | PSPNet weights for C05 | **Open.** This is an outside licence question (TorchXRayVision issue #205, unanswered), so the team cannot settle it alone. Until it is answered, no lung masks are built and the no-crop plan is used | this file |
 | D13 OOD margin | The `p2_48` draft rule (margin > 0, flooring). The value is locked after it has been run on C01 v1 | this file |
-| D03 thresholds | Fitted with `p4_stats.fit_triage` on C01 v1 development scores, then locked | this file |
+| D03 lung-mask sanity ranges | Set by P1 from the mask sanity run, then locked. Needed only for the crop arms, so not while the PSPNet licence is open | this file |
+| D22 temperature and D23 triage thresholds | Fitted with `p4_stats.fit_triage` (D22 on C01 v1 development scores, D23 on calibration scores), then locked | this file |
 
 Values that depend on data (D13, D03, D24, D16 and D17) are locked only after the data step that produces them. Agreeing a rule here does not stand in for its result.
