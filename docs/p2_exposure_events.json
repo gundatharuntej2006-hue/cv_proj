@@ -1,0 +1,22 @@
+[
+ {"event": "P2 heads fitted on provisional train (served global v1, regional v2, candidate v3)",
+  "model": "radino_full_clahe0_bin; radino_regional_g12_max_bin; maira2_regional_g12_max_active",
+  "source_split": "train", "kind": "trained_on",
+  "evidence": "artifacts/p2/bundle_v2_regional/bundle.json"},
+ {"event": "D08/D09/D11 selection, v2/v3 thresholds and early stopping on provisional development",
+  "model": "every P2 head on the provisional split",
+  "source_split": "development", "kind": "model_selection",
+  "evidence": "artifacts/p2/dryrun/d08_d09_sweep.json"},
+ {"event": "R12 and R19-R22: provisional calibration embedded and scored with labels",
+  "model": "regional heads and candidate v3",
+  "source_split": "calibration", "kind": "scored_with_labels",
+  "evidence": "docs/p2_c01_v0_exposure.md"},
+ {"event": "candidate v3 calibration AUROC gate (p2_39)",
+  "model": "maira2_regional_g12_max_active",
+  "source_split": "calibration", "kind": "model_selection",
+  "evidence": "artifacts/p2/bundle_v3_candidate/bundle.json"},
+ {"event": "R1 sealed rehearsal (seal rehearsal1)",
+  "model": "radino_full_clahe0_bin",
+  "source_split": "internal_test", "kind": "sealed_rehearsal",
+  "evidence": "artifacts/p2/sealed/seal_rehearsal1.json"}
+]

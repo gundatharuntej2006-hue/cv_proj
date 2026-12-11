@@ -7,20 +7,26 @@ The served bundle in artifacts/p2/bundle/ is the 2026-10-14 global head
 writes that head as a separate bundle so the serving layer can run the model the research
 is actually about. The v1 bundle is left untouched.
 
-    py -3 scripts/p2_37_build_bundle_v2.py          # -> artifacts/p2/bundle_v2_regional/
+    py -3 scripts/p2_37_build_bundle_v2.py --splits <C01 csv> --c01-sha256 <sha> --out <new dir> \
+        --fusion-from artifacts/p2/bundle_v2_regional/fusion.json [--cache <regional npz> ...]
+
+--splits and --out are required: there is no silent provisional split and no default write into the
+served bundle (artifacts/p2/bundle_v2_regional/ is refused; promote with p2_45_rerun_on_c01.py promote).
 
 Contents:
   head.npz        W [5,1,768], b [5,1]  - the five production seeds; score = mean over seeds
                   of max over regions of (x . W_s + b_s)
   bundle.json     provenance, thresholds (TBX11K development only), fusion block
-  fusion.json     logistic-regression coefficients from clinical_fusion_20261101_0330,
-                  full-data fit on Vietnam TUNE - EXPLORATORY, optional at inference
+  fusion.json     copied byte for byte from --fusion-from and hash-checked (the clinical fusion
+                  was fitted once on Vietnam TUNE and does not depend on C01, so it is not refit);
+                  EXPLORATORY, optional at inference. --no-fusion writes a bundle without it.
 
-Nothing here is read from Vietnam REPORT or TBX11K internal_test.
+Nothing here reads Vietnam data or TBX11K internal_test; a C01 whose internal_test or
+challenge_test overlaps the feature cache is refused. Errors report counts, never image IDs.
 """
-import csv
 import hashlib
 import json
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -33,50 +39,100 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import p2_32_mil_sweep as S                                         # noqa: E402
 from p2_cls import selection as SEL                                 # noqa: E402
 
-OUT = ROOT / "artifacts/p2/bundle_v2_regional"
-REG = ROOT / "artifacts/p2/regional"
-C01 = ROOT / "artifacts/p2/dryrun/provisional_c01.csv"
-FUSION = ROOT / "artifacts/clinical_fusion_20261101_0330"
-PRED = ROOT / "artifacts/active_tb_label_raydino_20261024_1254/outputs/predictions/vietnam_tune_armA.csv"
+SERVED = ROOT / "artifacts/p2/bundle_v2_regional"       # the served bundle: never a build target
+REG_CACHE = ROOT / "artifacts/p2/regional/regional_tbx11k_lungs_g12_v1.npz"
+C01 = ROOT / "artifacts/p2/dryrun/provisional_c01.csv"   # only to label a provisional-split build
 SEEDS = (17, 29, 43, 61, 79)
 TB = ("active_tb", "latent_tb", "active_latent_tb")
-CLIN = ["sex", "age_group", "c", "f", "wl", "ns", "contact", "past_tb", "dm", "dm_unknown",
-        "scan1", "scan2"]
 
 
 def sha(p):
-    return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+    h = hashlib.sha256()                           # streamed: the regional cache is ~1.5 GB
+    with open(p, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
-def main():
+def load_caches(paths):
+    """One or more regional caches (the original TBX11K train cache plus any file written by
+    p2_31b_embed_regional_missing.py). An image may appear in only one of them."""
+    ids, feats = [], []
+    for p in paths:
+        with np.load(p) as z:
+            ids += z["image_id"].astype(str).tolist()
+            feats.append(z["reg"])
+    if len(set(ids)) != len(ids):
+        raise SystemExit("%d image IDs appear in more than one cache" % (len(ids) - len(set(ids))))
+    return ids, (feats[0] if len(feats) == 1 else np.concatenate(feats))
+
+
+def copy_fusion(src, out, expected_sha=None):
+    """Copy fusion.json byte for byte and prove the copy is identical. Returns its SHA-256."""
+    src = Path(src)
+    if src.is_dir():
+        src = src / "fusion.json"
+    if not src.is_file():
+        raise SystemExit("--fusion-from: no fusion.json at %s" % src)
+    s = sha(src)
+    if expected_sha and s != expected_sha.strip().lower():
+        raise SystemExit("fusion.json SHA-256 mismatch: file is %s, expected %s" % (s, expected_sha))
+    json.loads(src.read_text(encoding="utf-8"))["features_order"]      # must be a fusion block
+    shutil.copyfile(src, out / "fusion.json")
+    if sha(out / "fusion.json") != s:
+        raise SystemExit("fusion.json copy does not match its source")
+    return s, src
+
+
+def main(argv=None):
     import argparse
     import pandas as pd
     ap = argparse.ArgumentParser(description="Build the v2 regional bundle from the cached regional features.")
-    ap.add_argument("--splits", default=str(C01), help="C01 split file (default: the provisional dry-run split)")
+    ap.add_argument("--splits", required=True, help="C01 split file (no default: name the version)")
     ap.add_argument("--c01-sha256", default=None, help="stop if the split file hash differs")
-    ap.add_argument("--out", default=str(OUT), help="bundle directory to write")
-    args = ap.parse_args()
+    ap.add_argument("--out", required=True, help="new bundle directory to write (not the served bundle)")
+    ap.add_argument("--cache", action="append", default=None,
+                    help="regional feature npz (repeatable); default: the TBX11K train+development cache")
+    fu = ap.add_mutually_exclusive_group(required=True)
+    fu.add_argument("--fusion-from", help="fusion.json (or a bundle dir) to copy into the new bundle")
+    fu.add_argument("--no-fusion", action="store_true", help="write the bundle without a fusion block")
+    ap.add_argument("--fusion-sha256", default=None, help="stop if --fusion-from's hash differs")
+    args = ap.parse_args(argv)
     out = Path(args.out)
+    if out.resolve() == SERVED.resolve():
+        raise SystemExit("refusing to build into the served bundle %s; build elsewhere and promote with "
+                         "scripts/p2_45_rerun_on_c01.py promote" % SERVED)
+    if out.exists() and any(out.iterdir()):
+        raise SystemExit("refusing to write into a non-empty directory: %s" % out)
     splits_sha = sha(args.splits)
     if args.c01_sha256 and splits_sha != args.c01_sha256.strip().lower():
         raise SystemExit("C01 SHA-256 mismatch: file is %s, expected %s" % (splits_sha, args.c01_sha256))
     t0 = time.perf_counter()
-    with np.load(REG / "regional_tbx11k_lungs_g12_v1.npz") as z:
-        tid, TX = z["image_id"].tolist(), z["reg"]
+    caches = [Path(p) for p in (args.cache or [REG_CACHE])]
+    tid, TX = load_caches(caches)
     ti = {i: k for k, i in enumerate(tid)}
     c01 = pd.read_csv(args.splits, dtype={"image_id": str})
-    assert not (set(c01[c01.split == "internal_test"].image_id) & set(tid))
+    cached = set(tid)
+    leaked = {s: len(set(c01[c01.split == s].image_id) & cached) for s in ("internal_test", "challenge_test")}
+    if any(leaked.values()):                       # an explicit stop: a bare assert vanishes under -O
+        raise SystemExit("refusing: %s images have cached regional features; the cache must not hold "
+                         "sealed images" % ", ".join("%d %s" % (n, s) for s, n in leaked.items() if n))
     if "tb_label" in c01:                          # rows without a binary label take no part
         c01 = c01[~c01.tb_label.astype(str).isin(["-1", "-1.0"])]
     c01 = c01[c01.category != "uncertain_tb"]
     need = c01[c01.split.isin(["train", "development"])].image_id
-    missing = sorted(set(need) - set(ti))
+    missing = len(set(need) - set(ti))
     if missing:
-        raise SystemExit("%d train/development images have no cached regional features (first: %s)"
-                         % (len(missing), missing[:3]))
+        raise SystemExit("%d train/development images have no cached regional features; embed them first "
+                         "(scripts/p2_31b_embed_regional_missing.py)" % missing)
     c01 = c01[c01.image_id.isin(ti)]
     tr = c01[(c01.split == "train") & c01.category.isin(TB + ("healthy",))]
     dv = c01[c01.split == "development"]
+    for name, part in (("train", tr), ("development", dv)):
+        raw = TX[[ti[i] for i in part.image_id]]
+        bad = int((~np.isfinite(raw.reshape(len(raw), -1)).all(axis=1)).sum())
+        if bad:
+            raise SystemExit("%d %s images have regional features that are not finite" % (bad, name))
     Xtr = S.repool(TX[[ti[i] for i in tr.image_id]], 12, 12)
     Xdv = S.repool(TX[[ti[i] for i in dv.image_id]], 12, 12)
     ytr = np.array([1 if c in TB else 0 for c in tr.category])
@@ -95,51 +151,18 @@ def main():
     thr90 = float(np.quantile(p_dev[ydv == 0], 0.90))
     print("dev AUC (seed mean) %.4f | thresholds: 0.70-spec %.4f, 0.90-spec %.4f" % (dev_auc, thr70, thr90))
 
-    # fusion: full-data coefficients from the CV run, plus the score standardisation
-    coefs = {}
-    for r in csv.DictReader(open(FUSION / "tables/coefficients_full_fit.csv", encoding="utf-8")):
-        if r["image_score"] == "ours" and r["model"] == "M2":
-            coefs[r["feature"]] = float(r["coef_log_odds"])
-    with open(PRED, encoding="utf-8") as fh:
-        s_tune = np.array([float(r["score_seed_mean"]) for r in csv.DictReader(fh)])
-    # the LR was fitted without an exported intercept; refit it exactly to recover it
-    from sklearn.linear_model import LogisticRegression
-    m = pd.read_csv(ROOT / "data/raw/vietnam/Lunit_Versions_-_Dryad_Data_Set.csv")
-    sp = json.loads((ROOT / "artifacts/p2/external/vietnam_tune_report_split.json").read_text(encoding="utf-8"))
-    m["pid"] = m.pid.astype(str)
-    m = m[m.pid.isin({str(i) for i in sp["tune"]})].sort_values("pid").reset_index(drop=True)
-    assert len(m) == 1352
-    with open(PRED, encoding="utf-8") as fh:
-        d = {r["pid"]: float(r["score_seed_mean"]) for r in csv.DictReader(fh)}
-    s = np.array([d[p] for p in m.pid])
-    mu, sd = float(s.mean()), float(s.std())
-    X = np.column_stack([m.sex, (m.age_group == 2).astype(float), m.c, m.f, m.wl, m.ns, m.contact,
-                         m.past_tb, (m.dm == 1).astype(float), (m.dm == 99).astype(float),
-                         (m.rad_system == 1).astype(float), (m.rad_system == 2).astype(float)]).astype(float)
-    lr = LogisticRegression(C=1.0, max_iter=1000).fit(np.column_stack([(s - mu) / sd, X]), m.xpert_result)
-    fused = {"intercept": float(lr.intercept_[0]), "image_score_std": float(lr.coef_[0][0]),
-             "score_mean": mu, "score_sd": sd,
-             "clinical": {k: float(v) for k, v in zip(CLIN, lr.coef_[0][1:])}}
-    for k, v in fused["clinical"].items():
-        assert abs(v - coefs[k]) < 5e-5, k          # audited CSV is rounded to 4 dp
-
+    # fusion: copied from the existing artifact and hash-checked; nothing about it depends on C01
     out.mkdir(parents=True, exist_ok=True)
     np.savez(out / "head.npz", W=W, b=b, seeds=np.array(SEEDS))
-    (out / "fusion.json").write_text(json.dumps({
-        "status": "EXPLORATORY - fitted on Vietnam TUNE (exposed); optional at inference",
-        "source_run": "artifacts/clinical_fusion_20261101_0330",
-        "model": "logistic regression, L2, C=1.0, on standardised image score + 12 clinical fields",
-        "cv_result": {"auroc_image_only": 0.7237, "auroc_fused": 0.7809,
-                      "delta": 0.058, "ci95": [0.030, 0.085],
-                      "prev_tb_auroc_image_only": 0.6144, "prev_tb_auroc_fused": 0.7122},
-        "features_order": ["image_score_std"] + CLIN,
-        "feature_definitions": {
-            "sex": "0/1 as in the Dryad CSV", "age_group": "1 if Dryad age_group == 2 else 0",
-            "c": "cough 0/1", "f": "fever 0/1", "wl": "weight loss 0/1", "ns": "night sweats 0/1",
-            "contact": "TB contact 0/1", "past_tb": "self-reported previous TB 0/1",
-            "dm": "1 if diabetes == 1 else 0", "dm_unknown": "1 if diabetes field == 99 else 0",
-            "scan1": "1 if scanner == 1", "scan2": "1 if scanner == 2 (scanner 3 is reference)"},
-        **fused}, indent=1), encoding="utf-8")
+    fusion = None
+    if args.fusion_from:
+        f_sha, f_src = copy_fusion(args.fusion_from, out, args.fusion_sha256)
+        fusion = {"fusion": "fusion.json (optional; EXPLORATORY; copied, not refit)",
+                  "fusion_sha256": f_sha,
+                  "fusion_copied_from": (f_src.resolve().relative_to(ROOT).as_posix()
+                                         if f_src.resolve().is_relative_to(ROOT) else f_src.name),
+                  "fusion_note": "fitted once on Vietnam TUNE image scores from an earlier run (fusion.json "
+                                 "source_run); its score_mean/score_sd standardisation was not refit for this head"}
     meta = {
         "created": time.strftime("%Y-%m-%d"), "bundle_version": 2,
         "model": {"model_id": "radino_regional_g12_max_bin", "head_type": "regional_max",
@@ -159,12 +182,14 @@ def main():
                            if Path(args.splits).resolve() == C01.resolve() else
                            {"note": "not measured for this head. The external figures in the provisional-split bundle "
                                     "belong to that head, not to this one."}),
-        "fusion": "fusion.json (optional; EXPLORATORY)",
+        **(fusion or {"fusion": None}),
+        "caches": {p.name: sha(p) for p in caches},
         "attribution": ("image logit = mean over the five seeds of each seed's max region logit. Each seed's "
                         "arg-max region is exactly that seed's decision region; when the seeds' arg-max regions "
                         "differ, the ensemble score draws on several regions, so no single region explains it "
                         "exactly"),
         "provisional": True,
+        "splits_sha256": splits_sha,
         "note": (("v2 bundle. Split is the provisional C01; " if Path(args.splits).resolve() == C01.resolve()
                   else "v2 bundle. Split file %s (sha256 %s); " % (Path(args.splits).name, splits_sha))
                  + "internal_test never read; Vietnam REPORT never read for any threshold or "
@@ -172,7 +197,8 @@ def main():
     }
     (out / "bundle.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     print("wrote %s (head %s) in %.1f s" % (out, meta["model"]["weight_sha256"][:16], time.perf_counter() - t0))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

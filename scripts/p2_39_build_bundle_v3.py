@@ -7,8 +7,15 @@ Head weights are the five seeds fitted and gated in R22
 retrained, so the bundle is the audited model. Thresholds come from TBX11K development only.
 Fusion coefficients are a full-data refit on Vietnam TUNE (exposed) of the R22 model.
 
-    py -3 scripts/p2_39_build_bundle_v3.py
+    py -3 scripts/p2_39_build_bundle_v3.py --splits artifacts/p2/dryrun/provisional_c01.csv \
+        --out artifacts/p2/bundle_v3_candidate
+
+Because the weights are copied, the bundle is only valid on the split they were trained on (the
+provisional C01). Any other split file, C01 v0 or v1 included, is refused before anything else is
+read: most of their development images sit in the provisional train split, so thresholds and AUROCs
+computed on them would be on training images. Retraining v3 is not supported here.
 """
+import argparse
 import hashlib
 import json
 import sys
@@ -24,10 +31,12 @@ from p2_cls import selection as SEL                                 # noqa: E402
 R20 = ROOT / "artifacts/multiencoder_ensemble_20261101_0600"
 R22 = ROOT / "artifacts/fusion_on_stacked_head_20261101_0800"
 R23 = ROOT / "artifacts/clinical_field_ablation_20261101_0900"
-C01 = ROOT / "artifacts/p2/dryrun/provisional_c01.csv"
+# the provisional C01 the R22 weights were trained on: the same file with CRLF (as checked out on
+# Windows, and as P2's records cite it) and with LF line endings
+TRAINED_ON_SHA256 = ("b228f85cb10093076e04bc082063800b2b306eb0d1f080ace6a95bd7d7026ca1",
+                     "9b0ad02fb8afc9ba6e4df6964d9217a974017b76e5e29b2dc68499c37957e8fe")
 VSPLIT = ROOT / "artifacts/p2/external/vietnam_tune_report_split.json"
 VCSV = ROOT / "data/raw/vietnam/Lunit_Versions_-_Dryad_Data_Set.csv"
-OUT = ROOT / "artifacts/p2/bundle_v3_candidate"
 BACKBONE = "microsoft/rad-dino-maira-2@a6132efb9268859545e9f68be18a76a6473f174a"
 SEEDS = (17, 29, 43, 61, 79)
 TB = ("active_tb", "latent_tb", "active_latent_tb")
@@ -51,14 +60,36 @@ def score(X, W, b):
     return np.mean([(X.astype(np.float32) @ W[s].T + b[s])[:, :, 0].max(1) for s in range(W.shape[0])], 0)
 
 
-def main():
+def check_split(path, expected_sha=None):
+    """Refuse any split file other than the one the copied weights were trained on."""
+    s = sha(path)
+    if expected_sha and s != expected_sha.strip().lower():
+        raise SystemExit("C01 SHA-256 mismatch: file is %s, expected %s" % (s, expected_sha))
+    if s not in TRAINED_ON_SHA256:
+        raise SystemExit("refusing: the v3 head weights are copied from R22, which was trained on the provisional "
+                         "C01 (sha256 %s...). %s (sha256 %s...) is a different split, so its development and "
+                         "calibration rows can include the head's training images and v3 is not valid on it. "
+                         "Use the v2 re-run (scripts/p2_45_rerun_on_c01.py), or retrain v3 first."
+                         % (TRAINED_ON_SHA256[0][:12], Path(path).name, s[:12]))
+    return s
+
+
+def main(argv=None):
     import pandas as pd
+    ap = argparse.ArgumentParser(description="Freeze research candidate v3 (provisional split only).")
+    ap.add_argument("--splits", required=True, help="the provisional C01 the weights were trained on")
+    ap.add_argument("--c01-sha256", default=None, help="stop if the split file hash differs")
+    ap.add_argument("--out", required=True, help="bundle directory to write")
+    a = ap.parse_args(argv)
+    splits_sha = check_split(a.splits, a.c01_sha256)
+    out = Path(a.out)
     t0 = time.perf_counter()
     with np.load(R22 / "tables/X_noNLM_head.npz") as z:
         W, b = z["W"].astype(np.float32), z["b"].astype(np.float32)
     assert W.shape == (5, 1, 768) and b.shape == (5, 1)
 
-    c01 = pd.read_csv(C01)
+    c01 = pd.read_csv(a.splits)
+    tr = c01[(c01.split == "train") & c01.category.isin(TB + ("healthy",))]
     dv = c01[c01.split == "development"]
     cal = c01[c01.split == "calibration"]
     Xdv = load_cache(R20 / "cache/regional_D2_tbx_dev_lungs_g12.npz", dv.image_id)
@@ -95,9 +126,9 @@ def main():
     lr = LogisticRegression(C=1.0, max_iter=1000).fit(np.column_stack([(s - mu) / sd, X]), y)
     clinical = {k: float(v) for k, v in zip(CLIN, lr.coef_[0][1:])}
 
-    OUT.mkdir(parents=True, exist_ok=True)
-    np.savez(OUT / "head.npz", W=W, b=b, seeds=np.array(SEEDS))
-    (OUT / "fusion.json").write_text(json.dumps({
+    out.mkdir(parents=True, exist_ok=True)
+    np.savez(out / "head.npz", W=W, b=b, seeds=np.array(SEEDS))
+    (out / "fusion.json").write_text(json.dumps({
         "status": "EXPLORATORY - fitted on Vietnam TUNE (exposed); optional at inference; "
                   "scanner columns are site calibration, not clinical context (R23)",
         "source_run": str(R22.relative_to(ROOT)).replace("\\", "/"),
@@ -126,16 +157,17 @@ def main():
                   "grid": 12, "aggregator": "max", "seeds": list(SEEDS),
                   "target": "active_tb_label (latent / obsolete TB labelled negative)",
                   "trainable_parameters": int(W.size + b.size),
-                  "weight_path": "head.npz", "weight_sha256": sha(OUT / "head.npz"),
+                  "weight_path": "head.npz", "weight_sha256": sha(out / "head.npz"),
                   "weights_copied_from": "artifacts/fusion_on_stacked_head_20261101_0800/tables/X_noNLM_head.npz"},
         "backbone": BACKBONE,
         "features": "512px lungs-masked -> 518 -> 37x37 patches -> 12x12 adaptive-avg regions, L2 per region",
-        "training_rows": {"split": "train", "n": 3241, "positives": 447,
+        "training_rows": {"split": "train", "n": int(len(tr)), "positives": int(tr.category.isin(ACTIVE).sum()),
                           "categories": list(TB) + ["healthy"], "sick_non_tb_excluded": True,
                           "nlm_included": False},
         "dev_auc": round(dev_auc_act, 4), "dev_auc_vs_tb_label": round(dev_auc_tb, 4),
         "thresholds": {"logit_at_spec_0.70": round(thr70, 4), "logit_at_spec_0.90": round(thr90, 4),
-                       "fitted_on": "TBX11K development (659), negatives = not active TB - never Vietnam, never calibration"},
+                       "fitted_on": "TBX11K development (%d), negatives = not active TB - never Vietnam, never "
+                                    "calibration" % len(dv)},
         "known_external": {"tbx11k_calibration_auroc_vs_active": round(cal_auc, 4),
                            "vietnam_tune_auroc_raw": round(tune_auc, 4),
                            "vietnam_tune_auroc_fused_cv": 0.7941,
@@ -151,10 +183,12 @@ def main():
         "provisional": True,
         "note": "Candidate for evaluation on an untouched cohort against the comparator, previous-TB as a "
                 "pre-specified subgroup. Split is the provisional C01; internal_test never read.",
+        "splits_sha256": splits_sha,
     }
-    (OUT / "bundle.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
-    print("wrote %s (head %s) in %.1f s" % (OUT, meta["model"]["weight_sha256"][:16], time.perf_counter() - t0))
+    (out / "bundle.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+    print("wrote %s (head %s) in %.1f s" % (out, meta["model"]["weight_sha256"][:16], time.perf_counter() - t0))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

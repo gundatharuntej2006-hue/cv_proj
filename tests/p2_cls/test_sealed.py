@@ -9,6 +9,8 @@ import time
 
 import pytest
 
+from tests.gate_tokens import write_gate_token
+
 from p2_cls import registry as R
 from p2_cls import sealed as S
 
@@ -52,9 +54,7 @@ def grant(setup):
     d = setup["gate"]
     d.mkdir(parents=True, exist_ok=True)
     (d / "token_internal_test.json.consumed").unlink(missing_ok=True)
-    (d / "token_internal_test.json").write_text(json.dumps(
-        {"token_id": "tok_test", "split": "internal_test", "consumed": False,
-         "consumed_at": None}), encoding="utf-8")
+    write_gate_token(d, "internal_test")
 
 
 def score(setup, *args, fresh=True, **kw):

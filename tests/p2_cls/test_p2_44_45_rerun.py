@@ -43,10 +43,11 @@ def _fixture(tmp_path, cache_ids=IDS):
     bdir.mkdir()
     np.savez(bdir / "head.npz", W=W, b=b, seeds=np.array([17, 29, 43, 61, 79]))
     h = hashlib.sha256((bdir / "head.npz").read_bytes()).hexdigest()
-    (bdir / "bundle.json").write_text(json.dumps({"model": {"model_id": "radino_regional_g12_max_bin",
-                                                           "seeds": [17, 29, 43, 61, 79], "weight_sha256": h}}))
     splits = tmp_path / "c01.csv"
     pd.DataFrame({"image_id": IDS, "split": SPLIT, "category": ["healthy"] * 7}).to_csv(splits, index=False)
+    (bdir / "bundle.json").write_text(json.dumps({"model": {"model_id": "radino_regional_g12_max_bin",
+                                                           "seeds": [17, 29, 43, 61, 79], "weight_sha256": h},
+                                                 "splits_sha256": hashlib.sha256(splits.read_bytes()).hexdigest()}))
     return cache, bdir, splits, reg, W, b
 
 
@@ -79,7 +80,7 @@ def test_sealed_and_calibration_guards(tmp_path):
 
 
 def test_missing_cache_and_tampered_head_stop(tmp_path):
-    cache, bdir, splits, *_ = _fixture(tmp_path, cache_ids=IDS[:3] + ["zz"] * 4)
+    cache, bdir, splits, *_ = _fixture(tmp_path, cache_ids=IDS[:3] + ["z1", "z2", "z3", "z4"])
     with pytest.raises(SystemExit):                          # tb2 is not cached
         E.export(bdir, splits, "development", tmp_path / "o.parquet", [cache])
     second = tmp_path / "second"
@@ -94,26 +95,29 @@ def test_missing_cache_and_tampered_head_stop(tmp_path):
 
 def test_rerun_checks_hash_and_refuses_existing_output(tmp_path, capsys):
     splits = tmp_path / "c01.csv"
-    splits.write_text("image_id,split\nh1,train\n")
+    splits.write_text("image_id,split,split_version\nh1,train,v1\n")
     good = hashlib.sha256(splits.read_bytes()).hexdigest()
     with pytest.raises(SystemExit):
         R.main(["--splits", str(splits), "--c01-sha256", "0" * 64, "--out-dir", str(tmp_path / "o")])
-    assert R.main(["--splits", str(splits), "--c01-sha256", good, "--out-dir", str(tmp_path / "o"), "--dry-run"]) == 0
+    assert R.main(["--splits", str(splits), "--c01-sha256", good, "--out-dir", str(tmp_path / "o"), "--dry-run",
+                   "--skip-d13"]) == 0
     printed = capsys.readouterr().out
     assert "d08_d09_sweep" in printed and "bundle_v2" in printed and "c08_development" in printed
     busy = tmp_path / "busy"
     busy.mkdir()
     (busy / "x").write_text("x")
     with pytest.raises(SystemExit):
-        R.main(["--splits", str(splits), "--c01-sha256", good, "--out-dir", str(busy)])
+        R.main(["--splits", str(splits), "--c01-sha256", good, "--out-dir", str(busy), "--skip-d13"])
 
 
 def test_plan_paths_are_absolute(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)                              # a relative --out-dir must not land in the repo
     splits = tmp_path / "c01.csv"
-    splits.write_text("image_id,split\nh1,train\n")
+    splits.write_text("image_id,split,split_version\nh1,train,v1\n")
     out = Path("rel_out").resolve()
-    for _, cmd in R.plan(str(splits.resolve()), "a" * 64, out, 10, False):
+    (tmp_path / R.EMB_DIR).mkdir(parents=True)
+    np.savez(tmp_path / R.EMB_DIR / R.C04_EMB, emb=np.zeros((1, 2)), preproc_version=np.array("v1"))
+    for _, cmd in R.plan(str(splits.resolve()), "a" * 64, out, 10, False, cache_root=Path(".")):
         for flag in ("--splits", "--out", "--bundle"):
             if flag in cmd:
                 assert Path(cmd[cmd.index(flag) + 1]).is_absolute()
@@ -122,12 +126,28 @@ def test_plan_paths_are_absolute(tmp_path, monkeypatch):
 
 def test_failed_step_stops_without_manifest(tmp_path, monkeypatch):
     splits = tmp_path / "c01.csv"
-    splits.write_text("image_id,split\nh1,train\n")
+    splits.write_text("image_id,split,split_version\nh1,train,v1\n")
     good = hashlib.sha256(splits.read_bytes()).hexdigest()
 
     class Done:
         returncode = 1
+    monkeypatch.setattr(R, "inputs_of", lambda steps: [])     # reach the step runner without real caches
     monkeypatch.setattr(R.subprocess, "run", lambda *a, **k: Done())
     with pytest.raises(SystemExit):
-        R.main(["--splits", str(splits), "--c01-sha256", good + "  ", "--out-dir", str(tmp_path / "o")])
+        R.main(["--splits", str(splits), "--c01-sha256", good + "  ", "--out-dir", str(tmp_path / "o"),
+                "--skip-d13"])
     assert not (tmp_path / "o" / "rerun_manifest.json").exists()
+
+
+def test_overlapping_caches_are_refused_with_a_count(tmp_path, capsys):
+    cache, bdir, splits, reg, W, b = _fixture(tmp_path)
+    extra = tmp_path / "extra.npz"                            # repeats two IDs with other features
+    np.savez(extra, image_id=np.array(IDS[:2]), reg=np.zeros((2, 144, 16), np.float16))
+    with pytest.raises(SystemExit) as e:
+        E.load_cache([cache, extra])
+    assert "2 image IDs appear in more than one cache" in str(e.value.code)
+    for i in IDS:
+        assert i not in str(e.value.code)
+    with pytest.raises(SystemExit):
+        E.export(bdir, splits, "development", tmp_path / "c08.parquet", [cache, extra])
+    assert not (tmp_path / "c08.parquet").exists()

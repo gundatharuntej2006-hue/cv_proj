@@ -16,6 +16,8 @@ __pycache__/
 *.key
 .tb_seal_key*
 artifacts/p2/sealed/gate_*.json
+# P4 gate tokens and the issuance audit (gate_audit.jsonl) stay local
+artifacts/p4/gate/
 
 # P2 2026-11-01: feature caches and masked PNGs stay local; the small inference heads are tracked
 artifacts/**/cache/
