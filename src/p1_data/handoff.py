@@ -46,6 +46,7 @@ import io
 import json
 import os
 import shutil
+import stat
 import sys
 import uuid
 from pathlib import Path
@@ -107,9 +108,19 @@ def _built_from(entry: dict) -> list:
     return refs
 
 
+_MOUNT_POINT = getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", 0xA0000003)    # a Windows junction
+
+
 def _is_link(path: Path) -> bool:
+    if path.is_symlink():
+        return True
     isjunction = getattr(os.path, "isjunction", None)           # Python 3.12+; junctions are Windows only
-    return path.is_symlink() or bool(isjunction and isjunction(path))
+    if isjunction is not None:
+        return isjunction(path)
+    try:                                                         # Python 3.11: read the reparse tag directly
+        return getattr(os.lstat(path), "st_reparse_tag", 0) == _MOUNT_POINT
+    except OSError:
+        return False
 
 
 def folder_files(folder: Path) -> dict[str, Path]:
@@ -117,7 +128,9 @@ def folder_files(folder: Path) -> dict[str, Path]:
     following links; refuses any symlink or junction below ``folder``."""
     files, links = {}, 0
     for dirpath, dirnames, filenames in os.walk(folder, followlinks=False):
-        links += sum(1 for name in (*dirnames, *filenames) if _is_link(Path(dirpath) / name))
+        linked = {name for name in (*dirnames, *filenames) if _is_link(Path(dirpath) / name)}
+        links += len(linked)
+        dirnames[:] = [name for name in dirnames if name not in linked]   # never walk into a link
         for name in filenames:
             rel = (Path(dirpath) / name).relative_to(folder).as_posix()
             if rel != FOLDER_MANIFEST:
