@@ -23,4 +23,6 @@ Draft 13 (C01 v1 from the 77 reviewed pairs, the remaining pairs in v1.1): Kunal
 | D03 lung-mask sanity ranges | Set by P1 from the mask sanity run, then locked. Needed only for the crop arms, so not while the PSPNet licence is open | this file |
 | D22 temperature and D23 triage thresholds | Fitted with `p4_stats.fit_triage` (D22 on C01 v1 development scores, D23 on calibration scores), then locked | this file |
 
+**C01 v1 by conservative exclusion (all four, 2026-12-11).** To start training now, C01 v1 is built without waiting for the visual review: `scripts/p1_conservative_ledgers.py` sets every unreviewed pair that touches development, calibration or internal_test to `DUPLICATE`, so its later-split image is excluded and nothing can leak into evaluation. Those pairs stay `NOT_STARTED` and their comments say they were not visually reviewed; train-only pairs stay `PENDING` for C01 v1.1. The cost is a smaller evaluation set, reported as such. The batch-01 review is paused; it can still run later as a check of how many excluded pairs were real duplicates, but it cannot bring excluded evaluation images back (v1.1 may change only train rows).
+
 Values that depend on data (D13, D03, D24, D16 and D17) are locked only after the data step that produces them. Agreeing a rule here does not stand in for its result.
