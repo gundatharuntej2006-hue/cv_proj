@@ -316,6 +316,7 @@ section[data-testid="stSidebar"] .stButton button:focus-visible { outline: 2px s
 [class*="st-key-tb-row-"]:hover .tb-row { background: rgba(238, 243, 238, .8); transform: translateX(3px); }
 [class*="st-key-tb-row-"]:hover .chev { transform: translateX(4px); color: var(--tb-primary); }
 [class*="st-key-tb-row-"] .stButton { position: absolute; inset: 0; z-index: 3; }
+[class*="st-key-tb-row-"] [data-testid="stElementContainer"]:has(> .stButton) { position: static; }
 [class*="st-key-tb-row-"] .stButton button { width: 100%; height: 100%; opacity: 0; border-radius: 0; }
 [class*="st-key-tb-row-"] .stButton button:focus-visible { opacity: 1; background: transparent; outline: 2px solid var(--tb-primary);
   outline-offset: -2px; color: transparent; }
