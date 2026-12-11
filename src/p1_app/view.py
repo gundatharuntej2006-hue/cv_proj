@@ -27,19 +27,20 @@ VERDICTS = {
 }
 
 
-# Category colours: muted red (TB), amber (Refer), soft green (Not TB), neutral grey (no verdict). Always
-# shown with an icon and a text label, so the category never depends on colour alone. Order = worklist
-# priority. `color` marks shapes and borders; text uses `ink` (>= 4.5:1 on white and on `tint`).
+# Category colours (emerald / ivory theme): coral (TB), amber (Refer), natural green (Not TB), slate (no verdict).
+# Always shown with a text label, so the category never depends on colour alone. Order = worklist
+# priority. `color` marks dots, bars, rings and markers; text uses `ink` (>= 4.5:1 on white and on `tint`).
 STATUS = {
-    "TB": {"label": "TB", "icon": "▲", "color": "#c0453f", "ink": "#9b2c2c", "tint": "#fbeceb",
-           "line": "#efc5c2", "priority": 0, "key": "tb", "badge": "\U0001f534"},
-    "REFER": {"label": "Refer", "icon": "◆", "color": "#d69e2e", "ink": "#7a4b00", "tint": "#fdf3dc",
-              "line": "#f1d9a6", "priority": 1, "key": "refer", "badge": "\U0001f7e1"},
-    "NOT_TB": {"label": "Not TB", "icon": "●", "color": "#3f9a62", "ink": "#1e6b41", "tint": "#e6f4ec",
-               "line": "#bfe0cb", "priority": 2, "key": "nottb", "badge": "\U0001f7e2"},
+    "TB": {"label": "TB", "icon": "▲", "color": "#e2583e", "ink": "#9c2f19", "tint": "#fde7df",
+           "line": "#f7c3b3", "priority": 0, "key": "tb", "badge": "\U0001f534", "note": "High priority"},
+    "REFER": {"label": "Refer", "icon": "◆", "color": "#e0a21b", "ink": "#7a4a05", "tint": "#fcf0d0",
+              "line": "#f3d88f", "priority": 1, "key": "refer", "badge": "\U0001f7e1",
+              "note": "Needs expert review"},
+    "NOT_TB": {"label": "Not TB", "icon": "●", "color": "#3f9d5a", "ink": "#1f5f33", "tint": "#e1f1e3",
+               "line": "#b5dcbd", "priority": 2, "key": "nottb", "badge": "\U0001f7e2", "note": "Screened out"},
 }
-NOT_ANALYSED = {"label": "Not analysed", "icon": "○", "color": "#9aa0a8", "ink": "#4a5568", "tint": "#efeee9",
-                "line": "#dcd9d1", "priority": 3, "key": "none", "badge": "⚪"}
+NOT_ANALYSED = {"label": "Not analysed", "icon": "○", "color": "#7b8494", "ink": "#3f4655", "tint": "#eceef0",
+                "line": "#d6dae1", "priority": 3, "key": "none", "badge": "⚪", "note": "Rejected or unreadable"}
 STATUS_LABELS = {"UNREADABLE": "Unreadable", "REJECTED_GATE": "Rejected by gate", "ANALYSED": "Analysed"}
 
 
@@ -52,6 +53,7 @@ class CaseView:
     details: list[str] = field(default_factory=list)
     boxes: list[dict[str, object]] = field(default_factory=list)
     overlay_path: str | None = None
+    heatmap_path: str | None = None     # explanation heatmap as returned (image or .npy array)
     provenance: dict[str, str] = field(default_factory=dict)
     timing_ms: dict[str, int] = field(default_factory=dict)
     disclaimer: str = DISCLAIMER_TEXT
@@ -212,7 +214,9 @@ def summarise(result: CaseResult) -> CaseView:
                        f"at confidence >= {result.detector.conf_threshold:.2f}")
         boxes = [{"xyxy": list(b.xyxy), "score": round(float(b.score), 3)} for b in result.detector.boxes]
     overlay = result.explainability.overlay_path if result.explainability is not None else None
+    heatmap = result.explainability.heatmap_path if result.explainability is not None else None
     return CaseView(level=level, headline=headline, details=details, boxes=boxes, overlay_path=overlay,
+                    heatmap_path=heatmap,
                     category=triage.category_final if known else None,
                     probability=result.classifier.p_tb_cal if result.classifier is not None else None,
                     thresholds=(triage.t_lower, triage.t_upper),

@@ -121,64 +121,82 @@ def test_dashboard_page_renders_with_the_not_reviewed_banner():
     assert not app.exception
     shown = " ".join(m.value for m in app.markdown)
     assert view.NOT_REVIEWED_BANNER in shown and "Not for clinical or study use" in shown
-    assert "Upload chest radiographs" in shown
+    assert "Add chest X-rays" in shown and "Upload chest radiographs" in shown
+    assert app.session_state["page"] == "upload"
+    results_nav = next(b for b in app.button if b.key == "go-results")
+    assert results_nav.disabled  # nothing to show until a case is analysed
 
 
-def test_batch_upload_builds_a_worklist_and_case_card(monkeypatch):
-    """Headless run with R4 replaced by a fake: tiles, worklist order and the case card render."""
-    from pathlib import Path
+def _batch_script():
+    import io
+
+    import numpy as np
+    from PIL import Image
+    from streamlit.runtime.uploaded_file_manager import UploadedFile, UploadedFileRec
+
+    import p1_app.dashboard as d
+    from tbcore.enums import CaseStatus
+    from tbcore.schemas import (CaseResult, ClassifierBlock, DetectorBlock, InputBlock, TriageBlock,
+                                VersionsBlock)
+
+    def fake(path):
+        n = len(open(path, "rb").read())
+        p = {0: 0.9, 1: 0.5, 2: 0.1}.get(n % 3)
+        cat = "TB" if p > 0.8 else "REFER" if p > 0.2 else "NOT_TB"
+        return CaseResult(case_id=f"c{n}", input=InputBlock(), versions=VersionsBlock(),
+                          classifier=ClassifierBlock(model_id="m", p_tb_raw=p, p_tb_cal=p),
+                          detector=DetectorBlock(model_id="det"),
+                          triage=TriageBlock(t_lower=0.2, t_upper=0.8, category_pre_link=cat,
+                                             category_final=cat))
+
+    def png(size):
+        buf = io.BytesIO()
+        Image.fromarray(np.zeros((size, size), dtype="uint8")).save(buf, format="PNG")
+        return buf.getvalue()
+
+    files = []
+    for i, size in enumerate((40, 41, 42, 43, 44, 45)):
+        data = png(size)
+        files.append(UploadedFile(UploadedFileRec(file_id=str(i), name=f"f{i}.png", type="image/png",
+                                                  data=data), None))
+    saved = d.run_case, d.uploader
+    d.run_case, d.uploader = fake, lambda: files
+    try:
+        d.main()
+    finally:
+        d.run_case, d.uploader = saved
+
+
+def test_batch_upload_builds_a_worklist_then_opens_a_case():
+    """Headless run with R4 replaced by a fake: upload -> Results (counts, strip, worklist) -> Case."""
+    import re
     from streamlit.testing.v1 import AppTest
 
-    def script():
-        import io
-
-        import numpy as np
-        from PIL import Image
-        from streamlit.runtime.uploaded_file_manager import UploadedFile, UploadedFileRec
-
-        import p1_app.dashboard as d
-        from tbcore.enums import CaseStatus
-        from tbcore.schemas import (CaseResult, ClassifierBlock, DetectorBlock, InputBlock, TriageBlock,
-                                    VersionsBlock)
-
-        def fake(path):
-            n = len(open(path, "rb").read())
-            p = {0: 0.9, 1: 0.5, 2: 0.1}.get(n % 3)
-            cat = "TB" if p > 0.8 else "REFER" if p > 0.2 else "NOT_TB"
-            return CaseResult(case_id=f"c{n}", input=InputBlock(), versions=VersionsBlock(),
-                              classifier=ClassifierBlock(model_id="m", p_tb_raw=p, p_tb_cal=p),
-                              detector=DetectorBlock(model_id="det"),
-                              triage=TriageBlock(t_lower=0.2, t_upper=0.8, category_pre_link=cat,
-                                                 category_final=cat))
-
-        def png(size):
-            buf = io.BytesIO()
-            Image.fromarray(np.zeros((size, size), dtype="uint8")).save(buf, format="PNG")
-            return buf.getvalue()
-
-        files = []
-        for i, size in enumerate((40, 41, 42, 43, 44, 45)):
-            data = png(size)
-            files.append(UploadedFile(UploadedFileRec(file_id=str(i), name=f"f{i}.png", type="image/png",
-                                                      data=data), None))
-        saved = d.run_case, d.uploader
-        d.run_case, d.uploader = fake, lambda: files
-        try:
-            d.main()
-        finally:
-            d.run_case, d.uploader = saved
-
-    app = AppTest.from_function(script, default_timeout=120)
+    app = AppTest.from_function(_batch_script, default_timeout=120)
     app.run()
     assert not app.exception
+    assert app.session_state["page"] == "results"
     shown = " ".join(m.value for m in app.markdown)
-    assert 'class="tb-tiles"' in shown and "tb-verdict" in shown and 'class="tb-trace"' in shown
-    import re
-    order = re.findall(r'<tr data-priority="(\w+)"', shown)
+    assert 'class="tb-counts' in shown and 'class="tb-strip"' in shown and "Research prototype" in shown
+    order = re.findall(r'<div class="tb-row[^"]*" data-priority="(\w+)"', shown)
     assert len(order) == 6 and order == sorted(order, key=["tb", "refer", "nottb"].index)
-    assert shown.count("class=is-selected") == 1 and '<tr data-priority="tb" class=is-selected' in shown
-    assert 'aria-label="Workflow"' in shown and "Not for clinical or study use" in shown
-    assert len(app.selectbox) == 1 and app.selectbox[0].label == "Open case"
+    assert "slider" not in shown.lower()
+
+    first = next(b for b in app.button if b.key and b.key.startswith("open-"))
+    first.click().run()
+    assert not app.exception and app.session_state["page"] == "case"
+    shown = " ".join(m.value for m in app.markdown)
+    assert "tb-verdict" in shown and 'class="tb-trace"' in shown and 'aria-label="Workflow"' in shown
+    assert "Case 1 of 6" in shown and 'aria-label="Key findings"' in shown
+    assert next(b for b in app.button if b.key == "prev").disabled
+
+    next(b for b in app.button if b.key == "next").click().run()
+    assert "Case 2 of 6" in " ".join(m.value for m in app.markdown)
+
+    next(b for b in app.button if b.key == "go-about").click().run()
+    shown = " ".join(m.value for m in app.markdown)
+    assert app.session_state["page"] == "about" and "Review status" in shown
+    assert "0.20" in shown and "0.80" in shown  # thresholds exactly as returned by R4
 
 
 def test_worklist_puts_the_most_urgent_first_and_counts_every_case():
@@ -263,7 +281,8 @@ def test_thresholds_are_shown_only_as_returned():
 def test_page_escapes_file_names_and_keeps_text_contrast():
     from p1_app import dashboard
     v = summarise(analysed("REFER"))
-    html_ = dashboard.worklist_table(view.worklist([("<img src=x onerror=1>.png", v)]), [v])
+    row = view.worklist([("<img src=x onerror=1>.png", v)])[0]
+    html_ = dashboard.worklist_row(row, v)
     assert "<img src=x" not in html_ and "&lt;img src=x onerror=1&gt;.png" in html_
     for style in [*view.STATUS.values(), view.NOT_ANALYSED]:
         assert _contrast(style["ink"], style["tint"]) >= 4.5 and _contrast(style["ink"], "#ffffff") >= 4.5
@@ -278,30 +297,64 @@ def _contrast(a, b):
     return (hi + 0.05) / (lo + 0.05)
 
 
-def test_selected_row_is_highlighted_and_bars_use_category_colours():
+def test_selected_row_is_highlighted_and_marks_use_category_colours():
     from p1_app import dashboard
     tb, nt = summarise(analysed("TB")), summarise(analysed("NOT_TB"))
     rows = view.worklist([("a.png", nt), ("b.png", tb)])
-    html_ = dashboard.worklist_table(rows, [nt, tb], selected=1)
-    assert html_.count("is-selected") == 1 and 'data-priority="nottb" class=is-selected' in html_
-    assert f'--bar-c:{view.STATUS["TB"]["color"]}' in html_ and f'--bar-c:{view.STATUS["NOT_TB"]["color"]}' in html_
-    assert "is-selected" not in dashboard.worklist_table(rows, [nt, tb])
+    plain = dashboard.worklist_row(rows[1], nt)
+    picked = dashboard.worklist_row(rows[1], nt, selected=True)
+    assert "is-selected" not in plain and 'class="tb-row is-selected" data-priority="nottb"' in picked
+    assert 'aria-current="true"' in picked
+    strip = dashboard.batch_strip([nt, tb])
+    assert f'--c:{view.STATUS["TB"]["color"]}' in strip and f'--c:{view.STATUS["NOT_TB"]["color"]}' in strip
+    assert "Nothing to plot yet" in dashboard.batch_strip([summarise(case(CaseStatus.UNREADABLE))])
 
 
-def test_sidebar_illustration_is_a_local_asset_or_a_labelled_placeholder(tmp_path, monkeypatch):
+def test_no_verdict_case_shows_why_and_no_probability():
     from p1_app import dashboard
-    monkeypatch.setattr(dashboard, "ASSET_DIR", tmp_path)
-    missing = dashboard.anatomy_html()
-    assert "is-missing" in missing and "sidebar_lungs.png" in missing and "<img" not in missing
-    (tmp_path / "sidebar_lungs.png").write_bytes(b"\x89PNG fake")
-    shown = dashboard.anatomy_html()
-    assert '<img src="data:image/png;base64,' in shown and "http" not in shown and 'alt="' in shown
+    v = summarise(case(CaseStatus.REJECTED_GATE, gate=GateBlock(gate_pass=False, ood_score=0.5,
+                                                                ood_threshold=0.241)))
+    card = dashboard.verdict_card(v)
+    assert "Rejected by gate" in card and "%" not in card and "tb-meter" not in card
+    assert "No verdict" in dashboard.workflow_card(1, v)
 
 
 def test_loading_card_shows_progress_but_no_result_values():
     from p1_app import dashboard
     card = dashboard.loading_card(3)
-    assert 'role="status"' in card and "Analysing 3 radiographs" in card
+    assert 'role="status"' in card and 'aria-busy="true"' in card and "Analysing 3 radiographs" in card
     assert all(t not in card.lower() for t in ("probability", "tb:", "lesion(s)", "refer", "not tb"))
-    assert 'aria-busy="true"' in dashboard.process(3, None, True) and "is-running" in dashboard.process(3, None, True)
-    assert "is-running" not in dashboard.process(0, None, False)
+
+
+def test_probability_ring_marks_the_locked_thresholds_as_returned():
+    from p1_app import dashboard
+    v = summarise(analysed("TB"))
+    card = dashboard.verdict_card(v)
+    assert 'class="tb-ring"' in card and card.count('class="tick"') == 2
+    assert f"{v.probability * 100:.1f}%" in card
+    assert f"locked thresholds {v.thresholds[0]:.2f} and {v.thresholds[1]:.2f}" in card
+    assert 'data-priority="tb"' in card
+
+
+def test_heatmap_path_is_passed_through_and_read_only_when_valid(tmp_path):
+    from p1_app import dashboard
+    r = analysed("TB")
+    r.explainability = ExplainabilityBlock(heatmap_path="cam.npy", overlay_path="x.png")
+    assert summarise(r).heatmap_path == "cam.npy"
+    good, bad = tmp_path / "cam.npy", tmp_path / "bad.npy"
+    np.save(good, np.outer(np.arange(8.0), np.arange(8.0)))
+    np.save(bad, np.zeros((2, 3, 4, 5)))
+    img = dashboard.heatmap_image(str(good))
+    assert img is not None and img.size == (8, 8)
+    assert dashboard.heatmap_image(str(bad)) is None
+    assert dashboard.heatmap_image(str(tmp_path / "missing.npy")) is None
+
+
+def test_processing_view_shows_the_file_but_never_a_finished_stage():
+    from p1_app import dashboard
+    buf = __import__("io").BytesIO()
+    Image.new("L", (32, 32), 128).save(buf, format="PNG")
+    card = dashboard.loading_card(2, (1, "a<b>.png", buf.getvalue()))
+    assert "File 1 of 2" in card and "a&lt;b&gt;.png" in card and "<b>.png" not in card
+    assert "is-done" not in card and "data:image/png;base64," in card
+    assert all(t not in card.lower() for t in ("probability", "tb:", "refer", "not tb"))

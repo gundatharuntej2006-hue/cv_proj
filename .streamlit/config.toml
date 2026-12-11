@@ -1,13 +1,14 @@
-# P1 dashboard (src/p1_app/dashboard.py) theme. Read when Streamlit is started from the repository root.
+# P1 dashboard (src/p1_app/dashboard.py) theme: deep emerald navigation, warm ivory surfaces.
+# Read when Streamlit is started from the repository root.
 # Fonts are local system stacks only: the app makes no requests to font services, so it works offline.
 [theme]
 base = "light"
-primaryColor = "#0f766e"
-backgroundColor = "#f5f6f8"
-secondaryBackgroundColor = "#f9fafb"
-textColor = "#13233a"
-linkColor = "#0f766e"
-borderColor = "#e2e6ec"
+primaryColor = "#136f5f"
+backgroundColor = "#f6f2e9"
+secondaryBackgroundColor = "#e6efe9"
+textColor = "#18302b"
+linkColor = "#136f5f"
+borderColor = "#e4ddcd"
 showWidgetBorder = true
 baseRadius = "10px"
 buttonRadius = "10px"
@@ -16,11 +17,11 @@ headingFont = "'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system
 codeFont = "'Cascadia Mono', 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace"
 
 [theme.sidebar]
-backgroundColor = "#ffffff"
-secondaryBackgroundColor = "#f5f6f8"
-textColor = "#13233a"
-borderColor = "#e2e6ec"
-primaryColor = "#0f766e"
+backgroundColor = "#0b3a31"
+secondaryBackgroundColor = "#17493f"
+textColor = "#e6f2ef"
+borderColor = "#1f5249"
+primaryColor = "#f08a4b"
 
 [browser]
 gatherUsageStats = false

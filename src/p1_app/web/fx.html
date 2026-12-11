@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"></head><body>
+<!-- P1 dashboard micro-interactions, installed once into the dashboard page from this same-origin component frame:
+     - cards marked .tb-tilt lean slightly toward the pointer (perspective tilt) and lift;
+     - the page background lighting follows the pointer (CSS variables --tb-mx / --tb-my).
+     Purely visual: no data, no network requests. Skipped when the user prefers reduced motion. -->
+<script>
+(function () {
+  "use strict";
+  var win, doc;
+  try { win = window.parent; doc = win.document; } catch (e) { return; }
+  if (!doc || win.__tbFx) return;
+  win.__tbFx = true;
+  if (win.matchMedia && win.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  var root = doc.documentElement, raf = 0, lastX = 0, lastY = 0, active = null;
+  function paint() {
+    raf = 0;
+    root.style.setProperty("--tb-mx", (lastX / win.innerWidth - .5).toFixed(3));
+    root.style.setProperty("--tb-my", (lastY / win.innerHeight - .5).toFixed(3));
+    if (active) {
+      var r = active.getBoundingClientRect();
+      var px = (lastX - r.left) / r.width - .5, py = (lastY - r.top) / r.height - .5;
+      active.style.transform = "perspective(1000px) rotateX(" + (-py * 4).toFixed(2) + "deg) rotateY(" +
+        (px * 5).toFixed(2) + "deg) translateY(-3px)";
+      active.style.setProperty("--tb-gx", ((px + .5) * 100).toFixed(1) + "%");
+      active.style.setProperty("--tb-gy", ((py + .5) * 100).toFixed(1) + "%");
+    }
+  }
+  doc.addEventListener("pointermove", function (e) {
+    lastX = e.clientX; lastY = e.clientY;
+    var card = e.target && e.target.closest ? e.target.closest(".tb-tilt") : null;
+    if (card !== active) { if (active) active.style.transform = ""; active = card; }
+    if (!raf) raf = win.requestAnimationFrame(paint);
+  }, { passive: true });
+  doc.addEventListener("pointerleave", function () { if (active) active.style.transform = ""; active = null; });
+})();
+</script>
+</body></html>
