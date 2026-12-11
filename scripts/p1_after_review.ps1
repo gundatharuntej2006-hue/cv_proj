@@ -51,7 +51,7 @@ param(
     [string]$ReleaseId = "tbx11k-r1",
     [string]$WeightsDir,      # folder with pspnet_chestxray_best_model_4.pth (default: TorchXRayVision cache)
     [int]$MaskThreads = 1,
-    [string]$BuildParts = "D:\tb-prep-overnight\kaggle_parts\build_parts.py",
+    [Parameter(Mandatory = $true)][string]$BuildParts,    # build_parts.py from the Kaggle training zip
     [string]$ZipOut,          # build_parts.py --out (default: its own out\ folder)
     [string]$Python           # python.exe to use (default: the one "py -3" starts)
 )

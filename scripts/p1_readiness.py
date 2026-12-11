@@ -166,7 +166,7 @@ def check_models(weights_dir: Path) -> None:
         add("GPU (torch.cuda)", True, "MISSING", "torch not installed")
 
 
-def check_env(repo: Path, min_free_gb: float) -> None:
+def check_env(repo: Path, min_free_gb: float, root: Path) -> None:
     sys.path.insert(0, str(repo / "src"))
     failed = []
     for name in ("c01_v1", "p107_record", "make_store", "make_masks", "lung_roi", "make_boxes", "release",
@@ -178,8 +178,8 @@ def check_env(repo: Path, min_free_gb: float) -> None:
     add("P1 modules import", True, "FAIL" if failed else "PASS",
         ("failed: " + ", ".join(failed)) if failed else f"from {repo / 'src'}")
     add("Python", False, "PASS", f"{sys.version.split()[0]} (pyproject asks for 3.11; the tests pass on this one)")
-    free = shutil.disk_usage("D:\\" if os.name == "nt" else "/").free / 1e9
-    add("Free disk on D:", True, "PASS" if free >= min_free_gb else "FAIL",
+    free = shutil.disk_usage(root.anchor or "/").free / 1e9        # the drive that holds the project root
+    add(f"Free disk on {root.anchor or '/'}", True, "PASS" if free >= min_free_gb else "FAIL",
         f"{free:.1f} GB free; need about {min_free_gb:.0f} GB (C04 v1 + CLAHE, masks, extract, upload zip)")
 
 
@@ -201,7 +201,7 @@ def main(argv: list[str] | None = None) -> int:
     check_review(args.repo)
     check_sanity(args.repo)
     check_models(args.weights_dir)
-    check_env(args.repo, args.min_free_gb)
+    check_env(args.repo, args.min_free_gb, root)
 
     width = max(len(r[0]) for r in rows)
     lines = ["P1 readiness check (read-only, counts only, no image or pair IDs)", f"project root: {root}",

@@ -1,7 +1,7 @@
 {
  "format": "p3_kaggle_plan_v1",
  "note": "Assigns every P3 Kaggle training run to Part A, B or C (one person per Kaggle account, one account per part). The notebook sets only PART, STAGE and RUN_NUMBER; the arm, config and run name come from here. This file travels in the code bundle, so its hash is recorded with every run.",
- "stage1_variant": "all_arms",
+ "stage1_variant": "no_crop_arms",
  "stage1_variant_note": "Set by the team before the Stage 1 bundle is built, from the recorded eligible-arm list: all_arms, no_crop_arms or baseline_only. The notebook refuses while this is null.",
  "replicate_declaration": "The baseline replicate (same seed, different account) is declared here before training as descriptive run-to-run noise evidence only. It is not part of the D24 selection rule; using it in any rule needs P4 and team approval before any arm result is seen.",
  "arms": {

@@ -66,7 +66,7 @@ def test_plan_assigns_every_run_to_one_part_as_designed(tmp_path):
 def test_plan_refuses_until_the_team_records_the_stage1_variant_and_builds_trainer_args(tmp_path):
     with pytest.raises(ValueError, match="Stage 1 variant"):
         kaggle_plan.resolve("A", "1", path=_plan(tmp_path, None))     # an unset variant is refused
-    assert kaggle_plan.resolve("A", "1")["label"] == "stage1-all_arms-A1-baseline"   # the committed choice
+    assert kaggle_plan.resolve("A", "1")["label"] == "stage1-no_crop_arms-A1-baseline"   # the committed choice
     path = _plan(tmp_path, "all_arms")
     run = kaggle_plan.resolve("C", "1", 2, path=path)
     assert run["args"] == ["--config", "dfine_512.yaml", "--part", "C", "--ablation-view", "full",
