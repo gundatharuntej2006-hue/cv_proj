@@ -140,7 +140,11 @@ def _read_c01(path: str | Path, expected_sha: str) -> pd.DataFrame:
     if hashlib.sha256(data).hexdigest() != expected_sha:
         raise SealedPrerequisiteError("C01 file SHA-256 mismatch (split SHA check failed)")
     try:
-        c01 = validate_c01_frame(pd.read_csv(io.BytesIO(data), converters={"image_id": str}))
+        frame = pd.read_csv(io.BytesIO(data))
+        # IDs stay text: pandas 3.1 turns an ID such as "NA" into NaN before converters run.
+        frame["image_id"] = pd.read_csv(io.BytesIO(data), usecols=["image_id"], dtype=str,
+                                        keep_default_na=False)["image_id"]
+        c01 = validate_c01_frame(frame)
     except (ContractValidationError, ValueError) as e:
         raise SealedPrerequisiteError("C01 file is not a valid split manifest") from e
     if set(c01["split_version"]) != {"v1"}:
