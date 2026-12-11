@@ -40,7 +40,7 @@ STATUS = {
                "line": "#b5dcbd", "priority": 2, "key": "nottb", "badge": "\U0001f7e2", "note": "Screened out"},
 }
 NOT_ANALYSED = {"label": "Not analysed", "icon": "○", "color": "#7b8494", "ink": "#3f4655", "tint": "#eceef0",
-                "line": "#d6dae1", "priority": 3, "key": "none", "badge": "⚪", "note": "Rejected or unreadable"}
+                "line": "#d6dae1", "priority": 3, "key": "none", "badge": "⚪", "note": "Score only, rejected or unreadable"}
 STATUS_LABELS = {"UNREADABLE": "Unreadable", "REJECTED_GATE": "Rejected by gate", "ANALYSED": "Analysed"}
 
 
@@ -79,6 +79,9 @@ STAGE_STATES = ("ok", "warn", "fail", "skipped", "missing")
 
 
 PROVIDER_HEADLINE = "Not analysed: a pipeline component is unavailable"
+SCORE_ONLY_HEADLINE = "TB score only: no triage category until the thresholds are locked"
+THRESHOLDS_NOT_LOCKED = ("No TB / Refer / Not TB category: the temperature and triage thresholds "
+                         "(decisions D22, D23) are not locked yet")
 
 
 def _stopped_by_provider(result: CaseResult) -> bool:
@@ -142,12 +145,14 @@ def pipeline_stages(result: CaseResult) -> list[dict[str, str]]:
         return out + [stage(name, "skipped") for name, _ in later]
     for name, block in later:
         if block is None:
-            out.append(stage(name, "missing", "not reported"))
+            out.append(stage(name, "missing", {"Detector": "not available",
+                                               "Triage": "thresholds not locked"}.get(name, "not reported")))
         elif name == "Lung crop":
             out.append(stage(name, "warn", "fell back to the full image") if block.fallback_full
                        else stage(name, "ok", "lung box"))
         elif name == "Classifier":
-            out.append(stage(name, "ok", f"{block.p_tb_cal * 100:.1f}% calibrated"))
+            out.append(stage(name, "ok", f"{block.p_tb_raw * 100:.1f}% score, not calibrated"
+                             if result.triage is None else f"{block.p_tb_cal * 100:.1f}% calibrated"))
         elif name == "Detector":
             out.append(stage(name, "ok", f"{block.n_lesions} lesion(s)"))
         else:
@@ -192,8 +197,14 @@ def summarise(result: CaseResult) -> CaseView:
 
     triage = result.triage
     if triage is None:
-        return CaseView(level="info", headline="No triage result was returned",
-                        details=["The pipeline returned ANALYSED without a triage block."], **base)
+        # R4 returns no triage block while the temperature and triage thresholds (D22, D23) are not
+        # locked: the classifier score is shown as returned, uncalibrated, with no category.
+        details = [THRESHOLDS_NOT_LOCKED]
+        if result.classifier is not None:
+            c = result.classifier
+            details.insert(0, f"TB score (model output, not calibrated): {c.p_tb_raw * 100:.1f}% "
+                              f"(model {c.model_id})")
+        return CaseView(level="info", headline=SCORE_ONLY_HEADLINE, details=details, **base)
     known = triage.category_final in VERDICTS
     level, headline = VERDICTS.get(triage.category_final,
                                    ("info", f"Unrecognised category {triage.category_final!r}"))
