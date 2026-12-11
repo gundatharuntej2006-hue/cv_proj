@@ -6,6 +6,8 @@ The P1-07 duplicate review is not decided here. It follows TA-05 (rev 4): Ritika
 
 Batch 01 (decided together by all four, 2026-12-11): the guide has acknowledged TA-17a v4 and all four accept it. For the batch-01 session only, P1 copies the six batch-01 rows (`candidate_id`, `image_id_a`, `image_id_b`) to a private folder on Atul's laptop, outside every repository; the full ledgers stay with P1. The key holder makes the mapping with `scripts/p2_42_neutral_ids.py make --out <private>/b01_mapping.csv` (the format `p1_data.p107_record` checks), posts its SHA-256, and builds the packets with `scripts/p2_43_p107_packets.py`. The mapping and the pair rows then leave the laptop before any viewing.
 
+Draft 13 (C01 v1 from the 77 reviewed pairs, the remaining pairs in v1.1): Kunal (P4) accepted it in person, 2026-12-11, with the rest of the team. Kunal will not take part in the batch-01 viewing; who replaces him as the second reviewer is still to be decided.
+
 | Item | Decision | Where it is recorded |
 |---|---|---|
 | D21 statistics plan | Locked as drafted: B = 2000, master seed 42, derived per-analysis seed, PCG64, paired stratified percentile 95% CI, 10 equal-width ECE bins. Guide acknowledgement recorded | `decisions/p4_analysis_plan.json` |
