@@ -1,6 +1,6 @@
 # P4 handover: what is left, and the commands in order
 
-**For:** Kunal (P4). Everything P4 can do without data or a human decision is done on branch `p4-finish`. What is left either waits for data (C01 v1, Stage 1, trained models) or is yours to decide. Run every command from the repository root in PowerShell, after `$env:PYTHONPATH = "src"`.
+**For:** Kunal (P4). The P4 code from `p4-finish` is integrated into `main`. What is left either waits for data (C01 v1, Stage 1, trained models) or is yours to decide. Run every command from the repository root in PowerShell, after `$env:PYTHONPATH = "src"`.
 
 ## 1. What changed on `p4-finish`
 
@@ -8,18 +8,18 @@
 - **D21 seeds for the P4 tables.** `p4_stats.ci.d21_derived_seed("<analysis id>")` gives the D21 per-analysis seed. Tables 12.1 and 12.2 and the external table take `seed=`. The default is still 42, so nothing changes until you agree the IDs (section 2).
 - **`fit_triage --model-id`** already works. Until D11 picks a primary model, C08 marks none, and the refusal lists the model IDs to choose from.
 
-## 2. Your decisions (nobody else can make these)
+## 2. P4 decisions and open actions
 
 | Item | What to decide | Where |
 |---|---|---|
-| P1-07 batch 01 | Your own verdicts as approver (TA-05 rev 4). Ritika reviews independently; Atul holds the key | [p1_handover_tharun.md](p1_handover_tharun.md) |
-| Draft 13 | Your vote: build C01 v1 from the 77 reviewed pairs and defer the rest to v1.1, or not | [p1_c01_v1_build.md](p1_c01_v1_build.md) |
-| Table analysis IDs | Agree, change or reject the proposed IDs (`p4_t12_1_internal_test_v1`, `p4_t12_2_internal_test_v1`) | [p4_open_proposals.md](p4_open_proposals.md) section 1 |
-| Old gate-audit lines | Option A, B or C for the old `internal_test` lines in `p4_gate_audit.md`. Never edit the old lines themselves | [p4_open_proposals.md](p4_open_proposals.md) section 2 |
+| P1-07 batch 01 | Paused. Tharun is the batch-01 approver and Ritika reviews independently if it resumes. P4 has no viewing or verdict action. | [Team decisions](team_decisions_2026-12-11.md) |
+| Draft 13 | P4's acceptance is recorded. C01 v1 uses the later conservative-exclusion decision. Atul needs the approved manifest and its verified hash for the rerun. | [Team decisions](team_decisions_2026-12-11.md) |
+| Table analysis IDs | P4 position: use `p4_t12_1_internal_test_v1` and `p4_t12_2_internal_test_v1`, with D21-derived seeds 492437406 and 3516093397. Team adoption is pending. | [p4_open_proposals.md](p4_open_proposals.md) section 1 |
+| Old gate-audit lines | Option A applied. H2 and H4 use the current-gate section; the historical entries remain verbatim. | [p4_open_proposals.md](p4_open_proposals.md) section 2 |
 | Your exposure declaration | Whether you ever opened or scored `internal_test` or `challenge_test`. It stays `unsure` until you confirm | [p4_coordination_2026-12-03.md](p4_coordination_2026-12-03.md) |
-| "D03 thresholds" wording | The team-decisions table says "D03 thresholds: fitted with `fit_triage` on development scores". In the code, `fit_triage` fits **D22** (temperature, development) and **D23** (thresholds, calibration). D03 is P1's lung-mask sanity ranges. Ask the team to correct the row | [team_decisions_2026-12-11.md](team_decisions_2026-12-11.md) |
+| "D03 thresholds" wording | Corrected in the team record. D03 is P1's lung-mask sanity range. D22 uses development scores and D23 uses calibration scores. | [team_decisions_2026-12-11.md](team_decisions_2026-12-11.md) |
 | Calibration C08 export | D23 needs calibration-split scores. P2 exports them only with `--allow-calibration`, which is still a team decision | `scripts/p2_44_export_c08_v2.py` |
-| **Sealed-run outputs** | `p2_14_score_sealed.py score` writes summary metrics only: no per-image scores, and the exclusions record is not applied. The P4 tables need per-image scores of the eligible images. Agree with Atul how the one sealed read produces them **before any unlock**. The split cannot be read twice | `scripts/p2_14_score_sealed.py`, `src/p4_eval/tables.py` |
+| **Sealed-run outputs** | `p2_14_score_sealed.py score` writes summary metrics only: no per-image scores, and the exclusions record is not applied. The P4 tables need per-image scores of the eligible images. Before unlock, P4 and P2 need to verify with synthetic input that a single pass applies the frozen exclusions before scoring, emits eligible case results to restricted local storage, and reconciles the table denominator with the gate record. Publish aggregate metrics and intervals. Track 872 as the reported split size pending verification; the final denominator comes from the frozen exclusions record. | `scripts/p2_14_score_sealed.py`, `src/p4_eval/tables.py` |
 | Challenge cohort | Confirm the cohort before the one submission. C01 v1 holds no official test images, so the `challenge_test` exclusions record needs its own source | HUMAN_TODO item 8 |
 
 ## 3. After C01 v1 and the P2 model: D22, then D23
@@ -36,6 +36,7 @@ py -3 -m p4_stats.fit_triage thresholds --c08 <C08 file> --c01 <C01 v1 csv> --mo
 - The default output folders, `artifacts\p4\calibration` and `artifacts\p4\triage`, are the paths D22 and D23 cite as evidence. Both commands refuse to overwrite.
 - Each writes a `d22_proposal_DRAFT.json` / `d23_proposal_DRAFT.json`. They are never locked. Copy the values into `decisions/p4_temperature.json` and `decisions/p4_triage_thresholds.json` by hand, after review. Then set `reviewed_by`, `locked`, `locked_at` and the 40-hex `git_sha` of the commit that holds the evidence.
 - Checked on synthetic files: without `--model-id` it refuses and lists the models; with it, both steps write their evidence and drafts.
+- Review Atul's C01 v1 D13 draft against the agreed margin and flooring rule once the rerun is available. Record D13, D22 and D23 sign-offs after reviewing each decision's evidence.
 
 ## 4. After Stage 1: D24, then D16 and D17
 
@@ -50,7 +51,7 @@ py -3 -m p3_det.compare_preprocessing --baseline <baseline run> --candidate <ful
 ```
 
 - `--seed 42` is D21's master seed; the tool derives the analysis seed itself. Exit status 2 means the study is invalid. Fix the cause and rerun the whole study.
-- **D24 review:** the record must have the fields in [p4_sealed_prerequisites.md](p4_sealed_prerequisites.md). Its `d21_settings` must be `2000` / `42` / `p3_detector_preprocessing_v1`; the gate now refuses anything else. The replicate is descriptive noise only and plays no part in the choice.
+- **D24 review:** wait for Ritika's B1 and Tharun's C1 evidence and the comparison record. Check the A1, B1 and C1 input digests and runtime provenance. Keep CLAHE only if the paired AP50 gain is at least 0.01 and the lower bound of its 95% interval is above zero. The record must have the fields in [p4_sealed_prerequisites.md](p4_sealed_prerequisites.md). Its `d21_settings` must be `2000` / `42` / `p3_detector_preprocessing_v1`; the gate refuses anything else. The replicate is descriptive only.
 - **D16, then D17** (P3 tools, after D24 is locked): `py -3 -m p3_det.select_size compare --run512 <dir> --run640 <dir> --lock`, then `py -3 -m p3_det.lock_checkpoint result --run <dir> --lock`. Review the evidence before `reviewed_by: p4` goes into either record. See [p3_d16_d17_proposed_revision.md](p3_d16_d17_proposed_revision.md).
 
 ## 5. The sealed run (once, after every decision is locked)
