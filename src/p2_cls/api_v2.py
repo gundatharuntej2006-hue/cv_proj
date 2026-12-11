@@ -18,7 +18,6 @@ seeds of each seed's max region logit. p_tb_raw = sigmoid(logit), a ranking scor
 (R4 applies D22). `logits` is [0, logit], so softmax(logits)[1] == p_tb_raw, the binary convention
 of `p2_cls.api`.
 """
-import hashlib
 import os
 from pathlib import Path
 
@@ -28,10 +27,6 @@ from p2_cls import pipeline_v2 as P
 from p2_cls.api import ClsResult
 
 _BUNDLES = {}
-
-
-def _sha(p):
-    return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 
 
 def bundle_dir():
@@ -45,19 +40,7 @@ def load(path=None):
     if key not in _BUNDLES:
         if not (d / "bundle.json").is_file() or not (d / "head.npz").is_file():
             raise FileNotFoundError("no v2 bundle at %s" % d)
-        b = P.load_bundle_v2(d)
-        model = b["meta"]["model"]
-        if _sha(d / "head.npz") != model["weight_sha256"]:
-            raise ValueError("head.npz does not match bundle.json weight_sha256")
-        f_sha = b["meta"].get("fusion_sha256")
-        if f_sha and (not (d / "fusion.json").is_file() or _sha(d / "fusion.json") != f_sha):
-            raise ValueError("fusion.json does not match bundle.json fusion_sha256")
-        if not f_sha and b["fusion"] is not None:
-            # Not attested by this bundle.json (a promote cut short before bundle.json landed, or a
-            # bundle from before fusion_sha256): the file is never served; the head still is.
-            b["fusion"] = None
-            b["fusion_refused"] = "fusion.json present but bundle.json records no fusion_sha256"
-        _BUNDLES[key] = b
+        _BUNDLES[key] = P.load_bundle_v2(d)        # hash checks live there, shared with serve_v2
     return _BUNDLES[key]
 
 

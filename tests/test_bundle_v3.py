@@ -4,6 +4,7 @@ the backbone is pinned, fusion follows the logistic formula, and nothing claims 
 
     py -3 -m pytest tests/test_bundle_v3.py -q
 """
+import json
 import sys
 from pathlib import Path
 
@@ -59,7 +60,11 @@ def test_gates_recorded(bundle):
 
 
 def test_fusion_matches_the_logistic_formula(bundle):
-    f = bundle["fusion"]
+    # bundle.json records no fusion_sha256, so the loader never serves this block; the formula is
+    # still checked on the file itself
+    assert bundle["fusion"] is None and bundle["fusion_refused"]
+    f = json.loads((BUNDLE / "fusion.json").read_text(encoding="utf-8"))
+    bundle = dict(bundle, fusion=f)
     assert "scanner" in f["status"].lower()
     enc, err = P2.encode_clinical({"sex": 0, "age_group": 1, "c": 1, "f": 0, "wl": 1, "ns": 0, "contact": 1,
                                    "past_tb": 0, "dm": 0, "rad_system": 3})

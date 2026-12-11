@@ -25,6 +25,8 @@ What it deliberately does not do: no OOD gate (the v1 bank is for the global emb
 temperature scaling (none was fitted for this head), no TB / NOT_TB label - only
 `screen_positive` at a stated, development-fitted operating point.
 """
+import hashlib
+import io
 import json
 import sys
 import time
@@ -43,15 +45,29 @@ def _scripts_on_path():
 
 
 def load_bundle_v2(path=BUNDLE_V2):
+    """The bundle at `path`, refused (ValueError) unless head.npz hashes to bundle.json's
+    weight_sha256 and, when bundle.json records one, fusion.json to its fusion_sha256. A
+    fusion.json that bundle.json does not record is never served: "fusion" is None and
+    "fusion_refused" says why; the head still is. Every v2 loader (api_v2, serve_v2, smokes) uses this."""
     p = Path(path)
     meta = json.loads((p / "bundle.json").read_text(encoding="utf-8"))
-    with np.load(p / "head.npz") as z:
+    raw = (p / "head.npz").read_bytes()                  # hash and load the same bytes
+    if hashlib.sha256(raw).hexdigest() != meta["model"]["weight_sha256"]:
+        raise ValueError("head.npz does not match bundle.json weight_sha256")
+    with np.load(io.BytesIO(raw)) as z:
         W, b = z["W"].astype(np.float32), z["b"].astype(np.float32)
-    fusion = None
-    if (p / "fusion.json").is_file():
-        fusion = json.loads((p / "fusion.json").read_text(encoding="utf-8"))
-    return {"meta": meta, "W": W, "b": b, "fusion": fusion,
-            "_embedder": None, "_segmenter": None}
+    out = {"meta": meta, "W": W, "b": b, "fusion": None, "_embedder": None, "_segmenter": None}
+    f_sha, f_path = meta.get("fusion_sha256"), p / "fusion.json"
+    if f_sha:
+        raw = f_path.read_bytes() if f_path.is_file() else b""
+        if hashlib.sha256(raw).hexdigest() != f_sha:
+            raise ValueError("fusion.json does not match bundle.json fusion_sha256")
+        out["fusion"] = json.loads(raw.decode("utf-8"))
+    elif f_path.is_file():
+        # Not attested by this bundle.json (a promote cut short before bundle.json landed, or a
+        # bundle from before fusion_sha256): the file is never served; the head still is.
+        out["fusion_refused"] = "fusion.json present but bundle.json records no fusion_sha256"
+    return out
 
 
 def _segmenter(bundle):
