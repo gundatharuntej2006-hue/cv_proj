@@ -8,9 +8,8 @@
   "value": {"area_min": 0.12, "area_max": 0.45, "min_components": 2, "max_components": 2},
   "evidence": ["artifacts/p1/seg_review.csv"],
   "data_used": ["development"],
-  "reviewed_by": "p4",
+  "reviewed_by": "",
   "guide_ack": false,
-  "locked": true,
-  "locked_at": "2026-10-08",
-  "git_sha": "c0ffee1"
+  "locked": false,
+  "git_sha": null
 }
