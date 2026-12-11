@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -165,10 +166,26 @@ def test_segmenter_without_lung_targets_or_with_wrong_shape_is_rejected():
 
 
 def test_segmentation_is_repeatable():
-    seg.configure_determinism(1)
-    first = seg.combine(*seg.lung_masks(StubSegmenter(), _image("two")))
-    second = seg.combine(*seg.lung_masks(StubSegmenter(), _image("two")))
+    with seg.configure_determinism(1):
+        first = seg.combine(*seg.lung_masks(StubSegmenter(), _image("two")))
+        second = seg.combine(*seg.lung_masks(StubSegmenter(), _image("two")))
     assert np.array_equal(first, second)
+
+
+def test_configure_determinism_restores_the_previous_torch_settings():
+    threads = max(2, torch.get_num_threads())
+    torch.use_deterministic_algorithms(False)
+    torch.set_num_threads(threads)
+    with seg.configure_determinism(1):
+        assert torch.are_deterministic_algorithms_enabled() and torch.get_num_threads() == 1
+    assert not torch.are_deterministic_algorithms_enabled() and torch.get_num_threads() == threads
+    torch.use_deterministic_algorithms(True, warn_only=True)
+    with pytest.raises(RuntimeError, match="boom"):
+        with seg.configure_determinism(1):
+            assert not torch.is_deterministic_algorithms_warn_only_enabled()
+            raise RuntimeError("boom")
+    assert torch.are_deterministic_algorithms_enabled() and torch.is_deterministic_algorithms_warn_only_enabled()
+    assert torch.get_num_threads() == threads
 
 
 # ---------------------------------------------------------------- measurements
@@ -706,3 +723,29 @@ def test_resumed_benchmark_timing_counts_segmented_images_only(project):
     limited = json.loads((root / LIMITED_REPORT).read_text(encoding="utf-8"))["limited_run"]
     assert limited["segmented"] == 1 and limited["reused"] == 2 and limited["processed"] == 3
     assert limited["seconds_per_image"] == pytest.approx(limited["segmentation_seconds"], abs=1e-3)
+
+
+def test_mask_build_restores_torch_settings_and_two_builds_are_byte_identical(project):
+    root, digest = project
+    threads = max(2, torch.get_num_threads())
+    torch.use_deterministic_algorithms(False)
+    torch.set_num_threads(threads)
+    seen = []
+
+    class Recording(StubSegmenter):
+        def __call__(self, x):
+            seen.append((torch.are_deterministic_algorithms_enabled(), torch.get_num_threads()))
+            return super().__call__(x)
+
+    published = ["data/processed/v0/lung_masks.parquet", "artifacts/p1/c05_masks_v0_validation.json"]
+    builds = []
+    for _ in range(2):
+        assert make_masks.main(_args(root, digest), segmenter=Recording(), weights_sha256=FAKE_WEIGHTS) == 0
+        assert not torch.are_deterministic_algorithms_enabled() and torch.get_num_threads() == threads
+        masks = root / "data/processed/v0/tbx11k/masks"
+        builds.append({p.name: p.read_bytes() for p in sorted(masks.iterdir())})
+        for rel in published:
+            (root / rel).unlink()
+        shutil.rmtree(masks)
+    assert seen and set(seen) == {(True, 1)}
+    assert len(builds[0]) == 5 and builds[0] == builds[1]

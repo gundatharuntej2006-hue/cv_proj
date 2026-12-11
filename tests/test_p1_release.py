@@ -468,3 +468,176 @@ def test_cli_verify_handoff(data_root, tmp_path):
     args = ["verify", "--index", str(index_path), "--data-root", str(data_root)]
     assert release.main(args) == 0  # P1's own check of the full store
     assert release.main([*args, "--handoff"]) == 1  # not a train/development-only handoff
+
+
+# --------------------------------------------------------------------------- detector keys, CLAHE store, notes
+
+
+def full_spec(root):
+    """Every key the detector reads, plus a CLAHE store entry (a copy of the mock store, test data only)."""
+    clahe_path = "data/processed/v1-clahe/manifest.parquet"
+    (root / clahe_path).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(root / mocks.C04_PATH, root / clahe_path)
+    s = spec()
+    s["entries"] = [e for e in s["entries"] if e["contract"] != "C06"]
+    s["entries"].append({"contract": "C04", "variant": "clahe", "path": clahe_path, "version": "v1",
+                         "built_from": ["C01"], "pixel_digest": "compute"})
+    for split in ("train", "development"):
+        s["entries"].append({"contract": "C06", "path": mocks.c06_full_path(split), "version": "v1",
+                             "split": split, "margin": "full", "built_from": ["C01"]})
+        s["entries"].append({"contract": "C06", "path": mocks.c06_path(split, 0.10), "version": "v1",
+                             "split": split, "margin": 0.10, "built_from": ["C01", "C05"]})
+    return s
+
+
+def test_index_files_map_has_detector_keys_with_delivered_sha(data_root):
+    index, notice = build_index(full_spec(data_root), data_root)
+    assert verify_index(index, data_root, notice=notice, deep=True)["all_pass"]
+    files = index["files"]
+    assert set(files) == {"c01", "c04", "c04.clahe", "c05", "c06.train.full", "c06.development.full",
+                          "c06.train.m0.10", "c06.development.m0.10"}
+    for key, item in files.items():
+        assert item["sha256"] == store.file_sha256(data_root / item["path"]), key
+    clahe = next(e for e in index["entries"] if e.get("variant") == "clahe")
+    assert clahe["pixel_digest"]["value"] and len(clahe["pixel_digest"]["value"]) == 64
+    # the other contracts link to the standard store, not the CLAHE one
+    c05 = next(e for e in index["entries"] if e["contract"] == "C05")
+    assert c05["built_from"] == [{"contract": "C04", "sha256": files["c04"]["sha256"]}]
+
+
+def test_verify_checks_files_map(data_root):
+    index, notice = build_index(full_spec(data_root), data_root)
+    name = "files map lists every entry's path and SHA-256 (the detector's release keys)"
+    tampered = json.loads(json.dumps(index))
+    tampered["files"]["c06.train.m0.10"]["sha256"] = "0" * 64
+    assert name in failed(verify_index(tampered, data_root, notice=notice))
+    tampered = json.loads(json.dumps(index))
+    del tampered["files"]["c05"]
+    assert name in failed(verify_index(tampered, data_root, notice=notice))
+    tampered = json.loads(json.dumps(index))
+    del tampered["files"]
+    assert name in failed(verify_index(tampered, data_root, notice=notice))
+    # a changed delivered file fails through its entry, so the map cannot point at other bytes
+    path = data_root / index["files"]["c06.development.full"]["path"]
+    path.write_bytes(path.read_bytes() + b" ")
+    assert any("SHA-256 matches" in c for c in failed(verify_index(index, data_root, notice=notice)))
+
+
+def test_variant_rules(data_root):
+    s = full_spec(data_root)
+    s["entries"][-1]["variant"] = "clahe"  # only C04 has variants
+    with pytest.raises(ReleaseError, match="variant"):
+        build_index(s, data_root)
+    s = full_spec(data_root)
+    s["entries"].append(dict(next(e for e in s["entries"] if e.get("variant") == "clahe")))
+    with pytest.raises(ReleaseError, match="duplicate"):
+        build_index(s, data_root)
+
+
+def _changes_path(root):
+    return root / "artifacts/changes.csv"
+
+
+def test_release_notes_render_change_list_and_exposure_without_ids(c01_release):
+    root, v0, report_path = c01_release
+    index, _notice = build_index(c01_spec(), root)
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    c01 = c01_v1.read_c01(root / "data/splits/tbx11k_splits_v1.csv")
+    exposure = pd.DataFrame([("P2", "ca1", "scored_with_labels"), ("P2", "it3", "scored_with_labels"),
+                             ("P2", "it3", "scored_with_labels"), ("P3", "tr1", "viewed"),
+                             ("P3", "it3", "viewed"), ("P3", "zz9", "viewed")],
+                            columns=["member", "image_id", "kind"])
+    text = release_notes(index, report, report_sha256="b" * 64,
+                         changes_bytes=_changes_path(root).read_bytes(), exposure=exposure, c01_frame=c01)
+    assert "## 3. Change list" in text and "## 4. Exposure" in text
+    assert "| confirmed P1-07 duplicate | internal_test | excluded_duplicate | 1 |" in text
+    assert "| unresolved P1-07 group, kept together | internal_test | calibration | 1 |" in text
+    # it3 moved to calibration in v1; P2 declared it twice, counted once
+    assert "| P2 | scored_with_labels | 0 | 0 | 2 | 0 | 0 | 0 | 0 | 2 |" in text
+    assert "| P3 | viewed | 1 | 0 | 1 | 0 | 0 | 0 | 1 | 3 |" in text
+    assert "| All members (distinct images) | any | 1 | 0 | 2 | 0 | 0 | 0 | 1 | 4 |" in text
+    assert not any(f"`{i}`" in text or f" {i} " in text for i in [*IMAGES, "zz9"])
+    with pytest.raises(ReleaseError, match="changes_sha256"):
+        release_notes(index, report, report_sha256="b" * 64, changes_bytes=b"image_id\n")
+    with pytest.raises(ReleaseError, match="columns"):
+        release_notes(index, report, report_sha256="b" * 64, exposure=exposure[["member"]], c01_frame=c01)
+
+
+def test_cli_notes_with_changes_and_exposure(c01_release, tmp_path):
+    root, v0, report_path = c01_release
+    spec_path = tmp_path / "spec.json"
+    spec_path.write_text(json.dumps(c01_spec()), encoding="utf-8")
+    assert release.main(["build", "--spec", str(spec_path), "--data-root", str(root)]) == 0
+    exposure = tmp_path / "exposure.csv"
+    pd.DataFrame({"member": ["P4"], "image_id": ["dv1"]}).to_csv(exposure, index=False)
+    out = tmp_path / "notes.md"
+    assert release.main(["notes", "--index", str(root / "data/releases/tbx11k-r1.json"),
+                         "--c01-report", str(report_path), "--v0", str(v0), "--changes", str(_changes_path(root)),
+                         "--exposure", str(exposure), "--data-root", str(root), "--out", str(out)]) == 0
+    text = out.read_text(encoding="utf-8")
+    assert "| P4 | declared | 0 | 1 |" in text and "dv1" not in text
+    bad = tmp_path / "changes.csv"
+    bad.write_text("image_id,reason\n", encoding="utf-8")
+    assert release.main(["notes", "--index", str(root / "data/releases/tbx11k-r1.json"),
+                         "--c01-report", str(report_path), "--changes", str(bad)]) == 1
+
+
+# --------------------------------------------------------------------------- deep verify: PNG files
+
+
+def _ok_png(root):
+    manifest = pd.read_parquet(root / mocks.C04_PATH)
+    row = manifest[manifest.decode_status == "ok"].iloc[0]
+    return root / row.path_img512, str(row.image_id)
+
+
+def _ids_in(text, root):
+    ids = set(pd.read_csv(root / mocks.C01_PATH, dtype=str).image_id)
+    return {i for i in ids if i in text}
+
+
+def test_cli_deep_verify_counts_a_missing_png_without_naming_it(data_root, tmp_path, capsys):
+    spec_path = tmp_path / "spec.json"
+    spec_path.write_text(json.dumps(spec()), encoding="utf-8")
+    assert release.main(["build", "--spec", str(spec_path), "--data-root", str(data_root)]) == 0
+    png, _ = _ok_png(data_root)
+    png.unlink()
+    capsys.readouterr()
+    report = tmp_path / "verify.json"
+    code = release.main(["verify", "--index", str(data_root / "data/releases/tbx11k-r1.json"),
+                         "--data-root", str(data_root), "--deep", "--report", str(report)])
+    printed = capsys.readouterr()
+    assert code == 1  # a failed check, not a crash
+    assert not _ids_in(printed.out + printed.err + report.read_text(encoding="utf-8"), data_root)
+    assert any("PNG files" in c for c in failed(json.loads(report.read_text(encoding="utf-8"))))
+
+
+def test_deep_verify_refuses_a_png_whose_bytes_changed_but_pixels_did_not(data_root):
+    from PIL import Image, PngImagePlugin
+
+    index, notice = build_index(spec(), data_root)
+    assert verify_index(index, data_root, notice=notice, deep=True)["all_pass"]
+    png, _ = _ok_png(data_root)
+    info = PngImagePlugin.PngInfo()
+    info.add_text("Comment", "added after the build")      # a metadata chunk; pixels unchanged
+    with Image.open(png) as image:
+        image.load()
+        image.save(png, format="PNG", pnginfo=info)
+    bad = failed(verify_index(index, data_root, notice=notice, deep=True))
+    assert any("PNG files" in c for c in bad)
+    assert not any("recomputed from the PNGs" in c for c in bad)   # the pixel digest still agrees
+    assert verify_index(index, data_root, notice=notice)["all_pass"]  # without --deep no PNG is read
+
+
+def test_handoff_scope_refuses_a_non_core_image_even_in_the_train_split(tmp_path):
+    """An official-test (non-core) image placed in C01 train is outside the TA-17 scope."""
+    (tmp_path / "c01.csv").write_text("image_id,official_split,split\nimg-a,train,train\nimg-b,test,train\n",
+                                      encoding="utf-8")
+    pd.DataFrame({"image_id": ["img-a", "img-b"]}).to_parquet(tmp_path / "c05.parquet", index=False)
+    index = {"entries": [{"contract": "C01", "path": "c01.csv"}, {"contract": "C05", "path": "c05.parquet"}]}
+    results = release.handoff_scope(index, tmp_path)
+    bad = [(name, detail) for name, ok, detail in results if not ok]
+    assert len(bad) == 1 and "core TBX11K" in bad[0][0]
+    assert "img-" not in json.dumps(bad[0][1])
+    pd.DataFrame({"image_id": ["img-a"]}).to_parquet(tmp_path / "c05.parquet", index=False)
+    assert all(ok for _, ok, _ in release.handoff_scope(index, tmp_path))

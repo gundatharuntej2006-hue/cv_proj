@@ -118,26 +118,30 @@ def _check_ledger(ledger: pd.DataFrame, split_of: dict[str, str]) -> pd.DataFram
     frame = ledger.loc[:, list(LEDGER_COLUMNS)].astype(str).apply(lambda col: col.str.strip())
     problems: list[str] = []
     if frame.candidate_id.duplicated().any():
-        problems.append(f"duplicate candidate_id: {sorted(set(frame.candidate_id[frame.candidate_id.duplicated()]))[:5]}")
+        problems.append(f"duplicate candidate_id: {len(set(frame.candidate_id[frame.candidate_id.duplicated()]))} value(s)")
     pairs = [frozenset((a, b)) for a, b in zip(frame.image_id_a, frame.image_id_b)]
     if any(len(p) < 2 for p in pairs):
         problems.append("self-pair (image_id_a == image_id_b)")
     if len(set(pairs)) != len(pairs):
         problems.append("the same unordered pair appears more than once")
-    for row in frame.itertuples(index=False):
-        for image, split in ((row.image_id_a, row.split_a), (row.image_id_b, row.split_b)):
+    # Rows are named by their ledger data row (1 = first row after the header; blank lines, which
+    # read_csv skips, are not counted; several ledger files count on in the order given), never by
+    # pair or image ID. File line numbers would drift after a blank line.
+    for line, row in enumerate(frame.itertuples(index=False), start=1):
+        for side, image, split in (("a", row.image_id_a, row.split_a), ("b", row.image_id_b, row.split_b)):
             if image not in split_of:
-                problems.append(f"{row.candidate_id}: {image} is not in C01 v0")
+                problems.append(f"ledger data row {line}: image_{side} is not in C01 v0")
             elif split_of[image] != split:
-                problems.append(f"{row.candidate_id}: {image} is {split_of[image]} in C01 v0, ledger says {split}")
+                problems.append(f"ledger data row {line}: image_{side} is {split_of[image]} in C01 v0, ledger says {split}")
             elif split not in SPLIT_ORDER:
-                problems.append(f"{row.candidate_id}: split {split} is outside P1-07 scope")
+                problems.append(f"ledger data row {line}: split {split} is outside P1-07 scope")
         if row.split_a in SPLIT_ORDER and row.split_b in SPLIT_ORDER and _rank(row.split_a) > _rank(row.split_b):
-            problems.append(f"{row.candidate_id}: pair order is not train < development < calibration < internal_test")
+            problems.append(f"ledger data row {line}: pair order is not train < development < calibration < internal_test")
         if row.duplicate_verdict not in FINAL_VERDICTS | {PENDING}:
-            problems.append(f"{row.candidate_id}: unknown verdict {row.duplicate_verdict!r}")
+            problems.append(f"ledger data row {line}: unknown verdict {row.duplicate_verdict!r}")
     if problems:
-        raise ValueError("ledger rejected: " + "; ".join(problems[:20]))
+        raise ValueError("ledger rejected (data rows numbered from 1; header and blank lines not counted): "
+                         + "; ".join(problems[:20]))
     return frame
 
 
@@ -157,14 +161,14 @@ def _check_inventory(frame: pd.DataFrame, inventory: pd.DataFrame) -> None:
                 for r in frame.itertuples(index=False)}
     extra = sorted(set(supplied) - set(expected))
     if extra:
-        raise ValueError(f"{len(extra)} ledger candidate(s) are not in the agreed inventory (first: {extra[:5]})")
+        raise ValueError(f"{len(extra)} ledger candidate(s) are not in the agreed inventory")
     changed = sorted(c for c in supplied if supplied[c] != expected[c])
     if changed:
-        raise ValueError(f"{len(changed)} candidate(s) differ from the inventory pair (first: {changed[:5]})")
+        raise ValueError(f"{len(changed)} candidate(s) differ from the inventory pair")
     missing = sorted(set(expected) - set(supplied))
     if missing:
         raise ReviewIncomplete(f"{len(missing)} of {len(expected)} inventory candidate(s) are missing from the "
-                               f"ledger (first: {missing[:5]}); omitted rows are never treated as reviewed. "
+                               f"ledger; omitted rows are never treated as reviewed. "
                                "Deferred train-only pairs must be present as PENDING.")
 
 
@@ -209,7 +213,7 @@ def apply_review(v0: pd.DataFrame, ledger: pd.DataFrame, *, inventory: pd.DataFr
     blocking = pending[~train_only] if allow_pending_train_only else pending
     if len(blocking):
         raise ReviewIncomplete(f"{len(blocking)} pair(s) have no final verdict "
-                               f"(first: {blocking.candidate_id.head(5).tolist()}); C01 v1 cannot be frozen")
+                               "; C01 v1 cannot be frozen")
     pending_train_only = sorted(pending.candidate_id[train_only]) if allow_pending_train_only else []
 
     dup = frame[frame.duplicate_verdict.eq("DUPLICATE")]
@@ -285,8 +289,8 @@ def validate_v1(v1: pd.DataFrame, v0: pd.DataFrame, changes: pd.DataFrame) -> di
     differs = sorted(i for i, a, b, da, db in zip(v0.image_id, v0.split, v1.split, v0.dup_of, v1.dup_of)
                      if a != b or (pd.notna(da) or pd.notna(db)) and da != db)
     check("v1 differs from v0 exactly on the listed images", differs == sorted(listed),
-          {"unlisted": sorted(set(differs) - set(listed))[:10],
-           "listed_but_unchanged": sorted(set(listed) - set(differs))[:10]})
+          {"unlisted": len(set(differs) - set(listed)),
+           "listed_but_unchanged": len(set(listed) - set(differs))})
 
     split_v1 = dict(zip(v1.image_id, v1.split))
     split_v0 = dict(zip(v0.image_id, v0.split))
@@ -304,7 +308,7 @@ def validate_v1(v1: pd.DataFrame, v0: pd.DataFrame, changes: pd.DataFrame) -> di
         else:
             bad.append(image)
     check("every change matches v0/v1 and an allowed rule (moves go to an earlier split; "
-          "an excluded image points at a kept image)", not bad, bad[:10])
+          "an excluded image points at a kept image)", not bad, {"count": len(bad)} if bad else None)
 
     excluded = v1[v1.split.eq(EXCLUDED)]
     check("dup_of is set exactly on excluded_duplicate rows",
@@ -312,7 +316,7 @@ def validate_v1(v1: pd.DataFrame, v0: pd.DataFrame, changes: pd.DataFrame) -> di
     moved = {i for i, c in listed.items() if c.reason == MOVE_REASON}
     leak = [i for i, o, s in zip(v1.image_id, v1.official_split, v1.split)
             if s != EXCLUDED and i not in moved and s not in OFFICIAL_ALLOWED.get(o, set())]
-    check("no cross-official-split placement except listed R-6 moves", not leak, leak[:10])
+    check("no cross-official-split placement except listed R-6 moves", not leak, {"count": len(leak)} if leak else None)
 
     sizes = {k: int(v) for k, v in v1.split.value_counts().sort_index().items()}
     return {"split_sizes": sizes, "n_changes": int(len(changes)),
@@ -353,12 +357,12 @@ def compare_releases(previous: pd.DataFrame, current: pd.DataFrame) -> dict[str,
     before, after = previous.split.tolist(), current.split.tolist()
     changed = [i for i, a, b in zip(previous.image_id, before, after) if a != b]
     bad = [i for i, a, b in zip(previous.image_id, before, after) if a != b and (a != "train" or b != EXCLUDED)]
-    check("release: only previous train rows change, and only to excluded_duplicate", not bad, bad[:10])
+    check("release: only previous train rows change, and only to excluded_duplicate", not bad, {"count": len(bad)} if bad else None)
     prev_dup = dict(zip(previous.image_id, previous.dup_of))
     cur_dup = dict(zip(current.image_id, current.dup_of))
     kept = [i for i, s in zip(previous.image_id, before)
             if s == EXCLUDED and not (cur_dup[i] == prev_dup[i])]
-    check("release: earlier exclusions unchanged (same dup_of)", not kept, kept[:10])
+    check("release: earlier exclusions unchanged (same dup_of)", not kept, {"count": len(kept)} if kept else None)
     old, new = frozen_rows_sha256(previous), frozen_rows_sha256(current)
     check("release: development, calibration and internal_test rows byte-for-byte unchanged",
           old == new, {"previous": old, "current": new})
