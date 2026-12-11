@@ -15,6 +15,14 @@ class ContractValidationError(ValueError):
     pass
 
 
+def _read_csv_text_ids(p: Path) -> pd.DataFrame:
+    """read_csv, with image_id kept as text: pandas turns an ID such as "NA" into NaN and "001" into 1."""
+    df = pd.read_csv(p)
+    if "image_id" in df.columns:
+        df["image_id"] = pd.read_csv(p, usecols=["image_id"], dtype=str, keep_default_na=False)["image_id"]
+    return df
+
+
 # ---------------------------------------------------------------------------
 # C01 — Split File Validator
 # ---------------------------------------------------------------------------
@@ -23,7 +31,7 @@ def validate_c01_splits(file_path: str | Path) -> pd.DataFrame:
     if not p.exists():
         raise ContractValidationError(f"C01 file does not exist: {p}")
 
-    return validate_c01_frame(pd.read_csv(p))
+    return validate_c01_frame(_read_csv_text_ids(p))
 
 
 def validate_c01_frame(df: pd.DataFrame) -> pd.DataFrame:
@@ -191,7 +199,7 @@ def validate_c08_scores(file_path: str | Path) -> pd.DataFrame:
     if not p.exists():
         raise ContractValidationError(f"C08 file does not exist: {p}")
 
-    df = pd.read_parquet(p) if str(p).endswith(".parquet") else pd.read_csv(p)
+    df = pd.read_parquet(p) if str(p).endswith(".parquet") else _read_csv_text_ids(p)
     required_cols = {"image_id", "dataset", "split", "model_id", "head", "p_tb_raw", "is_primary"}
     missing = required_cols - set(df.columns)
     if missing:

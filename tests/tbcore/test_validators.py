@@ -88,3 +88,13 @@ def test_guard_access_control(tmp_path):
     # Default access consumes the token; even an explicit peek cannot reuse it.
     with pytest.raises(SealedSplitAccessError):
         check_split_access("internal_test", token_dir=tmp_path, consume_token=False)
+
+
+def test_csv_image_ids_stay_text(tmp_path):
+    """C01/C08 CSV readers keep IDs like "NA" and "001" as written; other empty cells stay missing."""
+    from tbcore.validators import _read_csv_text_ids
+    p = tmp_path / "ids.csv"
+    p.write_text("image_id,dup_of\nNA,\n001,x\n", encoding="utf-8")
+    df = _read_csv_text_ids(p)
+    assert df["image_id"].tolist() == ["NA", "001"]
+    assert df["dup_of"].isna().tolist() == [True, False]
