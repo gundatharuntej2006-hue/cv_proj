@@ -208,6 +208,50 @@ def _c16_schema_errors(data: dict) -> List[str]:
             for e in sorted(validator.iter_errors(data), key=lambda e: list(map(str, e.absolute_path)))]
 
 
+def decision_record_errors(d_id: str, name: str, data: dict, evidence_root: Path) -> Tuple[Optional[DecisionRecord], List[str]]:
+    """The gate's checks for one decision record: (record or None if unreadable, error messages).
+
+    An empty list means the record is locked, reviewed, evidenced and within its data_used rules.
+    """
+    invalid = []
+    try:
+        rec = validate_c16_decision(data)
+    except Exception as e:
+        return None, [f"{d_id} ({name}): {e}"]
+    invalid += [f"{d_id} ({name}) {msg}" for msg in _c16_schema_errors(data)]
+
+    if not rec.locked:
+        invalid.append(f"{d_id} ({name}) is not locked (locked=false)")
+    if rec.locked and not rec.locked_at:
+        invalid.append(f"{d_id} ({name}) has no locked_at timestamp")
+    if not rec.git_sha or not _HEX40.fullmatch(rec.git_sha):
+        invalid.append(f"{d_id} ({name}) has missing or placeholder git_sha")
+    if not rec.reviewed_by:
+        invalid.append(f"{d_id} ({name}) has no reviewer")
+    if not rec.evidence:
+        invalid.append(f"{d_id} ({name}) has no evidence")
+    for reference in rec.evidence:
+        path = (evidence_root / reference.split("#", 1)[0]).resolve()
+        if not path.is_relative_to(evidence_root.resolve()) or not path.is_file():
+            invalid.append(f"{d_id} ({name}) cites missing evidence: {reference}")
+
+    # Verify allowed data_used
+    expected_data = ALLOWED_DATA_USED.get(d_id, [])
+    if not rec.data_used:
+        invalid.append(f"{d_id} ({name}) has empty data_used; allowed: {expected_data}")
+    for du in rec.data_used:
+        if du not in expected_data:
+            invalid.append(
+                f"{d_id} uses '{du}' which violates governance; allowed: {expected_data}"
+            )
+
+    if d_id == "D24":
+        invalid += [f"D24 ({name}) {msg}" for msg in d24_record_errors(rec)]
+    if d_id == "D14":
+        invalid += [f"D14 ({name}) {msg}" for msg in d14_registry_errors(rec, evidence_root)]
+    return rec, invalid
+
+
 def check_all_decisions(dec_dir: Optional[Path] = None) -> Dict[str, DecisionRecord]:
     """
     Validates all 24 decision files (D01-D24) against the C16 schema, locks, provenance,
@@ -241,44 +285,10 @@ def check_all_decisions(dec_dir: Optional[Path] = None) -> Dict[str, DecisionRec
             continue
 
         jf, data = matches[0]
-        try:
-            rec = validate_c16_decision(data)
-        except Exception as e:
-            invalid.append(f"{d_id} ({jf.name}): {e}")
-            continue
-        invalid += [f"{d_id} ({jf.name}) {msg}" for msg in _c16_schema_errors(data)]
-
-        if not rec.locked:
-            invalid.append(f"{d_id} ({jf.name}) is not locked (locked=false)")
-        if rec.locked and not rec.locked_at:
-            invalid.append(f"{d_id} ({jf.name}) has no locked_at timestamp")
-        if not rec.git_sha or not _HEX40.fullmatch(rec.git_sha):
-            invalid.append(f"{d_id} ({jf.name}) has missing or placeholder git_sha")
-        if not rec.reviewed_by:
-            invalid.append(f"{d_id} ({jf.name}) has no reviewer")
-        if not rec.evidence:
-            invalid.append(f"{d_id} ({jf.name}) has no evidence")
-        for reference in rec.evidence:
-            path = (evidence_root / reference.split("#", 1)[0]).resolve()
-            if not path.is_relative_to(evidence_root.resolve()) or not path.is_file():
-                invalid.append(f"{d_id} ({jf.name}) cites missing evidence: {reference}")
-
-        # Verify allowed data_used
-        expected_data = ALLOWED_DATA_USED.get(d_id, [])
-        if not rec.data_used:
-            invalid.append(f"{d_id} ({jf.name}) has empty data_used; allowed: {expected_data}")
-        for du in rec.data_used:
-            if du not in expected_data:
-                invalid.append(
-                    f"{d_id} uses '{du}' which violates governance; allowed: {expected_data}"
-                )
-
-        if d_id == "D24":
-            invalid += [f"D24 ({jf.name}) {msg}" for msg in d24_record_errors(rec)]
-        if d_id == "D14":
-            invalid += [f"D14 ({jf.name}) {msg}" for msg in d14_registry_errors(rec, evidence_root)]
-
-        decisions[d_id] = rec
+        rec, errors = decision_record_errors(d_id, jf.name, data, evidence_root)
+        invalid += errors
+        if rec is not None:
+            decisions[d_id] = rec
 
     if "D21" in decisions and "D24" in decisions:
         invalid += [f"D24 {msg}" for msg in d24_d21_errors(decisions["D24"], decisions["D21"])]

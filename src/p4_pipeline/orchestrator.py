@@ -66,10 +66,10 @@ class TriagePipelineOrchestrator:
 
     def __init__(
         self,
-        temperature: float = 1.37,
-        t_lower: Optional[float] = 0.18,
-        t_upper: Optional[float] = 0.83,
-        det_conf_threshold: float = 0.42,
+        temperature: float = 1.0,
+        t_lower: Optional[float] = None,
+        t_upper: Optional[float] = None,
+        det_conf_threshold: Optional[float] = None,
         r1_module: Optional[Any] = None,
         r2_cls_module: Optional[Any] = None,
         r2_gate_module: Optional[Any] = None,
@@ -81,7 +81,8 @@ class TriagePipelineOrchestrator:
         # None = no triage thresholds (D23 not locked): cases keep their score but get no category
         self.t_lower = None if t_lower is None else float(t_lower)
         self.t_upper = None if t_upper is None else float(t_upper)
-        self.det_conf_threshold = float(det_conf_threshold)
+        # No built-in numbers: T = 1.0 is no scaling; thresholds come only from locked D18/D22/D23
+        self.det_conf_threshold = None if det_conf_threshold is None else float(det_conf_threshold)
         self.scaler = TemperatureScaler(temperature=self.temperature)
 
         self.r1 = r1_module
@@ -307,6 +308,8 @@ class TriagePipelineOrchestrator:
                         raise ValueError("Locked R3 detector requires its D24 input provider")
                 else:
                     threshold = self.det_conf_threshold
+                    if threshold is None:
+                        raise ValueError("No detector confidence threshold (D18 not locked)")
                 det_img, det_crop = img512, crop_box
                 if self.r3_detector_input_provider is not None:
                     det_img, det_crop = self.r3_detector_input_provider(img512)

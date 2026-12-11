@@ -2,15 +2,19 @@
 
 Providers come from the environment. With both variables set, ``run_case`` uses the real ones:
 
-    TB_P2_BUNDLE_V2     R2 classifier: v2 regional bundle dir (p2_cls.api_v2, hash-checked on load)
-    TB_P2_GATE_BUNDLE   R2 gate: P2 gate bundle dir with bundle.json and bank.npz (p2_gate.api)
+    TB_P2_BUNDLE_V2            R2 classifier: v2 regional bundle dir (p2_cls.api_v2, hash-checked on load)
+    TB_P2_GATE_BUNDLE          R2 gate: P2 gate bundle dir with bundle.json and bank.npz (p2_gate.api)
+    TB_P2_GATE_BUNDLE_SHA256   expected SHA-256 of that bundle.json
+    TB_P2_GATE_BANK_SHA256     expected SHA-256 of that bank.npz
 
 R1 is p1_data.api. No R3 detector or explanation is wired (D16-D18 are not locked), so cases
 carry no detector block. Temperature (D22) and triage thresholds (D23) are read from the decision
-records and used only when locked: until D22 is locked no temperature scaling is applied
-(T = 1.0), and until both are locked cases get no triage block (a score, no category).
+records and used only when the record passes the sealed gate's own checks (locked, reviewed,
+real git_sha, evidence on disk): until D22 passes no temperature scaling is applied (T = 1.0),
+and until both pass cases get no triage block (a score, no category).
 
-With either variable unset no provider is wired and every case fails closed, as before.
+With any variable unset no provider is wired and every case fails closed, as before. The gate
+files must match their SHA-256 values or the gate is reported unavailable.
 """
 
 import json
@@ -20,7 +24,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import List, Union
 
-from tbcore.paths import get_decisions_dir
+from tbcore.paths import get_decisions_dir, get_repo_root
 from tbcore.schemas import CaseResult
 from p4_pipeline.orchestrator import TriagePipelineOrchestrator
 from p4_stats.triage import triage_case
@@ -29,28 +33,32 @@ from p4_stats.triage import triage_case
 _default_orchestrator = None
 
 
-def _locked_value(name: str) -> dict | None:
-    """``value`` of a decision record if it is locked, otherwise None."""
-    record = json.loads((get_decisions_dir() / name).read_text(encoding="utf-8"))
-    return record["value"] if record.get("locked") is True else None
+def _locked_value(d_id: str, name: str) -> dict | None:
+    """``value`` of a decision record if it passes the gate's checks for that record, otherwise None."""
+    from p4_eval.gate import decision_record_errors
+    data = json.loads((get_decisions_dir() / name).read_text(encoding="utf-8"))
+    rec, errors = decision_record_errors(d_id, name, data, get_repo_root())
+    return rec.value if rec is not None and not errors else None
 
 
 def configured_providers() -> dict:
     """Orchestrator arguments from the environment; empty (fail closed) when not configured."""
     cls_bundle = os.environ.get("TB_P2_BUNDLE_V2")
     gate_bundle = os.environ.get("TB_P2_GATE_BUNDLE")
-    if not (cls_bundle and gate_bundle):
+    gate_sha256 = {"bundle.json": os.environ.get("TB_P2_GATE_BUNDLE_SHA256"),
+                   "bank.npz": os.environ.get("TB_P2_GATE_BANK_SHA256")}
+    if not (cls_bundle and gate_bundle and all(gate_sha256.values())):
         return {}
     from p1_data import api as r1
     from p2_cls import api_v2
     from p2_gate import api as gate_api
 
-    d22 = _locked_value("p4_temperature.json")
-    d23 = _locked_value("p4_triage_thresholds.json")
+    d22 = _locked_value("D22", "p4_temperature.json")
+    d23 = _locked_value("D23", "p4_triage_thresholds.json")
     thresholds = d22 is not None and d23 is not None
     return {
         "r1_module": r1,
-        "r2_gate_module": SimpleNamespace(gate=partial(gate_api.gate, bundle_dir=gate_bundle)),
+        "r2_gate_module": SimpleNamespace(gate=partial(gate_api.gate, bundle_dir=gate_bundle, sha256=gate_sha256)),
         "r2_cls_module": api_v2,
         "temperature": d22["temperature"] if d22 is not None else 1.0,
         "t_lower": d23["t_lower"] if thresholds else None,

@@ -160,6 +160,7 @@ def test_failed_detector_does_not_leave_fabricated_boxes(analysed_case_input, r2
 
     result = TriagePipelineOrchestrator(
         r1_module=reader, r3_det_module=SimpleNamespace(detect=broken), **r2_providers,
+        det_conf_threshold=0.42, t_lower=0.18, t_upper=0.83,  # test values; the orchestrator has none built in
     ).process_file(path)
     assert len(calls) == 1
     assert result.detector is None
