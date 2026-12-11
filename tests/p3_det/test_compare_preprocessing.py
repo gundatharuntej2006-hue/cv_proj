@@ -8,6 +8,11 @@ from p3_det import compare_preprocessing as study
 from p3_det.decisions import PREPROCESSING_ABLATION, Refused
 
 
+ENV = {"gpu": "Tesla T4", "torch": "2.6.0", "cuda": "12.4", "cudnn": 90100, "pip_freeze_sha256": "f" * 64,
+       "lock_packages": ["scipy"], "seed_util": "tbcore.seed.set_all", "cudnn_deterministic": True,
+       "cudnn_benchmark": False}
+
+
 def _run(root, name, *, margin, clahe, hit):
     path = root / name
     path.mkdir()
@@ -21,6 +26,7 @@ def _run(root, name, *, margin, clahe, hit):
         "dev_data": {"fallback_full": int(margin is not None)},
         "config": {"schedule": {"epochs": 1}},
         "input_sha256": {key: "a" * 64 for key in ("c01_split", study.C04_MANIFESTS["v1"], study.FULL_DEV_BOXES)},
+        "environments": [ENV],
     }
     gt = {"split": "development", "coords": "full512",
           "images": {"tb": {"boxes": [[0, 0, 10, 10]], "subtype": "active"},
@@ -184,3 +190,49 @@ def test_refuses_incomparable_runs(runs, change, message):
     path.write_text(json.dumps(doc))
     with pytest.raises(Refused, match=message):
         study.compare(baseline, candidates, resamples=8, seed=42)
+
+
+def _set_environment(run, **changes):
+    path = run / "run_meta.json"
+    doc = json.loads(path.read_text())
+    doc["environments"] = [{**ENV, **changes}]
+    path.write_text(json.dumps(doc))
+
+
+@pytest.mark.parametrize(("change", "field"), [
+    ({"gpu": "Tesla P100-PCIE-16GB"}, "gpu"),
+    ({"torch": "2.7.0"}, "torch"),
+    ({"pip_freeze_sha256": "e" * 64}, "pinned_packages"),
+    ({"seed_util": "fallback (tbcore.seed not available)"}, "seeding"),
+])
+def test_refuses_runs_from_different_environments_unless_a_reason_is_recorded(runs, change, field):
+    baseline, candidates = runs
+    for run in (baseline, *candidates):
+        _set_environment(run)
+    _set_environment(candidates[0], **change)
+    with pytest.raises(Refused, match=f"not comparable.*{field}"):
+        study.compare(baseline, candidates, resamples=8, seed=42)
+    with pytest.raises(Refused, match="written reason"):
+        study.compare(baseline, candidates, resamples=8, seed=42, environment_override=" ")
+    report = study.compare(baseline, candidates, resamples=8, seed=42, environment_override="reviewed exception")
+    assert report["environment"]["mismatches"] == [field]
+    assert report["environment"]["override"] == "reviewed exception"
+
+
+def test_baseline_replicate_is_descriptive_and_never_a_study_arm(tmp_path, runs):
+    baseline, candidates = runs
+    replicate = _run(tmp_path, "baseline_replicate1", margin=None, clahe=False, hit=True)
+    path = replicate / "run_meta.json"
+    doc = json.loads(path.read_text())
+    doc["replicate"] = {"number": 1, "note": "declared"}
+    path.write_text(json.dumps(doc))
+    with pytest.raises(Refused, match="replicate is descriptive"):
+        study.compare(replicate, candidates, resamples=8, seed=42)
+    with pytest.raises(Refused, match="replicate is descriptive"):
+        study.compare(baseline, [replicate, *candidates[1:]], resamples=8, seed=42)
+    report = study.compare(baseline, candidates, resamples=8, seed=42, baseline_replicate=replicate)
+    noise = report["baseline_replicate"]
+    assert noise["ap50_minus_baseline"] == 1 and noise["abs_gap_at_least_minimum_gain"] is True
+    assert report["choice_for_review"] == "full_on"            # the replicate does not change the rule
+    with pytest.raises(Refused, match="declared replicate"):
+        study.compare(baseline, candidates, resamples=8, seed=42, baseline_replicate=candidates[0])

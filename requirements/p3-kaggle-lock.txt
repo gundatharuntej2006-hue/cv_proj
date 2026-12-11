@@ -1,0 +1,18 @@
+# P3-06 Kaggle training: exact pins for what the training notebook installs (offline, from the
+# deps dataset built by `python -m p3_ops.kaggle_deps build`). torch and torchvision are NOT listed:
+# the notebook keeps the Kaggle image's CUDA build and passes them as constraints, so pip refuses
+# rather than replaces them. Versions are the ones tested locally with the D-FINE pin 956d170;
+# the deps build fails if a pin has no wheel for the Kaggle Python, which is the point to revisit.
+# Every session records its `pip freeze` lines and this file's package list; compare and select_size
+# refuse a run whose pinned versions (these, plus torch, torchvision, numpy) or lock list differ.
+calflops==0.3.2
+faster-coco-eval==1.8.0
+loguru==0.8.0
+matplotlib==3.11.0
+pyarrow==24.0.0
+pycocotools==2.0.11
+pydantic==2.13.3
+PyYAML==6.0.3
+scipy==1.17.1
+tensorboard==2.20.0
+transformers==5.14.1

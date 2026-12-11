@@ -142,8 +142,39 @@ def test_kaggle_bundle_contains_only_code_and_decision_snapshots(tmp_path):
         kaggle_bundle.verify(extracted)
 
 
+@pytest.mark.parametrize("stray", ["src/yaml.py", "src/p2_cls/__init__.py", "src/p3_det/data/x.pth",
+                                   "src/p3_det/data/helper.so"])
+def test_kaggle_bundle_verify_refuses_an_unlisted_file_on_the_import_path(tmp_path, stray):
+    """The manifest SHA-256 proves the listed files only; an extra module under src/ would run unchecked."""
+    import zipfile
+    from p3_ops import kaggle_bundle
+    extracted = tmp_path / "extracted"
+    zipfile.ZipFile(kaggle_bundle.build(tmp_path / "b.zip")).extractall(extracted)
+    (extracted / "src/p3_det/__pycache__").mkdir(exist_ok=True)
+    (extracted / "src/p3_det/__pycache__/api.cpython-313.pyc").write_bytes(b"bytecode is fine")
+    kaggle_bundle.verify(extracted)
+    (extracted / stray).parent.mkdir(parents=True, exist_ok=True)
+    (extracted / stray).write_text("import os\n")
+    with pytest.raises(ValueError, match="unlisted file"):
+        kaggle_bundle.verify(extracted)
+
+
 def test_training_notebook_is_executable_without_shell_magics():
     nb = json.loads((REPO / "notebooks/p3/p3_06_train_dfine.ipynb").read_text(encoding="utf-8"))
     for cell in nb["cells"]:
         if cell["cell_type"] == "code":
             compile("".join(cell["source"]), "<training-cell>", "exec")
+
+
+@pytest.mark.parametrize("argv", [["--help"], ["-h"], ["--out", "x.zip"]])
+def test_kaggle_bundle_cli_help_or_a_bad_option_never_builds(argv, monkeypatch, capsys):
+    from p3_ops import kaggle_bundle
+
+    monkeypatch.setattr(kaggle_bundle, "build", lambda *a, **k: pytest.fail("built the bundle"))
+    with pytest.raises(SystemExit) as exit_info:
+        kaggle_bundle.main(argv)
+    captured = capsys.readouterr()
+    if argv[0].startswith("-h") or argv[0] == "--help":
+        assert exit_info.value.code == 0 and "PRIVATE Kaggle dataset" in captured.out
+    else:
+        assert exit_info.value.code == 2 and "unrecognized arguments" in captured.err
