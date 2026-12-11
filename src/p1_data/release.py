@@ -14,15 +14,19 @@ so every index this tool writes has ``status: provisional`` and an empty ``appro
     The release-index check of item 1.4, runnable by P1 and by every consumer. It re-hashes every file
     under the data root and checks rows, ``built_from`` links, the C04 pixel-digest links, the C01
     build report (required for every non-mock release), the notice, and that no image ID appears in
-    the index or the notice. ``--expect C01=<sha256>`` compares a file with the hash received through
+    the index or the notice. ``--deep`` also reads every C04 PNG: the pixel digest is recomputed and each
+    file must have its ``sha256_img512`` bytes (missing or changed files are counted, never named).
+    ``--expect C01=<sha256>`` compares a file with the hash received through
     the agreed R-7 handoff. ``--handoff`` is the recipient's TA-17 item 2.13 scope check: every C04,
     C05 and C06 row must be a core TBX11K train or development image, checked from metadata before any
     PNG is read; if it fails, ``--deep`` reads nothing.
 
 ``notes``
     Renders the "[at release]" facts of the C01 release notes (identity, outcome counts, split sizes)
-    from the C01 v1 build report and the index, as Markdown. The exposure sections of the notes are
-    written by hand and are not generated.
+    from the C01 v1 build report and the index, as Markdown. With ``--changes`` it adds the C01 change
+    list as counts by rule and split move (the file must match the report's ``changes_sha256``); with
+    ``--exposure`` (a private CSV of ``member, image_id[, kind]`` declarations) it adds the exposure
+    table: images per member and C01 split, and all members together. Counts only, never image IDs.
 
 Spec format for ``build`` (paths are POSIX, relative to the data root)::
 
@@ -41,7 +45,21 @@ Spec format for ``build`` (paths are POSIX, relative to the data root)::
 ``built_from`` items are either the name of a contract in the same release (C01, C02, C04 or C05, each
 at most once per release) or ``{"contract", "path"}`` / ``{"contract", "sha256"}`` for an input outside
 it. ``pixel_digest`` on C04 is a 64-hex value, ``"compute"`` (decode every PNG listed in the manifest),
-or ``{"value": "unavailable", "reason": ...}``.
+or ``{"value": "unavailable", "reason": ...}``. A second C04 entry with ``"variant": "clahe"`` lists the
+optional CLAHE-on store (``make_store --clahe``) with its own pixel digest; ``built_from: ["C04"]`` and
+the other contracts' pixel-digest links always mean the standard store.
+
+The index also carries ``files``, the key -> ``{path, sha256}`` map the P3 detector reads
+(``docs/p3_detector_preprocessing_protocol.md``): ``c01``, ``c02``, ``c04``, ``c04.clahe``, ``c05``,
+``c06.<split>.full`` and ``c06.<split>.m<margin>``, one per entry, with the SHA-256 of the delivered
+bytes. ``verify`` requires it on every non-mock release and checks it against the verified entries.
+
+Detector index: the P3 reader accepts only ``format: "tbx11k_release_v1"`` with a ``files`` map
+(``docs/p3_detector_preprocessing_protocol.md``). Until TA-34/35 settles one canonical format, the
+handoff extract (``p1_data.handoff``) writes both: this index, and ``data/releases/tbx11k.json`` in the
+P3 format (``detector_index``: the detector keys of ``files``, plus the C04 pixel digest). The P1
+index names it under ``detector_index`` with its SHA-256, and ``verify`` checks that the file has that
+hash and is exactly what ``detector_index`` derives from the verified entries.
 
 Hashes are file-byte SHA-256 (``p1_data.store.file_sha256``). The shared hashing rule (TA-36) is still
 open; when it is agreed this module should call it.
@@ -51,13 +69,16 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
+import numpy as np
 import pandas as pd
+from PIL import Image
 
 from p1_data import store
 from p1_data.artifacts import ArtifactConflict, _git, atomic_write_text, publish_bytes, say
@@ -74,9 +95,17 @@ ENTRY_KEYS = ("contract", "path", "version", "split", "margin", "rows", "sha256"
 CONTENT_KEYS = {"C05": ["image_id", "margin"]}  # C04 uses store.manifest_content_sha256
 # TA-17 item 2.13 (P4, 2026-12-05): recipients may use the verified core TBX11K train and development
 # inputs only. ``verify --handoff`` checks every C04, C05 and C06 row against this before any PNG is read.
+VARIANTS = {"C04": ("clahe",)}  # optional extra entries of a single contract
 HANDOFF_DATASET = "tbx11k"
 HANDOFF_SPLITS = ("train", "development")
 CORE_OFFICIAL_SPLITS = ("train", "val")  # the 8,400 core images; official "test" is not core
+# The P3 detector's reader format (docs/p3_detector_preprocessing_protocol.md). Written next to this
+# index until TA-34/35 decides the canonical format; it is derived from this index, never edited.
+DETECTOR_INDEX_FORMAT = "tbx11k_release_v1"
+DETECTOR_INDEX = f"{RELEASE_DIR}/tbx11k.json"
+DETECTOR_KEYS = ("c01", "c04", "c04.clahe", "c05", "c06.train.full", "c06.development.full", "c06.train.m0.10",
+                 "c06.development.m0.10")
+EXTRACT_MANIFEST = "extract_sha256.json"  # the handoff extract's folder hash manifest (p1_data.handoff)
 
 # --------------------------------------------------------------------------- notice
 
@@ -226,8 +255,57 @@ def _strings(value: object):
             yield from _strings(v)
 
 
+def entry_key(entry: dict) -> tuple:
+    """Uniqueness key of an entry: the contract (plus variant), or C06 by split and margin."""
+    contract = entry.get("contract")
+    if contract in SINGLE_CONTRACTS:
+        return (contract, entry["variant"]) if entry.get("variant") is not None else (contract,)
+    return (contract, entry.get("split"), entry.get("margin"))
+
+
+def file_key(entry: dict) -> str:
+    """The detector's release key for an entry (``c04``, ``c04.clahe``, ``c06.train.m0.10``, ...)."""
+    contract = str(entry.get("contract", "")).lower()
+    if entry.get("contract") == "C06":
+        margin = entry.get("margin")
+        view = "full" if margin == "full" else f"m{float(margin):.2f}"
+        return f"c06.{entry.get('split')}.{view}"
+    return contract + (f".{entry['variant']}" if entry.get("variant") is not None else "")
+
+
+def release_files(entries: list[dict]) -> dict[str, dict[str, str]]:
+    return {file_key(e): {"path": e.get("path"), "sha256": e.get("sha256")} for e in entries}
+
+
 def _json_bytes(doc: dict) -> bytes:
     return (json.dumps(doc, indent=1, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def detector_index(index: dict) -> dict:
+    """The P3 detector's ``tbx11k_release_v1`` view of a P1 index: the detector keys of ``files`` (as
+    available) with the same paths and SHA-256 values, the C04 pixel digest on ``c04``, and
+    ``other_files``: the extract's files the detector does not read (this P1 index, the NOTICE, the
+    C01 report and the folder hash manifest), which the P3 data gate allows beside the data."""
+    files = index.get("files") or {}
+    out = {key: dict(files[key]) for key in DETECTOR_KEYS if key in files}
+    c04 = next((e for e in index.get("entries") or []
+                if e.get("contract") == "C04" and e.get("variant") is None), None)
+    if "c04" in out and c04 is not None:
+        out["c04"]["pixel_digest"] = {"value": (c04.get("pixel_digest") or {}).get("value")}
+    c01 = next((e for e in index.get("entries") or [] if e.get("contract") == "C01"), {})
+    other = [f"{RELEASE_DIR}/{index.get('release_id')}.json", (index.get("notice") or {}).get("path"),
+             (c01.get("validation_report") or {}).get("path"), EXTRACT_MANIFEST]
+    return {"format": DETECTOR_INDEX_FORMAT, "release_id": index.get("release_id"),
+            "status": index.get("status"),
+            "derived_from": f"{RELEASE_DIR}/{index.get('release_id')}.json",
+            "other_files": sorted({path for path in other if path}),
+            "note": "generated by p1_data.release from the P1 index; the canonical format is still open "
+                    "(TA-34/35)",
+            "files": out}
+
+
+def detector_index_bytes(index: dict) -> bytes:
+    return _json_bytes(detector_index(index))
 
 
 # --------------------------------------------------------------------------- build
@@ -247,7 +325,10 @@ def build_index(spec: dict, root: Path, *, created_at: str | None = None,
         contract = item.get("contract")
         if contract not in CONTRACTS:
             raise ReleaseError(f"unknown contract {contract!r}")
-        key = (contract,) if contract in SINGLE_CONTRACTS else (contract, item.get("split"), item.get("margin"))
+        variant = item.get("variant")
+        if variant is not None and variant not in VARIANTS.get(contract, ()):
+            raise ReleaseError(f"{contract}: unknown variant {variant!r}")
+        key = entry_key(item)
         if key in seen:
             raise ReleaseError(f"duplicate entry {key}")
         seen.add(key)
@@ -258,23 +339,25 @@ def build_index(spec: dict, root: Path, *, created_at: str | None = None,
 
     measured = {id(item): measure(item["contract"], contained(root, item["path"])) for item in specs}
     sha_of = {item["contract"]: measured[id(item)]["sha256"]
-              for item in specs if item["contract"] in SINGLE_CONTRACTS}
+              for item in specs if item["contract"] in SINGLE_CONTRACTS and item.get("variant") is None}
 
-    c04_digest = None
+    pixel_of: dict[int, dict] = {}  # C04 entries (standard and variant): their own pixel digest
     for item in specs:
         if item["contract"] != "C04":
             continue
         value = item.get("pixel_digest")
         if value == "compute":
             manifest = pd.read_parquet(contained(root, item["path"]))
-            c04_digest = {"value": store.pixel_digest(store.store_pixel_hashes(manifest, root))}
+            pixel_of[id(item)] = {"value": store.pixel_digest(store.store_pixel_hashes(manifest, root))}
         elif isinstance(value, str) and HEX64.match(value):
-            c04_digest = {"value": value}
+            pixel_of[id(item)] = {"value": value}
         elif isinstance(value, dict) and value.get("value") == "unavailable" and value.get("reason"):
-            c04_digest = {"value": "unavailable", "reason": str(value["reason"])}
+            pixel_of[id(item)] = {"value": "unavailable", "reason": str(value["reason"])}
         else:
             raise ReleaseError("C04 pixel_digest must be 64 hex, 'compute' or "
                                "{'value': 'unavailable', 'reason': ...}")
+    c04_digest = next((pixel_of[id(item)] for item in specs
+                       if item["contract"] == "C04" and item.get("variant") is None), None)
 
     entries = []
     for item in specs:
@@ -294,7 +377,7 @@ def build_index(spec: dict, root: Path, *, created_at: str | None = None,
             else:
                 raise ReleaseError(f"{item['path']}: bad built_from item {ref!r}")
         if contract == "C04":
-            pixel = c04_digest
+            pixel = pixel_of[id(item)]
         elif contract == "C02":
             pixel = {"value": "not_applicable"}
         else:
@@ -311,6 +394,8 @@ def build_index(spec: dict, root: Path, *, created_at: str | None = None,
         for extra in ("boxes", "rows_by_split", "frozen_rows_sha256"):
             if extra in m:
                 entry[extra] = m[extra]
+        if item.get("variant") is not None:
+            entry["variant"] = item["variant"]
         entries.append(entry)
 
     contracts = [e["contract"] for e in entries]
@@ -325,6 +410,7 @@ def build_index(spec: dict, root: Path, *, created_at: str | None = None,
         "notice": {"path": notice_path,
                    "sha256": hashlib.sha256(notice.encode("utf-8")).hexdigest()},
         "entries": entries,
+        "files": release_files(entries),
     }
     return index, notice
 
@@ -400,6 +486,29 @@ def handoff_scope(index: dict, root: Path) -> list[tuple[str, bool, object]]:
     return results
 
 
+def _deep_pngs(manifest: pd.DataFrame, root: Path) -> tuple[dict[str, str], dict[str, int]]:
+    """Pixel hashes of every ``ok`` row's PNG, plus counts of files that are missing or unreadable and
+    of files whose bytes differ from ``sha256_img512`` (e.g. an added metadata chunk, same pixels).
+    Counts only: a PNG's file name is its image ID."""
+    hashes: dict[str, str] = {}
+    counts = {"checked": 0, "unreadable": 0, "changed": 0}
+    for image_id, status, rel, digest in zip(manifest.image_id, manifest.decode_status, manifest.path_img512,
+                                             manifest.sha256_img512):
+        if str(status) != "ok":
+            continue
+        counts["checked"] += 1
+        try:
+            data = contained(root, str(rel)).read_bytes()
+            with Image.open(io.BytesIO(data)) as image:
+                hashes[str(image_id)] = store.pixel_sha256(np.asarray(image))
+        except (OSError, ValueError):            # ReleaseError is a ValueError; PIL errors are OSError
+            counts["unreadable"] += 1
+            continue
+        if hashlib.sha256(data).hexdigest() != str(digest):
+            counts["changed"] += 1
+    return hashes, counts
+
+
 def verify_index(index: dict, root: Path, *, expect: dict[str, str] | None = None,
                  deep: bool = False, notice: str | None = None, handoff: bool = False) -> dict[str, object]:
     """Check an index against the files under ``root``. ``notice`` overrides reading it from disk.
@@ -429,12 +538,28 @@ def verify_index(index: dict, root: Path, *, expect: dict[str, str] | None = Non
     entries = index.get("entries") or []
     check("index has entries", bool(entries))
 
-    keys = [(e.get("contract"),) if e.get("contract") in SINGLE_CONTRACTS
-            else (e.get("contract"), e.get("split"), e.get("margin")) for e in entries]
+    keys = [entry_key(e) for e in entries]
     dupes = sorted({str(k) for k in keys if keys.count(k) > 1})
     check("each contract once (C06: once per split and margin)", not dupes, dupes)
+    bad_variants = [str(k) for k, e in zip(keys, entries)
+                    if e.get("variant") is not None and e.get("variant") not in VARIANTS.get(e.get("contract"), ())]
+    if bad_variants:
+        check("entry variants are known (C04: clahe)", False, bad_variants)
+    if "files" in index or not is_mock(index):
+        try:
+            expected_files = release_files(entries)
+        except (TypeError, ValueError, KeyError) as exc:
+            expected_files = f"{type(exc).__name__}: {exc}"
+        files = index.get("files")
+        check("files map lists every entry's path and SHA-256 (the detector's release keys)",
+              files == expected_files,
+              {"missing": sorted(set(expected_files) - set(files or {})) if isinstance(expected_files, dict) else
+               expected_files,
+               "extra_or_different": sorted(k for k, v in (files or {}).items()
+                                            if not isinstance(expected_files, dict) or expected_files.get(k) != v)})
 
-    by_contract = {e.get("contract"): e for e in entries if e.get("contract") in SINGLE_CONTRACTS}
+    by_contract = {e.get("contract"): e for e in entries
+                   if e.get("contract") in SINGLE_CONTRACTS and e.get("variant") is None}
     c04 = by_contract.get("C04")
     c04_value = (c04 or {}).get("pixel_digest", {}).get("value")
 
@@ -493,9 +618,16 @@ def verify_index(index: dict, root: Path, *, expect: dict[str, str] | None = Non
             if deep and HEX64.match(str(value)) and not pixels_allowed:
                 check(f"{label}: --deep skipped, handoff scope failed (no PNG read)", False)
             elif deep and HEX64.match(str(value)):
-                actual = store.pixel_digest(store.store_pixel_hashes(pd.read_parquet(path), root))
-                check(f"{label}: pixel digest recomputed from the PNGs", actual == value,
-                      {"index": value, "recomputed": actual})
+                try:
+                    hashes, files = _deep_pngs(pd.read_parquet(path), root)
+                except (OSError, ValueError, KeyError, AttributeError) as exc:
+                    check(f"{label}: PNG files readable", False, type(exc).__name__)
+                else:
+                    actual = store.pixel_digest(hashes)
+                    check(f"{label}: PNG files present and byte-identical to sha256_img512",
+                          not files["unreadable"] and not files["changed"], files)
+                    check(f"{label}: pixel digest recomputed from the PNGs",
+                          actual == value and not files["unreadable"], {"index": value, "recomputed": actual})
         elif e.get("contract") != "C02" and c04 is not None:
             check(f"{label}: pixel digest links to this release's C04",
                   pixel.get("value") == "not_applicable" and pixel.get("built_from_c04") == c04_value,
@@ -552,10 +684,23 @@ def verify_index(index: dict, root: Path, *, expect: dict[str, str] | None = Non
             gaps = notice_problems(notice_body)
             check("notice carries the TBX11K attribution and licence statements", not gaps, gaps)
 
+    named = index.get("detector_index")
+    if named is not None:
+        try:
+            raw = contained(root, str((named or {}).get("path", ""))).read_bytes()
+        except (OSError, ReleaseError, AttributeError) as exc:
+            check("detector index readable", False, f"{type(exc).__name__}: {exc}")
+        else:
+            digest = hashlib.sha256(raw).hexdigest()
+            check("detector index SHA-256 matches", digest == named.get("sha256"),
+                  {"index": named.get("sha256"), "file": digest})
+            check(f"detector index ({DETECTOR_INDEX_FORMAT}) is derived from this index's files",
+                  raw == detector_index_bytes(index), {"path": named.get("path")})
+
     ids = image_ids(index, root)
     leaked = sorted({s for s in _strings(index) if s in ids}
                     | {i for i in ids if notice_body and re.search(rf"(?<![\w-]){re.escape(i)}(?![\w-])", notice_body)})
-    check("no image ID in the index or the notice", not leaked, leaked[:5])
+    check("no image ID in the index or the notice", not leaked, {"count": len(leaked)} if leaked else None)
 
     return {"release_id": index.get("release_id"), "checks": checks,
             "all_pass": all(c["pass"] for c in checks)}
@@ -568,8 +713,62 @@ def _md_sha(value: object) -> str:
     return f"`{value}`" if value else "—"
 
 
-def release_notes(index: dict, report: dict, *, report_sha256: str, v0_sizes: dict | None = None) -> str:
-    """Markdown for the generated sections (identity, outcomes, split sizes) of the C01 release notes."""
+EXPOSURE_SPLITS = ("train", "development", "calibration", "internal_test", "challenge_test", "excluded_duplicate")
+
+
+def change_rows(changes_bytes: bytes, expected_sha256: str | None) -> list[str]:
+    """Section 3: the C01 change list as counts by reason and split move (no image IDs).
+
+    The bytes must be the change list the build report names (``changes_sha256``)."""
+    digest = hashlib.sha256(changes_bytes).hexdigest()
+    if digest != expected_sha256:
+        raise ReleaseError("the change list does not match the C01 build report's changes_sha256")
+    frame = pd.read_csv(io.BytesIO(changes_bytes), dtype=str, keep_default_na=False)
+    lines = ["## 3. Change list (counts by rule; the IDs stay in the change list file)", "",
+             f"Change list SHA-256 {_md_sha(digest)}, {len(frame)} row(s).", "",
+             "| Reason | From split | To split | Images |", "|---|---|---|---|"]
+    if frame.empty:
+        return lines + ["| (no changes) | — | — | 0 |"]
+    counts = frame.groupby(["reason", "from_split", "to_split"], sort=True).size()
+    lines += [f"| {reason} | {src} | {dst} | {int(n)} |" for (reason, src, dst), n in counts.items()]
+    return lines
+
+
+def exposure_rows(exposure: pd.DataFrame, c01: pd.DataFrame) -> list[str]:
+    """Section 4: declared exposure, per member (and kind) and C01 split, plus all members together.
+
+    ``exposure`` has one row per declared image: ``member``, ``image_id`` and optionally ``kind``.
+    Each image is counted once per member and kind. Counts only, never image IDs."""
+    missing = {"member", "image_id"} - set(exposure.columns)
+    if missing:
+        raise ReleaseError(f"exposure declarations lack columns {sorted(missing)}")
+    frame = exposure.astype(str).copy()
+    frame["kind"] = frame["kind"] if "kind" in frame else "declared"
+    split_of = dict(zip(c01.image_id.astype(str), c01.split.astype(str)))
+    frame["split"] = frame.image_id.map(split_of).fillna("not in C01")
+    columns = [*EXPOSURE_SPLITS, "not in C01"]
+    lines = ["## 4. Exposure (declared; images per C01 split, counts only)", "",
+             "| Member | Kind | " + " | ".join(columns) + " | Total |",
+             "|---|---|" + "---|" * (len(columns) + 1)]
+
+    def row(member: str, kind: str, part: pd.DataFrame) -> str:
+        part = part.drop_duplicates("image_id")
+        by = part.split.value_counts()
+        return (f"| {member} | {kind} | " + " | ".join(str(int(by.get(c, 0))) for c in columns)
+                + f" | {len(part)} |")
+
+    for (member, kind), part in frame.groupby(["member", "kind"], sort=True):
+        lines.append(row(member, kind, part))
+    lines.append(row("All members (distinct images)", "any", frame))
+    return lines
+
+
+def release_notes(index: dict, report: dict, *, report_sha256: str, v0_sizes: dict | None = None,
+                  changes_bytes: bytes | None = None, exposure: pd.DataFrame | None = None,
+                  c01_frame: pd.DataFrame | None = None) -> str:
+    """Markdown for the generated sections of the C01 release notes: identity, outcomes and split
+    sizes, plus the change list (``changes_bytes``) and the exposure table (``exposure`` with ``c01_frame``)
+    when given."""
     c01 = next((e for e in index.get("entries", []) if e.get("contract") == "C01"), None)
     if c01 is None:
         raise ReleaseError("index has no C01 entry")
@@ -609,6 +808,12 @@ def release_notes(index: dict, report: dict, *, report_sha256: str, v0_sizes: di
     before = v0_sizes or {}
     for split in sorted(set(after) | set(before)):
         lines.append(f"| {split} | {before.get(split, '—')} | {after.get(split, 0)} |")
+    if changes_bytes is not None:
+        lines += ["", *change_rows(changes_bytes, report.get("changes_sha256"))]
+    if exposure is not None:
+        if c01_frame is None:
+            raise ReleaseError("the exposure table needs the release's C01 file")
+        lines += ["", *exposure_rows(exposure, c01_frame)]
     return "\n".join(lines) + "\n"
 
 
@@ -636,7 +841,8 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("--index", type=Path, required=True)
     v.add_argument("--data-root", type=Path, default=Path("."))
     v.add_argument("--expect", action="append", default=[], metavar="CONTRACT=SHA256")
-    v.add_argument("--deep", action="store_true", help="recompute the C04 pixel digest from the PNGs")
+    v.add_argument("--deep", action="store_true",
+                   help="recompute the C04 pixel digest from the PNGs and check each PNG against sha256_img512")
     v.add_argument("--handoff", action="store_true",
                    help="recipient check (TA-17 item 2.13): C04/C05/C06 must be core TBX11K train or "
                         "development only; checked before any PNG is read")
@@ -645,6 +851,11 @@ def main(argv: list[str] | None = None) -> int:
     n.add_argument("--index", type=Path, required=True)
     n.add_argument("--c01-report", type=Path, required=True)
     n.add_argument("--v0", type=Path, help="C01 v0, for the 'before' split sizes")
+    n.add_argument("--changes", type=Path, help="the C01 v1 change list (adds section 3)")
+    n.add_argument("--exposure", type=Path,
+                   help="private CSV of declarations: member,image_id[,kind] (adds section 4)")
+    n.add_argument("--data-root", type=Path, default=Path("."),
+                   help="data root holding the index's C01 file (for --exposure)")
     n.add_argument("--out", type=Path)
     args = parser.parse_args(argv)
 
@@ -693,6 +904,10 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "verify":
+        if not args.index.is_file():
+            say(f"no index at {args.index.as_posix()}: --index is a path from the current folder, not from "
+                "--data-root", stream=sys.stderr)
+            return 1
         index = json.loads(args.index.read_text(encoding="utf-8"))
         result = verify_index(index, args.data_root, expect=_expect(args.expect), deep=args.deep,
                               handoff=args.handoff)
@@ -713,8 +928,16 @@ def main(argv: list[str] | None = None) -> int:
         from p1_data.c01_v1 import read_c01
         v0_sizes = {k: int(x) for k, x in read_c01(args.v0).split.value_counts().sort_index().items()}
     try:
-        text = release_notes(index, report, report_sha256=store.file_sha256(args.c01_report), v0_sizes=v0_sizes)
-    except ReleaseError as exc:
+        c01 = exposure = None
+        if args.exposure:
+            exposure = pd.read_csv(args.exposure, dtype=str, keep_default_na=False)
+            c01_entry = next((e for e in index.get("entries", []) if e.get("contract") == "C01"), {})
+            c01 = pd.read_csv(contained(args.data_root, str(c01_entry.get("path", ""))),
+                              usecols=["image_id", "split"], dtype=str, keep_default_na=False)
+        text = release_notes(index, report, report_sha256=store.file_sha256(args.c01_report), v0_sizes=v0_sizes,
+                             changes_bytes=args.changes.read_bytes() if args.changes else None,
+                             exposure=exposure, c01_frame=c01)
+    except (ReleaseError, OSError, ValueError) as exc:
         say(f"not rendered: {exc}", stream=sys.stderr)
         return 1
     if args.out:

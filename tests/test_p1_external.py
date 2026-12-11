@@ -10,6 +10,7 @@ from PIL import Image
 from p1_data import external
 from p1_data.artifacts import ArtifactConflict
 from tbcore.guard import SealedSplitAccessError
+from tests.gate_tokens import write_gate_token
 from tbcore.validators import validate_c02_external
 
 
@@ -104,9 +105,7 @@ def test_external_reader_requires_the_gate_token(raw, tmp_path):
 
 
 def test_external_reader_consumes_the_token_once_and_reads_pixels(raw, tmp_path):
-    token = tmp_path / "token_external_test.json"
-    token.write_text(json.dumps({"token_id": "t1", "split": "external_test", "consumed": False}),
-                     encoding="utf-8")
+    token = write_gate_token(tmp_path, "external_test")
     reader = external.ExternalReader(raw, token_dir=tmp_path)
     assert json.loads(token.read_text(encoding="utf-8"))["consumed"] is True
     frame = external.scan_external(raw)

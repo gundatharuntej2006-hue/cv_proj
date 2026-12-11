@@ -17,6 +17,7 @@ import platform
 import subprocess
 import sys
 import tempfile
+import time
 from importlib import metadata
 from pathlib import Path
 
@@ -38,6 +39,26 @@ def atomic_write_bytes(path: str | Path, data: bytes) -> None:
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
+
+
+def replace_path(src: str | Path, dst: str | Path, *, attempts: int = 50, delay: float = 0.05) -> None:
+    """``os.replace`` (file or directory), retrying transient Windows sharing violations.
+
+    Right after a directory tree is renamed, Windows real-time scanning (Defender) or the
+    search indexer briefly opens files inside it. While such a handle is open, renaming the
+    directory again fails with ``PermissionError`` (WinError 5 or 32), although nothing in
+    this process holds the files. That made a ``--force`` rollback fail and leave the old
+    store under its backup name. The rename is retried for up to ``attempts * delay``
+    seconds; any other error, or a ``PermissionError`` on other systems, is raised at once.
+    """
+    for attempt in range(attempts):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if os.name != "nt" or attempt == attempts - 1:
+                raise
+            time.sleep(delay)
 
 
 def atomic_write_text(path: str | Path, text: str) -> None:

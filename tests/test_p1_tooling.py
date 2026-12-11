@@ -37,3 +37,18 @@ def test_cli_output_never_fails_on_console_encoding():
     say("PASS calibration TB ≈ 100 (±5)", stream=stream)
     stream.flush()
     assert raw.getvalue().decode("cp1252").startswith("PASS calibration TB ? 100 (")
+
+
+def test_root_makefile_includes_every_role_fragment():
+    """mk/p2.mk, mk/p3.mk and mk/p4.mk say the root Makefile includes them; it must."""
+    import shutil
+    import subprocess
+    includes = re.findall(r"^-?include\s+(.+)$", (ROOT / "Makefile").read_text(encoding="utf-8"), re.M)
+    included = {f for line in includes for f in line.split()}
+    assert {"mk/p1.mk", "mk/p2.mk", "mk/p3.mk", "mk/p4.mk"} <= included
+    make = shutil.which("make")
+    if make:
+        proc = subprocess.run([make, "-n", "gate-check", "p2-01", "p3-test", "p1-test"], cwd=ROOT,
+                              capture_output=True, text=True)
+        assert proc.returncode == 0, proc.stderr
+        assert "p4_eval.gate check" in proc.stdout and "p2_01_vram_feasibility" in proc.stdout
