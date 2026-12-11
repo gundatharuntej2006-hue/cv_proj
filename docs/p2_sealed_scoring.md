@@ -52,10 +52,17 @@ and duplicate exclusions before inference, requires exactly one embedding per el
 and checks that the final prediction count matches the P4 denominator before writing metrics.
 
 The same scoring pass saves `runs/p4-sealed-scores/scores_<config_sha>.csv`, one row per eligible
-image, with `image_id`, `tb_label`, `active_tb_label`, `p_tb_raw` and `p_tb_cal`. Load it locally
-for P4 Tables 12.1 and 12.2, using the sealed model ID and temperature from the summary. The
-summary records `per_image_scores_sha256`. The CSV is gitignored, and the scorer refuses to
-overwrite an existing export. Run from a private local checkout and keep the CSV there.
+image, with `image_id`, `tb_label`, `active_tb_label`, `p_tb_raw` and `p_tb_cal`. The summary
+records `per_image_scores_sha256`. The CSV is gitignored, and the scorer refuses to overwrite an
+existing export. Run from a private local checkout and keep the CSV there.
+
+To generate aggregate Tables 12.1 and 12.2, run
+`py -3 scripts/p2_14_score_sealed.py tables --seal-id primary_v1` with the completed seal ID.
+The command reads the saved summary and CSV, checks the CSV hash and cohort counts, and uses
+the sealed model ID and temperature. It writes `t12_1_classification.csv` and
+`t12_2_calibration.csv` under `runs/p4-sealed-scores/tables_<config_sha>/`. Report generation
+uses the proposed D21 analysis IDs in [P4 open proposals](p4_open_proposals.md) and needs no
+tokens, key, C01 manifest, or inference. Confirm the analysis IDs before publishing the tables.
 
 **4. Ledger.** Every successful unsealing appends a row to
 `artifacts/p2/sealed/sealed_ledger.jsonl` with the seal id, config hash, timestamp, token

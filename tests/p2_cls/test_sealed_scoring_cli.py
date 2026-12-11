@@ -1,7 +1,9 @@
 """Exercise the scorer with a synthetic C01, frozen exclusions, and mock embeddings."""
 
 import importlib.util
+import hashlib
 import json
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -11,7 +13,6 @@ import pytest
 
 from p2_cls import registry, sealed
 from p4_eval import gate
-from p4_eval.tables import generate_table_12_1_classification, generate_table_12_2_calibration
 from tbcore import guard
 from tests.gate_tokens import write_gate_token
 from tests.p4_eval.gate_fixtures import exclusions_record, write_c01, write_decisions, write_exclusions
@@ -97,15 +98,54 @@ def test_scorer_excludes_both_groups_and_scores_the_gate_count(scoring, monkeypa
     assert pd.isna(scores["active_tb_label"].iloc[3])
     np.testing.assert_allclose(scores["p_tb_raw"], 1 / (1 + np.exp(-np.array(seen))), rtol=1e-6)
     np.testing.assert_allclose(scores["p_tb_cal"], 1 / (1 + np.exp(-np.array(seen) / 2)), rtol=1e-6)
-    for table in (generate_table_12_1_classification(scores),
-                  generate_table_12_2_calibration(scores, temperature=2.0)):
-        assert (table.iloc[0][["n_tb", "n_non_tb"]].tolist()) == [2, 2]
     assert json.loads(token.read_text(encoding="utf-8"))["consumed"] is True
     assert "syn_int_" not in capsys.readouterr().out
     assert not list(export.parent.glob("*.tmp"))
     assert CLI.cmd_score(args) == 2
     assert manifest_reads == [args.split]
     assert result["metrics"]["per_image_scores_sha256"] == sealed.file_sha256(export)
+
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "tables", "--seal-id", "mock"])
+    monkeypatch.setattr(CLI, "cmd_score", lambda *_: pytest.fail("scorer was invoked"))
+    monkeypatch.setattr(CLI, "load_bundle_entry", lambda: pytest.fail("bundle was opened"))
+    monkeypatch.setattr(CLI, "get_key", lambda *_: pytest.fail("signing key was requested"))
+    assert CLI.main() == 0
+    output_dir = export.parent / f"tables_{result['seal']['config_sha']}"
+    for name in ("t12_1_classification.csv", "t12_2_calibration.csv"):
+        table = pd.read_csv(output_dir / name)
+        assert table.iloc[0][["n_tb", "n_non_tb"]].tolist() == [2, 2]
+        assert set(table["model_id"]) == {"mock"}
+        assert "image_id" not in table.columns
+    calibration = pd.read_csv(output_dir / "t12_2_calibration.csv")
+    assert calibration["value"].nunique() == 2
+    assert calibration["note"].str.contains("T=2.000", regex=False).any()
+    assert CLI.main() == 0
+    assert manifest_reads == [args.split]
+    assert seen == [2, 3, 4, 5]
+    assert len(sealed.ledger_entries(out)) == 1
+
+
+@pytest.mark.parametrize("mismatch, message", [
+    ("checksum", "SHA-256 does not match"),
+    ("count", "row count does not match"),
+])
+def test_tables_refuses_inconsistent_saved_scores(scoring, capsys, mismatch, message):
+    args, out, _, _, _ = scoring
+    seal = sealed.load_seal(out / "seal_mock.json")
+    directory = args.split.parent / CLI.SCORE_SUBDIR
+    directory.mkdir(parents=True)
+    saved = b"image_id,tb_label,active_tb_label,p_tb_raw,p_tb_cal\na,0,0,0.2,0.3\nb,1,1,0.8,0.7\n"
+    (directory / f"scores_{seal.config_sha}.csv").write_bytes(saved)
+    sha = hashlib.sha256(saved).hexdigest()
+    summary = {
+        "seal": seal.to_json(),
+        "metrics": {"n": 3, "n_tb": 1, "per_image_scores_sha256": sha if mismatch == "count" else "0" * 64},
+    }
+    (out / "sealed_result_mock.json").write_text(json.dumps(summary), encoding="utf-8")
+
+    assert CLI.cmd_tables(args) == 2
+    assert message in capsys.readouterr().out
+    assert not list(directory.glob("tables_*"))
 
 
 @pytest.mark.parametrize("field,bad_value", [

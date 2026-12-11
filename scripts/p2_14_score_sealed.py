@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """P2-14 driver: seal a model, then score the held-out internal test split exactly once.
 
-Three subcommands, run at three different times by two different people.
+The sealed workflow has three steps, followed by local reporting.
 
     # 1. Person 2, after D08/D09/D11 are locked and before the test split is touched:
     py -3 scripts/p2_14_score_sealed.py seal --seal-id primary_v1
@@ -14,6 +14,9 @@ Three subcommands, run at three different times by two different people.
         --token artifacts/p2/sealed/gate_primary_v1.json --split <approved C01 v1 CSV> \
         --exclusions <frozen exclusions JSON>
 
+    # 4. Person 4, from the saved scores and summary:
+    py -3 scripts/p2_14_score_sealed.py tables --seal-id primary_v1
+
 `score` refuses unless the token is valid for this exact configuration and the seal has not
 been scored before. It reads the internal_test embeddings only after every check passes.
 
@@ -21,6 +24,7 @@ The key is read from TB_SEAL_KEY (or --key-file). It must not live in the reposi
 whole arrangement depends on Person 2 not holding it.
 """
 import argparse
+import hashlib
 import io
 import json
 import os
@@ -41,6 +45,7 @@ from p4_eval.sealed_prereq import SealedPrerequisiteError, load_exclusions_recor
 SEAL_DIR = ROOT / "artifacts/p2/sealed"
 BUNDLE = ROOT / "artifacts/p2/bundle"
 DEFAULT_SPLIT = ROOT / "artifacts/p2/dryrun/provisional_c01.csv"
+SCORE_SUBDIR = Path("runs/p4-sealed-scores")
 SPEC_REPORT = 0.70          # WHO screening operating point — the headline number
 SPEC_SELECT = 0.95          # the specificity the criterion was amended to select at
 
@@ -119,7 +124,7 @@ def cmd_score(args):
         for field in ("viewer_exclusions", "duplicate_exclusions")
         for row in record[field]
     }
-    score_dir = ROOT / "runs/p4-sealed-scores"
+    score_dir = ROOT / SCORE_SUBDIR
     score_path = score_dir / f"scores_{s.config_sha}.csv"
 
     def score_fn(manifest):
@@ -252,6 +257,90 @@ def cmd_score(args):
     print("\nLedger row written. This seal cannot be scored again.")
 
 
+def cmd_tables(args):
+    """Generate aggregate P4 tables from one finished scoring run."""
+    import pandas as pd
+    from p4_eval.tables import generate_table_12_1_classification, generate_table_12_2_calibration
+    from p4_stats.ci import d21_derived_seed
+
+    try:
+        summary_path = SEAL_DIR / f"sealed_result_{args.seal_id}.json"
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+        seal = SL.Seal(**summary["seal"])
+        if seal.seal_id != args.seal_id or seal.compute_sha() != seal.config_sha:
+            raise SL.SealError("the saved summary does not match the requested seal")
+        metrics = summary["metrics"]
+        if not isinstance(metrics, dict):
+            raise SL.SealError("the sealed summary has invalid scoring metrics")
+        expected_sha = metrics.get("per_image_scores_sha256")
+        if not expected_sha:
+            raise SL.SealError("the saved summary has no per-image score export")
+
+        score_dir = ROOT / SCORE_SUBDIR
+        csv_bytes = (score_dir / f"scores_{seal.config_sha}.csv").read_bytes()
+        if hashlib.sha256(csv_bytes).hexdigest() != expected_sha:
+            raise SL.SealError("the saved scores SHA-256 does not match the sealed summary")
+
+        probability_columns = ["p_tb_raw", "p_tb_cal"]
+        scores = pd.read_csv(io.BytesIO(csv_bytes), dtype={"image_id": str},
+                             usecols=["image_id", "tb_label", "active_tb_label", *probability_columns])
+        if len(scores) != metrics["n"]:
+            raise SL.SealError("the saved score row count does not match the eligible count")
+        ids = scores["image_id"]
+        if ids.isna().any() or ids.str.strip().eq("").any() or ids.duplicated().any():
+            raise SL.SealError("the saved scores need a unique image ID in every row")
+        labels = scores["tb_label"]
+        if set(labels) != {0, 1} or int(labels.sum()) != metrics["n_tb"]:
+            raise SL.SealError("the saved score labels do not match the sealed class counts")
+        if not scores["active_tb_label"].dropna().isin([0, 1]).all():
+            raise SL.SealError("the saved scores contain invalid active TB labels")
+        probabilities = scores[probability_columns].to_numpy(dtype=float)
+        if not np.isfinite(probabilities).all() or ((probabilities < 0) | (probabilities > 1)).any():
+            raise SL.SealError("the saved scores contain invalid probabilities")
+        temperature = seal.thresholds.get("temperature") or 1.0
+        if not np.isfinite(temperature) or temperature <= 0:
+            raise SL.SealError("the sealed temperature must be positive and finite")
+
+        tables = {
+            "t12_1_classification.csv": generate_table_12_1_classification(
+                scores, model_id=seal.model_id, seed=d21_derived_seed("p4_t12_1_internal_test_v1")
+            ),
+            "t12_2_calibration.csv": generate_table_12_2_calibration(
+                scores, temperature=temperature, model_id=seal.model_id,
+                seed=d21_derived_seed("p4_t12_2_internal_test_v1")
+            ),
+        }
+        csv_outputs = {
+            name: table.to_csv(index=False, lineterminator="\n").encode("utf-8")
+            for name, table in tables.items()
+        }
+        output_dir = score_dir / f"tables_{seal.config_sha}"
+        if not output_dir.exists():
+            # Publish the pair together so a failed write leaves neither table behind.
+            with tempfile.TemporaryDirectory(dir=score_dir, prefix=".tables-") as tmp:
+                staged = Path(tmp) / "tables"
+                staged.mkdir()
+                for name, content in csv_outputs.items():
+                    (staged / name).write_bytes(content)
+                try:
+                    staged.rename(output_dir)
+                except OSError:
+                    if not output_dir.is_dir():
+                        raise
+        if any((output_dir / name).read_bytes() != content for name, content in csv_outputs.items()):
+            raise SL.SealError("existing P4 tables differ from the regenerated pair")
+    except SL.SealError as e:
+        print(f"REFUSED: {e}")
+        return 2
+    except (OSError, ValueError, TypeError, KeyError) as e:
+        print(f"REFUSED: could not generate P4 tables from the saved run ({type(e).__name__})")
+        return 2
+
+    for name in csv_outputs:
+        print(output_dir / name)
+    return 0
+
+
 def cmd_status(args):
     seals = sorted(SEAL_DIR.glob("seal_*.json"))
     rows = {r["seal_id"]: r for r in SL.ledger_entries(SEAL_DIR)}
@@ -295,6 +384,10 @@ def main():
 
     d = sub.add_parser("status", help="which seals exist and which have been spent")
     d.set_defaults(fn=cmd_status)
+
+    tables = sub.add_parser("tables", help="generate P4 Tables 12.1 and 12.2 from saved scores")
+    tables.add_argument("--seal-id", required=True)
+    tables.set_defaults(fn=cmd_tables)
 
     args = ap.parse_args()
     return args.fn(args)

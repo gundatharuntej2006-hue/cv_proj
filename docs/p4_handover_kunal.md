@@ -61,7 +61,7 @@ py -3 -m p3_det.compare_preprocessing --baseline <baseline run> --candidate <ful
 3. `py -3 -m p4_eval.gate prereq internal_test --c01 <C01 v1 csv> --exclusions <record.json> --exclusions-sha256 <sha>`. This changes nothing.
 4. Only when step 3 passes and section 2's sealed-run item is settled: the same command with `unlock` instead of `prereq`. **It works once per split, ever.** Never try it to practise: use a throwaway copy of the repo, or the tests in `tests/p4_eval/`.
 5. P2 seals the model (`p2_14_score_sealed.py seal`). You check the seal, then issue the signed token: `py -3 scripts\p2_14_score_sealed.py issue --seal-id <id> --key-file <key outside the repo>`. P2 then scores once.
-6. Tables: verify the local CSV against `per_image_scores_sha256` in the summary. Load it with `pandas.read_csv(..., dtype={"image_id": str})` and check that its row count matches the gate denominator. Pass it to `generate_table_12_1_classification(..., seed=d21_derived_seed("<agreed id>"))` and `generate_table_12_2_calibration(..., temperature=<sealed temperature>, seed=d21_derived_seed("<agreed id>"))`, using the sealed model ID.
+6. Tables: run `py -3 scripts/p2_14_score_sealed.py tables --seal-id <id>`. It verifies the saved CSV hash and cohort counts against the sealed summary and writes just the aggregate CSVs under `runs/p4-sealed-scores/tables_<config_sha>/`. It uses the recorded P4 proposal for the D21 analysis IDs. Confirm those IDs before publishing the tables.
 
 The challenge submission follows the same gate, with `challenge_test`. It is allowed exactly once (`p4_eval.challenge`).
 
