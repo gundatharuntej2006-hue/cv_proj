@@ -106,7 +106,7 @@ def trainer_help() -> str:
 @pytest.mark.parametrize("stage, variant", list(RUNBOOK_TABLE))
 def test_plan_resolves_every_part_into_trainer_flags_that_match_the_runbook(tmp_path, trainer_help, stage, variant):
     plan = json.loads(PLAN.read_text(encoding="utf-8"))
-    assert plan["stage1_variant"] is None              # the committed plan waits for the team's choice
+    assert plan["stage1_variant"] == "all_arms"        # the team's recorded choice (docs/team_decisions_2026-12-11.md)
     if stage == "1":
         plan["stage1_variant"] = variant
     path = tmp_path / "plan.json"
@@ -122,9 +122,18 @@ def test_plan_resolves_every_part_into_trainer_flags_that_match_the_runbook(tmp_
             assert (REPO / "src/p3_det/configs" / config).is_file() or Path(config).is_file(), config
 
 
-def test_stage1_refuses_until_the_variant_is_recorded():
-    proc = cli("-m", "p3_det.kaggle_plan", "--part", "A", "--stage", "1", timeout=120)
+def test_stage1_refuses_until_the_variant_is_recorded(tmp_path):
+    plan = json.loads(PLAN.read_text(encoding="utf-8"))
+    plan["stage1_variant"] = None
+    path = tmp_path / "plan.json"
+    path.write_text(json.dumps(plan), encoding="utf-8")
+    proc = cli("-m", "p3_det.kaggle_plan", "--part", "A", "--stage", "1", "--plan", str(path), timeout=120)
     assert proc.returncode == 2 and "not recorded the Stage 1 variant" in proc.stderr
+
+
+def test_the_committed_plan_runs_the_recorded_stage1_arms():
+    out = ok(cli("-m", "p3_det.kaggle_plan", "--part", "A", "--stage", "1", timeout=120))
+    assert out.splitlines()[0] == "stage1-all_arms-A1-baseline"
 
 
 def test_spare_rerun_only_from_part_a_in_stage_2():

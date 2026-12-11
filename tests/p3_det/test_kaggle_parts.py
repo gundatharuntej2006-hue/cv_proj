@@ -65,7 +65,8 @@ def test_plan_assigns_every_run_to_one_part_as_designed(tmp_path):
 
 def test_plan_refuses_until_the_team_records_the_stage1_variant_and_builds_trainer_args(tmp_path):
     with pytest.raises(ValueError, match="Stage 1 variant"):
-        kaggle_plan.resolve("A", "1")                         # the committed plan stays unset
+        kaggle_plan.resolve("A", "1", path=_plan(tmp_path, None))     # an unset variant is refused
+    assert kaggle_plan.resolve("A", "1")["label"] == "stage1-all_arms-A1-baseline"   # the committed choice
     path = _plan(tmp_path, "all_arms")
     run = kaggle_plan.resolve("C", "1", 2, path=path)
     assert run["args"] == ["--config", "dfine_512.yaml", "--part", "C", "--ablation-view", "full",
@@ -85,12 +86,14 @@ def test_plan_refuses_until_the_team_records_the_stage1_variant_and_builds_train
 
 def test_plan_cli_prints_the_run_and_turns_every_wrong_choice_into_a_usage_error(tmp_path, capsys):
     path = str(_plan(tmp_path, "all_arms"))
+    (tmp_path / "unset").mkdir()
+    unset = str(_plan(tmp_path / "unset", None))
     assert kaggle_plan.main(["--part", "A", "--stage", "2", "--rerun-of", "B", "1", "--plan", path]) == 0
     label, args = capsys.readouterr().out.splitlines()
     assert label == "stage2-finals-B1-final_640" and args.endswith("--part A --rerun-of B1")
     for wrong in (["--part", "a", "--stage", "1"],                       # lowercase part
                   ["--part", "A", "--stage", "3"],                       # no such stage
-                  ["--part", "A", "--stage", "1"],                       # committed plan: variant not recorded
+                  ["--part", "A", "--stage", "1", "--plan", unset],      # variant not recorded
                   ["--part", "A", "--stage", "1", "--run-number", "3", "--plan", path],
                   ["--part", "A", "--stage", "1", "--run-number", "0", "--plan", path],
                   ["--part", "B", "--stage", "2", "--rerun-of", "C", "1", "--plan", path],   # spare is Part A
