@@ -27,6 +27,22 @@ VERDICTS = {
 }
 
 
+# Category colours: muted red (TB), amber (Refer), soft green (Not TB), neutral grey (no verdict). Always
+# shown with an icon and a text label, so the category never depends on colour alone. Order = worklist
+# priority. `color` marks shapes and borders; text uses `ink` (>= 4.5:1 on white and on `tint`).
+STATUS = {
+    "TB": {"label": "TB", "icon": "▲", "color": "#c0453f", "ink": "#9b2c2c", "tint": "#fbeceb",
+           "line": "#efc5c2", "priority": 0, "key": "tb", "badge": "\U0001f534"},
+    "REFER": {"label": "Refer", "icon": "◆", "color": "#d69e2e", "ink": "#7a4b00", "tint": "#fdf3dc",
+              "line": "#f1d9a6", "priority": 1, "key": "refer", "badge": "\U0001f7e1"},
+    "NOT_TB": {"label": "Not TB", "icon": "●", "color": "#3f9a62", "ink": "#1e6b41", "tint": "#e6f4ec",
+               "line": "#bfe0cb", "priority": 2, "key": "nottb", "badge": "\U0001f7e2"},
+}
+NOT_ANALYSED = {"label": "Not analysed", "icon": "○", "color": "#9aa0a8", "ink": "#4a5568", "tint": "#efeee9",
+                "line": "#dcd9d1", "priority": 3, "key": "none", "badge": "⚪"}
+STATUS_LABELS = {"UNREADABLE": "Unreadable", "REJECTED_GATE": "Rejected by gate", "ANALYSED": "Analysed"}
+
+
 @dataclass
 class CaseView:
     case_id: str
@@ -39,6 +55,15 @@ class CaseView:
     provenance: dict[str, str] = field(default_factory=dict)
     timing_ms: dict[str, int] = field(default_factory=dict)
     disclaimer: str = DISCLAIMER_TEXT
+    category: str | None = None         # "TB" | "REFER" | "NOT_TB" when the pipeline returned one
+    probability: float | None = None    # calibrated TB probability, as returned
+    thresholds: tuple[float, float] | None = None
+    n_lesions: int | None = None
+    stages: list[dict[str, str]] = field(default_factory=list)
+
+    @property
+    def style(self) -> dict[str, object]:
+        return STATUS.get(self.category or "", NOT_ANALYSED)
 
 
 def _provenance(result: CaseResult) -> dict[str, str]:
@@ -48,10 +73,103 @@ def _provenance(result: CaseResult) -> dict[str, str]:
             "schema_version": result.schema_version}
 
 
+STAGE_STATES = ("ok", "warn", "fail", "skipped", "missing")
+
+
+PROVIDER_HEADLINE = "Not analysed: a pipeline component is unavailable"
+
+
+def _stopped_by_provider(result: CaseResult) -> bool:
+    """True when R4 stopped because a model provider is missing, not because of the image.
+
+    R4 (main, since PR #9) fails closed: with no R1 provider it returns UNREADABLE with an
+    ``input.error`` naming the provider ("... R1 standardisation provider is not configured"), and with an
+    unavailable R2 gate or classifier it returns REJECTED_GATE with ``input.error`` set and no gate
+    block. A gate block that itself fails still counts as a real gate rejection.
+    """
+    error = (result.input.error or "").lower()
+    if result.status == CaseStatus.UNREADABLE:
+        return "provider" in error
+    gate = result.gate
+    gate_rejected = gate is not None and (not gate.quality_pass or not gate.gate_pass)
+    return result.status == CaseStatus.REJECTED_GATE and bool(error) and not gate_rejected
+
+
+def pipeline_stages(result: CaseResult) -> list[dict[str, str]]:
+    """What each R4 stage returned for this case, read only from the CaseResult blocks.
+
+    States: ok (block returned), warn (returned with a fallback or an unrecognised value), fail (the
+    stage stopped the case), skipped (not reached because an earlier stage stopped the case) and
+    missing (the case continued but this block was not returned).
+    """
+    def stage(name, state, note=""):
+        return {"name": name, "state": state, "note": note}
+
+    unreadable = result.status == CaseStatus.UNREADABLE
+    rejected = result.status == CaseStatus.REJECTED_GATE
+    out = [stage("Read input", "fail", result.input.error or "could not be read") if unreadable
+           else stage("Read input", "ok", result.input.format.upper())]
+    if unreadable:
+        gate = stage("Quality and OOD gate", "skipped")
+    elif _stopped_by_provider(result):
+        # R4 names the provider in input.error ("R2 quality/OOD gate ..." or "R2 classifier ...").
+        error = str(result.input.error)
+        if "gate" in error.lower():
+            return out + [stage("Quality and OOD gate", "fail", error),
+                          *(stage(name, "skipped") for name in ("Lung crop", "Classifier", "Detector", "Triage"))]
+        gate_ok = result.gate is not None
+        return out + [stage("Quality and OOD gate", "ok" if gate_ok else "missing", "passed" if gate_ok
+                            else "not reported"),
+                      stage("Lung crop", "missing", "not reported"),
+                      stage("Classifier", "fail", error),
+                      stage("Detector", "skipped"), stage("Triage", "skipped")]
+    elif rejected:
+        reasons = list(result.gate.quality_reasons) if result.gate is not None else []
+        if result.gate is not None and not result.gate.gate_pass:
+            reasons.append(f"OOD {result.gate.ood_score:.3f} > {result.gate.ood_threshold:.3f}")
+        gate = stage("Quality and OOD gate", "fail", "; ".join(reasons) or "rejected")
+    elif result.gate is None:
+        gate = stage("Quality and OOD gate", "missing", "not reported")
+    else:
+        gate = stage("Quality and OOD gate", "ok", "passed")
+    out.append(gate)
+
+    later = [("Lung crop", result.segmentation), ("Classifier", result.classifier),
+             ("Detector", result.detector), ("Triage", result.triage)]
+    if unreadable or rejected:
+        return out + [stage(name, "skipped") for name, _ in later]
+    for name, block in later:
+        if block is None:
+            out.append(stage(name, "missing", "not reported"))
+        elif name == "Lung crop":
+            out.append(stage(name, "warn", "fell back to the full image") if block.fallback_full
+                       else stage(name, "ok", "lung box"))
+        elif name == "Classifier":
+            out.append(stage(name, "ok", f"{block.p_tb_cal * 100:.1f}% calibrated"))
+        elif name == "Detector":
+            out.append(stage(name, "ok", f"{block.n_lesions} lesion(s)"))
+        else:
+            label = STATUS[block.category_final]["label"] if block.category_final in STATUS else None
+            out.append(stage(name, "ok", str(label)) if label
+                       else stage(name, "warn", f"unrecognised {block.category_final!r}"))
+    return out
+
+
+def locked_thresholds(views: list[CaseView]) -> tuple[float, float] | None:
+    """The operating thresholds as returned by the pipeline (first analysed case), or None if none yet."""
+    return next((v.thresholds for v in views if v.thresholds is not None), None)
+
+
 def summarise(result: CaseResult) -> CaseView:
     """Build the dashboard view of one case. Never raises on a well-formed CaseResult."""
     base = dict(case_id=result.case_id, status=result.status.value, provenance=_provenance(result),
-                timing_ms=result.timing_ms.model_dump(), disclaimer=result.disclaimer or DISCLAIMER_TEXT)
+                timing_ms=result.timing_ms.model_dump(), disclaimer=result.disclaimer or DISCLAIMER_TEXT,
+                stages=pipeline_stages(result))
+
+    if _stopped_by_provider(result):
+        return CaseView(level="info", headline=PROVIDER_HEADLINE,
+                        details=[f"Reason: {result.input.error}",
+                                 "The image was not judged; no triage verdict was produced."], **base)
 
     if result.status == CaseStatus.UNREADABLE:
         reason = result.input.error or "the file could not be read"
@@ -74,6 +192,7 @@ def summarise(result: CaseResult) -> CaseView:
     if triage is None:
         return CaseView(level="info", headline="No triage result was returned",
                         details=["The pipeline returned ANALYSED without a triage block."], **base)
+    known = triage.category_final in VERDICTS
     level, headline = VERDICTS.get(triage.category_final,
                                    ("info", f"Unrecognised category {triage.category_final!r}"))
     details = []
@@ -94,4 +213,39 @@ def summarise(result: CaseResult) -> CaseView:
         boxes = [{"xyxy": list(b.xyxy), "score": round(float(b.score), 3)} for b in result.detector.boxes]
     overlay = result.explainability.overlay_path if result.explainability is not None else None
     return CaseView(level=level, headline=headline, details=details, boxes=boxes, overlay_path=overlay,
-                    **base)
+                    category=triage.category_final if known else None,
+                    probability=result.classifier.p_tb_cal if result.classifier is not None else None,
+                    thresholds=(triage.t_lower, triage.t_upper),
+                    n_lesions=result.detector.n_lesions if result.detector is not None else None, **base)
+
+
+def result_label(v: CaseView) -> str:
+    """Short text for the worklist: the category if there is one, otherwise why there is none."""
+    if v.category is not None:
+        return f"{v.style['badge']} {v.style['label']}"
+    if v.status == "ANALYSED":
+        return f"{NOT_ANALYSED['badge']} No verdict"
+    if v.headline == PROVIDER_HEADLINE:
+        return f"{NOT_ANALYSED['badge']} Not analysed"
+    return f"{NOT_ANALYSED['badge']} {STATUS_LABELS.get(v.status, v.status)}"
+
+
+def worklist(cases: list[tuple[str, CaseView]]) -> list[dict[str, object]]:
+    """Rows for the worklist, most urgent first: TB, Refer, Not TB, then cases with no verdict.
+    Within a group, higher calibrated probability first; ties keep upload order."""
+    order = sorted(range(len(cases)), key=lambda i: (cases[i][1].style["priority"],
+                                                       -(cases[i][1].probability or 0.0), i))
+    rows = []
+    for rank, i in enumerate(order, start=1):
+        name, v = cases[i]
+        rows.append({"#": rank, "File": name, "Result": result_label(v), "TB probability": v.probability,
+                     "Lesions": v.n_lesions, "Time (ms)": v.timing_ms.get("total"), "key": i})
+    return rows
+
+
+def counts(views: list[CaseView]) -> dict[str, int]:
+    """Number of cases per category, plus the cases without a verdict."""
+    out = {k: 0 for k in STATUS} | {"NONE": 0}
+    for v in views:
+        out[v.category if v.category in STATUS else "NONE"] += 1
+    return out

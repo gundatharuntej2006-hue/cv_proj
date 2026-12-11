@@ -119,5 +119,189 @@ def test_dashboard_page_renders_with_the_not_reviewed_banner():
                             default_timeout=120)
     app.run()
     assert not app.exception
-    assert any(view.NOT_REVIEWED_BANNER == e.value for e in app.error)
-    assert any("Upload a radiograph" in i.value for i in app.info)
+    shown = " ".join(m.value for m in app.markdown)
+    assert view.NOT_REVIEWED_BANNER in shown and "Not for clinical or study use" in shown
+    assert "Upload chest radiographs" in shown
+
+
+def test_batch_upload_builds_a_worklist_and_case_card(monkeypatch):
+    """Headless run with R4 replaced by a fake: tiles, worklist order and the case card render."""
+    from pathlib import Path
+    from streamlit.testing.v1 import AppTest
+
+    def script():
+        import io
+
+        import numpy as np
+        from PIL import Image
+        from streamlit.runtime.uploaded_file_manager import UploadedFile, UploadedFileRec
+
+        import p1_app.dashboard as d
+        from tbcore.enums import CaseStatus
+        from tbcore.schemas import (CaseResult, ClassifierBlock, DetectorBlock, InputBlock, TriageBlock,
+                                    VersionsBlock)
+
+        def fake(path):
+            n = len(open(path, "rb").read())
+            p = {0: 0.9, 1: 0.5, 2: 0.1}.get(n % 3)
+            cat = "TB" if p > 0.8 else "REFER" if p > 0.2 else "NOT_TB"
+            return CaseResult(case_id=f"c{n}", input=InputBlock(), versions=VersionsBlock(),
+                              classifier=ClassifierBlock(model_id="m", p_tb_raw=p, p_tb_cal=p),
+                              detector=DetectorBlock(model_id="det"),
+                              triage=TriageBlock(t_lower=0.2, t_upper=0.8, category_pre_link=cat,
+                                                 category_final=cat))
+
+        def png(size):
+            buf = io.BytesIO()
+            Image.fromarray(np.zeros((size, size), dtype="uint8")).save(buf, format="PNG")
+            return buf.getvalue()
+
+        files = []
+        for i, size in enumerate((40, 41, 42, 43, 44, 45)):
+            data = png(size)
+            files.append(UploadedFile(UploadedFileRec(file_id=str(i), name=f"f{i}.png", type="image/png",
+                                                      data=data), None))
+        saved = d.run_case, d.uploader
+        d.run_case, d.uploader = fake, lambda: files
+        try:
+            d.main()
+        finally:
+            d.run_case, d.uploader = saved
+
+    app = AppTest.from_function(script, default_timeout=120)
+    app.run()
+    assert not app.exception
+    shown = " ".join(m.value for m in app.markdown)
+    assert 'class="tb-tiles"' in shown and "tb-verdict" in shown and 'class="tb-trace"' in shown
+    import re
+    order = re.findall(r'<tr data-priority="(\w+)"', shown)
+    assert len(order) == 6 and order == sorted(order, key=["tb", "refer", "nottb"].index)
+    assert shown.count("class=is-selected") == 1 and '<tr data-priority="tb" class=is-selected' in shown
+    assert 'aria-label="Workflow"' in shown and "Not for clinical or study use" in shown
+    assert len(app.selectbox) == 1 and app.selectbox[0].label == "Open case"
+
+
+def test_worklist_puts_the_most_urgent_first_and_counts_every_case():
+    tb_low, tb_high = summarise(analysed("TB")), summarise(analysed("TB"))
+    tb_high.probability = 0.95
+    refer, not_tb = summarise(analysed("REFER")), summarise(analysed("NOT_TB"))
+    unreadable = summarise(case(CaseStatus.UNREADABLE, input=InputBlock(error="bad")))
+    cases = [("u", unreadable), ("n", not_tb), ("r", refer), ("t1", tb_low), ("t2", tb_high)]
+    rows = view.worklist(cases)
+    assert [r["File"] for r in rows] == ["t2", "t1", "r", "n", "u"]
+    assert [r["#"] for r in rows] == [1, 2, 3, 4, 5] and rows[0]["key"] == 4
+    assert rows[-1]["Result"].endswith("Unreadable") and rows[-1]["TB probability"] is None
+    assert view.counts([v for _, v in cases]) == {"TB": 2, "REFER": 1, "NOT_TB": 1, "NONE": 1}
+
+
+def test_category_style_and_labels_never_rely_on_colour_alone():
+    for key, style in view.STATUS.items():
+        assert style["icon"] and style["badge"] and style["label"] and style["color"].startswith("#")
+    v = summarise(analysed("REFER"))
+    assert v.category == "REFER" and v.thresholds == (0.2, 0.8) and v.probability == pytest.approx(0.876)
+    assert view.result_label(v).endswith("Refer")
+    unknown = summarise(analysed("MAYBE"))
+    assert unknown.category is None and view.result_label(unknown).endswith("No verdict")
+    rejected = summarise(case(CaseStatus.REJECTED_GATE))
+    assert view.result_label(rejected).endswith("Rejected by gate") and rejected.style is view.NOT_ANALYSED
+
+
+def test_pipeline_stages_come_only_from_returned_blocks():
+    full = summarise(analysed("TB", boxes=[(1, 2, 3, 4)]))
+    states = {s["name"]: s["state"] for s in full.stages}
+    assert states == {"Read input": "ok", "Quality and OOD gate": "missing", "Lung crop": "warn",
+                      "Classifier": "ok", "Detector": "ok", "Triage": "ok"}
+    assert next(s for s in full.stages if s["name"] == "Classifier")["note"] == "87.6% calibrated"
+
+    unreadable = summarise(case(CaseStatus.UNREADABLE, input=InputBlock(error="bad header")))
+    assert [s["state"] for s in unreadable.stages] == ["fail"] + ["skipped"] * 5
+    assert unreadable.stages[0]["note"] == "bad header"
+
+    rejected = summarise(case(CaseStatus.REJECTED_GATE, gate=GateBlock(gate_pass=False, ood_score=0.5,
+                                                                       ood_threshold=0.241)))
+    assert [s["state"] for s in rejected.stages] == ["ok", "fail"] + ["skipped"] * 4
+    assert "0.500" in rejected.stages[1]["note"]
+
+    bare = summarise(case())
+    assert [s["state"] for s in bare.stages][2:] == ["missing"] * 4
+    assert summarise(analysed("MAYBE")).stages[-1]["state"] == "warn"
+    assert all(s["state"] in view.STAGE_STATES for s in full.stages + unreadable.stages)
+
+
+@pytest.mark.parametrize("status, error, stopped_at", [
+    (CaseStatus.UNREADABLE, "Unreadable input: R1 standardisation provider is not configured", "Read input"),
+    (CaseStatus.REJECTED_GATE, "R2 quality/OOD gate provider unavailable or invalid", "Quality and OOD gate"),
+    (CaseStatus.REJECTED_GATE, "R2 classifier provider unavailable or invalid", "Classifier"),
+])
+def test_r4_missing_provider_is_not_blamed_on_the_image(status, error, stopped_at):
+    """R4 on main (PR #9) fails closed when a provider is missing; these are its exact errors. The
+    dashboard must not call the file unreadable or say the gate rejected it."""
+    v = summarise(case(status, input=InputBlock(error=error)))
+    assert v.headline == view.PROVIDER_HEADLINE and f"Reason: {error}" in v.details
+    assert not any("gate rejected" in d.lower() for d in [v.headline, *v.details])
+    assert view.result_label(v).endswith("Not analysed") and v.category is None
+    states = {s["name"]: s["state"] for s in v.stages}
+    assert states[stopped_at] == "fail" and states["Triage"] == "skipped"
+    if stopped_at == "Classifier":  # the gate ran but R4 did not return its block
+        assert states["Quality and OOD gate"] == "missing"
+    assert all(s["state"] in view.STAGE_STATES for s in v.stages)
+
+
+def test_image_problems_are_still_reported_as_such():
+    gate = GateBlock(gate_pass=False, ood_score=0.5, ood_threshold=0.241)
+    real = summarise(case(CaseStatus.REJECTED_GATE, input=InputBlock(error="x provider"), gate=gate))
+    assert real.headline.startswith("Rejected by the input gate")
+    bad = summarise(case(CaseStatus.UNREADABLE, input=InputBlock(error="Unreadable input: bad header")))
+    assert bad.headline.startswith("Unreadable input") and view.result_label(bad).endswith("Unreadable")
+
+
+def test_thresholds_are_shown_only_as_returned():
+    assert view.locked_thresholds([summarise(case(CaseStatus.UNREADABLE))]) is None
+    assert view.locked_thresholds([summarise(case(CaseStatus.UNREADABLE)), summarise(analysed("TB"))]) == (0.2, 0.8)
+
+
+def test_page_escapes_file_names_and_keeps_text_contrast():
+    from p1_app import dashboard
+    v = summarise(analysed("REFER"))
+    html_ = dashboard.worklist_table(view.worklist([("<img src=x onerror=1>.png", v)]), [v])
+    assert "<img src=x" not in html_ and "&lt;img src=x onerror=1&gt;.png" in html_
+    for style in [*view.STATUS.values(), view.NOT_ANALYSED]:
+        assert _contrast(style["ink"], style["tint"]) >= 4.5 and _contrast(style["ink"], "#ffffff") >= 4.5
+
+
+def _contrast(a, b):
+    def lum(h):
+        r, g, b_ = (int(h[i:i + 2], 16) / 255 for i in (1, 3, 5))
+        f = lambda c: c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4  # noqa: E731
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b_)
+    hi, lo = sorted((lum(a), lum(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def test_selected_row_is_highlighted_and_bars_use_category_colours():
+    from p1_app import dashboard
+    tb, nt = summarise(analysed("TB")), summarise(analysed("NOT_TB"))
+    rows = view.worklist([("a.png", nt), ("b.png", tb)])
+    html_ = dashboard.worklist_table(rows, [nt, tb], selected=1)
+    assert html_.count("is-selected") == 1 and 'data-priority="nottb" class=is-selected' in html_
+    assert f'--bar-c:{view.STATUS["TB"]["color"]}' in html_ and f'--bar-c:{view.STATUS["NOT_TB"]["color"]}' in html_
+    assert "is-selected" not in dashboard.worklist_table(rows, [nt, tb])
+
+
+def test_sidebar_illustration_is_a_local_asset_or_a_labelled_placeholder(tmp_path, monkeypatch):
+    from p1_app import dashboard
+    monkeypatch.setattr(dashboard, "ASSET_DIR", tmp_path)
+    missing = dashboard.anatomy_html()
+    assert "is-missing" in missing and "sidebar_lungs.png" in missing and "<img" not in missing
+    (tmp_path / "sidebar_lungs.png").write_bytes(b"\x89PNG fake")
+    shown = dashboard.anatomy_html()
+    assert '<img src="data:image/png;base64,' in shown and "http" not in shown and 'alt="' in shown
+
+
+def test_loading_card_shows_progress_but_no_result_values():
+    from p1_app import dashboard
+    card = dashboard.loading_card(3)
+    assert 'role="status"' in card and "Analysing 3 radiographs" in card
+    assert all(t not in card.lower() for t in ("probability", "tb:", "lesion(s)", "refer", "not tb"))
+    assert 'aria-busy="true"' in dashboard.process(3, None, True) and "is-running" in dashboard.process(3, None, True)
+    assert "is-running" not in dashboard.process(0, None, False)
