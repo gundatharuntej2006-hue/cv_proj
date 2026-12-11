@@ -6,9 +6,9 @@
   "preregistered_at": "2026-10-15",
   "candidates": ["Pinned checkpoint SHA manifest"],
   "value": {
-    "radino_crop_m0.10_clahe0_bin": "3b9c81f0a41d9e21",
-    "radino_full_clahe0_bin": "8a1e47d9c02b11f4",
-    "effb3_crop_m0.10_clahe0": "7e3b91a0c8d45129"
+    "radino_crop_m0.10_clahe0_bin": null,
+    "radino_full_clahe0_bin": null,
+    "effb3_crop_m0.10_clahe0": null
   },
   "evidence": ["artifacts/p2/model_registry_v1.json"],
   "data_used": ["none"],

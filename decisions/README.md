@@ -27,10 +27,10 @@ Generated from the JSON files by `scripts/p4_decisions_index.py`; `tests/test_p4
 | **D13** | `p2_ood_gate.json` | P2 | kNN OOD gate: threshold rule (R2 gate, OOD half) | train, development | unlocked | none | pending |
 | **D14** | `p2_model_registry.json` | P2 | Frozen Model Registry Weights | none | unlocked | none | pending |
 | **D15** | `p2_licences.json` | P2 | Model licences and pinned revisions (classification side) | none | unlocked | none | pending |
-| **D16** | `p3_det_input_size.json` | P3 | Detector input size (512 vs 640) | train, development | unlocked | none | p4 |
-| **D17** | `p3_det_checkpoint.json` | P3 | Detector training length / checkpoint | train, development | unlocked | none | p4 |
+| **D16** | `p3_det_input_size.json` | P3 | Detector input size (512 vs 640) | train, development | unlocked | none | pending |
+| **D17** | `p3_det_checkpoint.json` | P3 | Detector training length / checkpoint | train, development | unlocked | none | pending |
 | **D18** | `p3_det_conf_threshold.json` | P3 | Detector confidence threshold | development | unlocked | none | pending |
-| **D19** | `p3_gradcam_config.json` | P3 | Grad-CAM configuration (target layer, reshape rule, target class, crop->512 mapping) | development | unlocked | none | p4 |
+| **D19** | `p3_gradcam_config.json` | P3 | Grad-CAM configuration (target layer, reshape rule, target class, crop->512 mapping) | development | unlocked | none | pending |
 | **D20** | `p3_licences.json` | P3 | Third-party licences: D-FINE, pytorch-grad-cam, RT-DETRv2 (extension) | none | unlocked | none | pending |
 | **D21** | `p4_analysis_plan.json` | P4 | Statistical Analysis Protocol and Governance Plan | none | LOCKED | `3fe5d3973e5e` | p4 |
 | **D22** | `p4_temperature.json` | P4 | Temperature Scaling Parameter | development | unlocked | none | pending |

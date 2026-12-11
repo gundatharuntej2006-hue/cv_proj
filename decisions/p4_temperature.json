@@ -9,7 +9,7 @@
     "Fitted temperature scaling (bounded grid optimization)"
   ],
   "value": {
-    "temperature": 1.37,
+    "temperature": null,
     "method": "platt_temperature_scaling",
     "opt_loss": "binary_cross_entropy"
   },
