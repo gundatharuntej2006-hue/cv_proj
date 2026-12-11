@@ -60,13 +60,14 @@
     }
   },
   "evidence": [
-    "third_party/D-FINE/LICENSE",
+    "docs/evidence/p3_licences/dfine_LICENSE_956d170.txt",
     "docs/p3_dfine_feasibility.md",
-    "https://github.com/jacobgil/pytorch-grad-cam/blob/704393448a7b0c620ee2c2b9597723f1d7f17b3d/LICENSE",
-    "https://github.com/lyuwenyu/RT-DETR/blob/29320b6fd828f8e0987a71426cf2d961b09dfed7/LICENSE",
-    "https://github.com/Peterande/D-FINE/issues/357",
-    "https://mmcheng.net/tb/#terms-of-use",
-    "docs/p1_licence_evidence_2026-12-03.md"
+    "docs/evidence/p3_licences/pytorch_grad_cam_LICENSE_7043934.txt",
+    "docs/evidence/p3_licences/rt_detr_LICENSE_29320b6.txt",
+    "docs/evidence/p3_licences/dfine_issue_357.md",
+    "docs/evidence/p3_licences/tbx11k_terms_of_use.md",
+    "docs/p1_licence_evidence_2026-12-03.md",
+    "docs/evidence/p3_licences/README.md"
   ],
   "data_used": [
     "none"
