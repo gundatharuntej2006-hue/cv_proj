@@ -97,8 +97,10 @@ def resolve_seal(seal_path, provisional_bytes, seal_split=None):
     return None, rep
 
 
-def exposure(c01, prov, events, seal_map=None, human_ids=None):
-    """Counts per C01 split and kind, and per event. c01/prov/seal_map: image_id -> split."""
+def exposure(c01, prov, events, seal_map=None, human_ids=None, members=None):
+    """Counts per C01 split and kind, and per event. c01/prov/seal_map: image_id -> split.
+
+    members: optional dict, filled with split -> {kind: set of image_ids} for --membership-out."""
     splits = sorted(set(c01.values()))
     by_split = {s: {i for i, v in c01.items() if v == s} for s in splits}
     exposed = {s: {k: set() for k in KINDS} for s in splits}
@@ -121,6 +123,8 @@ def exposure(c01, prov, events, seal_map=None, human_ids=None):
                     "not_in_provisional": len(by_split[s] - prov.keys())}
         if human_ids is not None:
             table[s]["human"] = len(by_split[s] & human_ids)
+    if members is not None:
+        members.update({s: {"images": by_split[s], **exposed[s]} for s in splits})
     return table, per_event
 
 
@@ -163,7 +167,13 @@ def main(argv=None):
     ap.add_argument("--human-exposure", default=None, help="CSV image_id,who,what kept outside the repo")
     ap.add_argument("--out", required=True, help="JSON to write; a .md table is written next to it")
     ap.add_argument("--fail-if", action="append", default=[], metavar="SPLIT")
+    ap.add_argument("--membership-out", default=None,
+                    help="private CSV outside the repo: image_id, split, one 0/1 column per kind, any_model_exposure")
+    ap.add_argument("--membership-split", action="append", default=[], metavar="SPLIT",
+                    help="split(s) written to --membership-out (default internal_test)")
     a = ap.parse_args(argv)
+    if a.membership_out and Path(a.membership_out).resolve().is_relative_to(ROOT.resolve()):
+        raise SystemExit("--membership-out must live outside the repository")
 
     c01_b = Path(a.c01).read_bytes()
     prov_b = Path(a.provisional).read_bytes()
@@ -192,11 +202,32 @@ def main(argv=None):
         human_rep = {"file": hp.name, "sha256": sha_bytes(hp.read_bytes()), "rows": int(len(h)),
                      "images": len(human), "not_in_c01": len(human - c01.keys())}
 
-    by_split, per_event = exposure(c01, prov, events, seal_map, human)
+    members = {}
+    by_split, per_event = exposure(c01, prov, events, seal_map, human, members)
     unknown = sorted(set(a.fail_if) - set(by_split))
     if unknown:
         raise SystemExit("--fail-if %s: not a C01 split (C01 has %s); nothing written"
                          % (", ".join(unknown), ", ".join(by_split)))
+    member_rep = None
+    if a.membership_out:
+        msplits = a.membership_split or ["internal_test"]
+        bad_m = sorted(set(msplits) - set(by_split))
+        if bad_m:
+            raise SystemExit("--membership-split %s: not a C01 split; nothing written" % ", ".join(bad_m))
+        rows = ["image_id,split," + ",".join(KINDS) + ",any_model_exposure"]
+        for s in msplits:
+            m = members[s]
+            for i in sorted(m["images"]):
+                flags = [int(i in m[k]) for k in KINDS]
+                rows.append(",".join([i, s] + [str(f) for f in flags] + [str(int(any(flags)))]))
+        mb = ("\n".join(rows) + "\n").encode("utf-8")
+        mp = Path(a.membership_out)
+        mp.parent.mkdir(parents=True, exist_ok=True)
+        mp.write_bytes(mb)
+        member_rep = {"file": mp.name, "sha256": sha_bytes(mb), "splits": msplits,
+                      "rows": len(rows) - 1,
+                      "unexposed": {s: by_split[s]["images"] - by_split[s]["any_model_exposure"] for s in msplits},
+                      "note": "private image-level file kept outside the repo; share counts and hashes only"}
     ev_hash = {}
     for e in events:
         p = ROOT / e["evidence"]
@@ -206,6 +237,7 @@ def main(argv=None):
            "provisional_file": Path(a.provisional).name, "provisional_sha256": prov_sha,
            "exposure_events_sha256": sha_bytes(Path(a.exposure_events).read_bytes()),
            "evidence_sha256": ev_hash, "seal_check": seal_rep, "human_exposure": human_rep,
+           "membership": member_rep,
            "by_split": by_split, "events": per_event,
            "note": "Image-ID membership only; no image opened, nothing scored. Counts only."}
     out = Path(a.out)

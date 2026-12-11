@@ -38,6 +38,32 @@ One JSON file per sealed C01 split (`internal_test` or `challenge_test`). `exter
 Every excluded `image_id` must be a row of this split, each image is listed once across both
 lists, and every `duplicate_of` must exist in C01. Gate errors report counts, never IDs.
 
+### Building and validating the local record
+
+Use the independently approved C01 v1 SHA-256 and the reviewed **image-level** exposure CSVs
+selected for this evaluation. Repeat `--exposure` to combine sources. Each CSV uses either
+`image_id,member` (with optional `kind`) from the release notes workflow or `image_id,who,what`
+from the P2 human exposure workflow. An aggregate report cannot identify which cases to exclude.
+A header-only CSV represents a reviewed source with no exposed images.
+
+```powershell
+python -m p4_eval.gate build-exclusions internal_test --c01 <C01-v1.csv> --c01-sha256 <approved-sha> --exposure <reviewed-exposure.csv> --confirmed-duplicates <confirmed-pairs.csv> --out runs/p4-sealed-exclusions/internal_test.json
+python -m p4_eval.gate validate-exclusions internal_test --c01 <C01-v1.csv> --exclusions runs/p4-sealed-exclusions/internal_test.json --exclusions-sha256 <recorded-sha>
+```
+
+The optional confirmed-pair CSV has `image_id,duplicate_of` columns. Each confirmed pair
+links both images, even across splits. The builder carries exposure through those groups,
+counts each excluded image once, and gives direct exposure precedence when both rules apply.
+Use only confirmed pairs. The C01 `dup_of` field can also reflect conservative exclusions
+made without visual review, so the builder never infers confirmed pairs from that field.
+Reconcile any exposure or pair IDs missing from C01 before building.
+
+Keep case-level inputs and the output private. The output goes under gitignored `runs/` or
+outside the repository, and an existing record cannot be overwritten. The record includes the
+source CSV hashes. Both commands print only counts and hashes and issue no token. An eligible
+count of zero records the exposure outcome and leaves no cohort to score. Approval of the
+exposure reconciliation and the final record remains a separate review.
+
 ### Recording its SHA-256
 
 After review, P4 records `sha256(<record file>)` in the review note that approves the

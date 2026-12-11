@@ -157,3 +157,23 @@ def test_fail_if_on_human_exposure_alone_names_the_human_count(world, tmp_path, 
     msg = str(e.value.code)
     assert "calibration: 0 model-exposed, 1 human-exposed" in msg and world["out"].exists()
     _no_ids(msg + capsys.readouterr().out)
+
+
+def test_membership_file_is_private_and_matches_counts(world, tmp_path, capsys):
+    mout = tmp_path / "private/internal_test_membership.csv"
+    assert X.main(world["base"] + ["--seal-split", str(world["sealed"]), "--membership-out", str(mout)]) == 0
+    m = pd.read_csv(mout, dtype={"image_id": str})
+    assert list(m.columns) == ["image_id", "split", *X.KINDS, "any_model_exposure"]
+    assert sorted(m.image_id) == sorted(IDS[9:12]) and set(m.split) == {"internal_test"}
+    assert m.set_index("image_id").loc[IDS[11], "any_model_exposure"] == 0      # not in provisional
+    assert int(m.any_model_exposure.sum()) == 2
+    rec = json.loads(world["out"].read_text())
+    assert rec["membership"]["sha256"] == sha(mout) and rec["membership"]["rows"] == 3
+    assert rec["membership"]["unexposed"] == {"internal_test": 1}
+    _no_ids(world["out"].read_text() + world["out"].with_suffix(".md").read_text() + capsys.readouterr().out)
+
+
+def test_membership_file_refused_inside_repo(world):
+    with pytest.raises(SystemExit, match="outside the repository"):
+        X.main(world["base"] + ["--membership-out", str(ROOT / "tmp_membership.csv")])
+    assert not (ROOT / "tmp_membership.csv").exists()

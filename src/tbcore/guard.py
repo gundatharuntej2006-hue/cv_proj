@@ -27,7 +27,9 @@ def check_split_access(
     role: Optional[str] = None,
     purpose: Optional[str] = None,
     token_dir: Optional[Path] = None,
-    consume_token: bool = True
+    consume_token: bool = True,
+    *,
+    expected_token_fields: Optional[dict] = None,
 ) -> bool:
     """
     Checks whether access to a given dataset split or role is permitted under governance rules.
@@ -37,6 +39,7 @@ def check_split_access(
     - If purpose == 'dedup', image loading without labels is permitted for all splits.
     - Sealed splits ('internal_test', 'challenge_test', 'external_test') and role 'ood_eval'
       strictly require a valid, unconsumed single-use token issued by the P4 gate.
+    - Expected token fields are checked on the audited token before the single-use claim.
     """
     # Exemption for dedup purpose (images only, no labels)
     if purpose == "dedup":
@@ -80,6 +83,10 @@ def check_split_access(
         )
 
     require_gate_audit_line(token_dir, token_data, target_key)
+    for field, expected in (expected_token_fields or {}).items():
+        actual = token_data.get(field)
+        if type(actual) is not type(expected) or actual != expected:
+            raise SealedSplitAccessError(f"P4 gate token does not match the scorer's {field}.")
 
     if consume_token:
         consumed_at = datetime.now(timezone.utc).isoformat()

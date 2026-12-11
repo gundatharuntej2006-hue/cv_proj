@@ -23,7 +23,11 @@ def validate_c01_splits(file_path: str | Path) -> pd.DataFrame:
     if not p.exists():
         raise ContractValidationError(f"C01 file does not exist: {p}")
 
-    df = pd.read_csv(p)
+    return validate_c01_frame(pd.read_csv(p))
+
+
+def validate_c01_frame(df: pd.DataFrame) -> pd.DataFrame:
+    """Validate C01 rows already loaded from a verified file."""
     required_cols = {
         "image_id", "rel_path", "official_split", "split", "category",
         "tb_label", "active_tb_label", "has_boxes", "n_boxes", "dup_of",
