@@ -107,6 +107,24 @@ def test_d24_artifacts_must_be_cited_as_evidence(tmp_path):
         check_all_decisions(write_decisions(tmp_path, {"D24": d24}))
 
 
+@pytest.mark.parametrize("key, wrong", [("bootstrap_replicates", 1000), ("master_seed", 0),
+                                        ("analysis_id", "other_analysis")])
+def test_d24_d21_settings_must_match_the_locked_d21(tmp_path, key, wrong):
+    d24 = record("D24")
+    d24["value"]["d21_settings"][key] = wrong
+    with pytest.raises(GateValidationError, match=rf"d21_settings\.{key} is .* but D21 value"):
+        check_all_decisions(write_decisions(tmp_path, {"D24": d24}))
+
+
+def test_the_real_d21_value_is_what_the_d24_cross_check_reads(tmp_path):
+    d21 = json.loads((ROOT / "decisions/p4_analysis_plan.json").read_text(encoding="utf-8"))
+    d24 = record("D24")
+    d24["value"]["d21_settings"] = {"bootstrap_replicates": 2000, "master_seed": 42,
+                                    "analysis_id": "p3_detector_preprocessing_v1"}
+    overrides = {"D21": dict(record("D21"), value=d21["value"]), "D24": d24}
+    assert "D24" in check_all_decisions(write_decisions(tmp_path, overrides))
+
+
 def test_schema_copies_are_identical_and_accept_the_complete_d24_and_the_current_draft():
     assert SCHEMAS[0].read_bytes() == SCHEMAS[1].read_bytes()
     jsonschema.validate(record("D24"), schema())

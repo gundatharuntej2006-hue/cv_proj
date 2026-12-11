@@ -43,6 +43,9 @@ def record(d_id):
     }
     if d_id == "D14":
         rec["value"] = {"model_a": SYN_HEX64}
+    if d_id == "D21":
+        rec["value"] = {"bootstrap_replicates": 2000, "seed": 42,
+                        "bootstrap_analysis_id": "synthetic_analysis"}
     if d_id == "D24":
         rec.update(owner="p3", data_used=["train", "development"], value=d24_value(),
                    evidence=["evidence.txt", "cmp.json", "runtime.json"])

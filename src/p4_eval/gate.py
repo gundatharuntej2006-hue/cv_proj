@@ -143,6 +143,21 @@ def d24_record_errors(rec: DecisionRecord) -> List[str]:
     return errors
 
 
+D24_D21_KEYS = (("bootstrap_replicates", "bootstrap_replicates"), ("master_seed", "seed"),
+                ("analysis_id", "bootstrap_analysis_id"))   # D24 d21_settings key, D21 value key
+
+
+def d24_d21_errors(d24: DecisionRecord, d21: DecisionRecord) -> List[str]:
+    """D24's d21_settings must repeat the locked D21 bootstrap settings (B, master seed, analysis ID)."""
+    settings = d24.value.get("d21_settings") if isinstance(d24.value, dict) else None
+    d21_value = d21.value if isinstance(d21.value, dict) else {}
+    if not isinstance(settings, dict):
+        return []   # d24_record_errors already reports the missing settings
+    return [f"value.d21_settings.{k} is {settings.get(k)!r} but D21 value.{d21_key} is "
+            f"{d21_value.get(d21_key)!r}"
+            for k, d21_key in D24_D21_KEYS if settings.get(k) != d21_value.get(d21_key)]
+
+
 def _registry_entries(evidence_root: Path, rec: DecisionRecord) -> Dict[str, dict]:
     """model_id -> P2 registry entry, from D14's JSON evidence files that exist."""
     entries: Dict[str, dict] = {}
@@ -263,6 +278,8 @@ def check_all_decisions(dec_dir: Optional[Path] = None) -> Dict[str, DecisionRec
 
         decisions[d_id] = rec
 
+    if "D21" in decisions and "D24" in decisions:
+        invalid += [f"D24 {msg}" for msg in d24_d21_errors(decisions["D24"], decisions["D21"])]
     if missing:
         invalid.append(f"Missing decision files for: {', '.join(missing)}")
     if invalid:

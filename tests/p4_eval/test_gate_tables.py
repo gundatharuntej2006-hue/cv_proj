@@ -78,3 +78,23 @@ def test_comparisons_and_external_tables(tmp_path):
     t13 = run_all_external_evaluations(out_dir=tmp_path)
     assert len(t13) >= 4
     validate_c18_tables(tmp_path / "t13_external.csv")
+
+
+def test_table_bootstraps_use_the_seed_passed_in():
+    import numpy as np
+    from p4_eval.tables import generate_table_12_1_classification, generate_table_12_2_calibration
+    from p4_stats.ci import bootstrap_ci
+    from p4_stats.metrics import compute_ece, compute_roc_auc
+    rng = np.random.default_rng(5)
+    y = np.array([1] * 30 + [0] * 70)
+    df = pd.DataFrame({"tb_label": y, "p_tb_raw": np.clip(0.3 * y + rng.random(100) * 0.7, 0, 1)})
+    idx = np.arange(len(y))
+    for seed in (42, 123456789):
+        t1 = generate_table_12_1_classification(df, seed=seed).set_index("metric")
+        _, lo, hi = bootstrap_ci(idx, lambda i: compute_roc_auc(y[i], df.p_tb_raw.to_numpy()[i]),
+                                 stratified=True, y=y, seed=seed)
+        assert (t1.loc["roc_auc", "ci_low"], t1.loc["roc_auc", "ci_high"]) == (lo, hi)
+        t2 = generate_table_12_2_calibration(df, temperature=1.0, seed=seed).set_index("metric")
+        _, lo, hi = bootstrap_ci(idx, lambda i: compute_ece(y[i], df.p_tb_raw.to_numpy()[i], n_bins=10),
+                                 stratified=True, y=y, seed=seed)
+        assert (t2.loc["ece_uncalibrated", "ci_low"], t2.loc["ece_uncalibrated", "ci_high"]) == (lo, hi)

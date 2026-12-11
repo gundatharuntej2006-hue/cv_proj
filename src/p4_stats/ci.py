@@ -1,8 +1,21 @@
 """Confidence interval computation: Wilson score interval and stratified bootstrap."""
 
+import hashlib
 from typing import Callable, Optional, Tuple, Union
 import numpy as np
 from scipy import stats
+
+
+def d21_derived_seed(analysis_id: str, master_seed: int = 42) -> int:
+    """D21 per-analysis seed: uint32_be(SHA256(UTF8('D21:v1|<master_seed>|<analysis_id>'))[0:4]).
+
+    Pass the result as ``seed`` to ``bootstrap_ci``. Each analysis needs its own agreed, recorded
+    analysis ID; D21 itself names only ``p3_detector_preprocessing_v1``.
+    """
+    if not isinstance(analysis_id, str) or not analysis_id.strip():
+        raise ValueError("analysis_id must be a non-empty string")
+    material = f"D21:v1|{master_seed}|{analysis_id}".encode("utf-8")
+    return int.from_bytes(hashlib.sha256(material).digest()[:4], "big")
 
 
 def wilson_score_interval(
