@@ -4,3 +4,4 @@ scikit-learn>=1.2.0
 statsmodels>=0.14.0
 pandas>=2.0.0
 pyarrow>=12.0.0
+jsonschema>=4.20          # p4_eval.gate validates C16 records against the schema

@@ -1,18 +1,44 @@
-"""No-Test-Tuning Gate: Governance enforcement, decisions validation, and sealed-data token issuance."""
+"""No-Test-Tuning Gate: Governance enforcement, decisions validation, and sealed-data token issuance.
+
+A sealed-split token is issued only when:
+  * every decision D01-D24 exists once, matches the C16 schema, is locked with a 40-hex
+    commit, a reviewer and existing evidence, and uses only its allowed data (non-empty);
+  * D24 carries the record fields from docs/p3_detector_preprocessing_protocol.md
+    ("Proposed registry and gate change") and D14 holds full SHA-256 values that match the
+    P2 registry and any model file present on disk;
+  * the sealed-run prerequisite record (docs/p4_sealed_prerequisites.md) validates against the
+    C01 file passed in, the C01 SHA-256 matches that record (split SHA check) and the record's
+    own SHA-256 matches the reviewed value.
+
+Tokens are created exclusively (temp file hard-linked into place; an existing token is never
+replaced, even by a concurrent unlock). Every issued token is appended to the tracked
+docs/p4_gate_audit.md (read by the P3 checks H2/H4) and to an untracked JSON-lines file next to
+the tokens. There is no opt-out. Both audit lines are written and synced before the token is
+created, so a token never exists without its audit; an audit line whose token was never created
+(a crash in between) still refuses a reissue.
+"""
 
 import argparse
 import json
+import os
 import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from tbcore.paths import get_artifacts_dir, get_decisions_dir, get_repo_root, resolve_path
+from tbcore.guard import AUDIT_FIELDS, AUDIT_NAME  # shared with the guard, which checks the audit
+from tbcore.hashing import file_sha256
+from tbcore.paths import get_contracts_dir, get_decisions_dir, get_repo_root, resolve_path
 from tbcore.schemas import DecisionRecord
-from tbcore.validators import ContractValidationError, validate_c16_decision
-from tbcore.version import compute_file_sha256, get_git_sha
+from tbcore.validators import validate_c16_decision
+from tbcore.version import compute_decisions_hash, get_full_git_sha
+from p4_eval.sealed_prereq import SealedPrerequisiteError, validate_exclusions_record
 
+DECISION_IDS = [f"D{i:02d}" for i in range(1, 25)]
+SEALED_TARGETS = ("internal_test", "challenge_test", "external_test", "ood_eval")
+TRACKED_AUDIT = "docs/p4_gate_audit.md"
+C16_SCHEMA = "schemas/c16_decision.schema.json"
 
 ALLOWED_DATA_USED = {
     "D01": ["none"],
@@ -38,7 +64,12 @@ ALLOWED_DATA_USED = {
     "D21": ["none"],
     "D22": ["development"],
     "D23": ["calibration"],
+    "D24": ["train", "development"],
 }
+
+_HEX40 = re.compile(r"[0-9a-f]{40}")
+_HEX64 = re.compile(r"[0-9a-f]{64}")
+D24_BASELINE_ARM = {"view": "full", "margin": None, "clahe": False}
 
 
 class GateValidationError(Exception):
@@ -46,10 +77,124 @@ class GateValidationError(Exception):
     pass
 
 
+def _is_int(x) -> bool:
+    return isinstance(x, int) and not isinstance(x, bool)
+
+
+def _arm_errors(arm, label: str) -> List[str]:
+    if not isinstance(arm, dict):
+        return [f"{label} must be an object with view, margin and clahe"]
+    errors = []
+    view, margin = arm.get("view"), arm.get("margin")
+    if view not in ("full", "lung"):
+        errors.append(f"{label}.view must be 'full' or 'lung'")
+    if not isinstance(arm.get("clahe"), bool):
+        errors.append(f"{label}.clahe must be true or false")
+    if "margin" not in arm:
+        errors.append(f"{label}.margin is required (null for the full view)")
+    elif view == "full" and margin is not None:
+        errors.append(f"{label}.margin must be null for the full view")
+    elif view == "lung" and (isinstance(margin, bool) or not isinstance(margin, (int, float))
+                             or margin < 0):
+        errors.append(f"{label}.margin must be a number >= 0 for the lung view")
+    return errors
+
+
+def d24_record_errors(rec: DecisionRecord) -> List[str]:
+    """D24 record rules (protocol lines 31-46); the C16 schemas apply the same rules to locked D24."""
+    v = rec.value if isinstance(rec.value, dict) else {}
+    errors = []
+    if rec.owner != "p3":
+        errors.append("owner must be p3")
+    if v.get("evidence_split") != "development":
+        errors.append("value.evidence_split must be 'development'")
+    selected = {k: v.get(k) for k in ("view", "margin", "clahe") if k in v}
+    errors += _arm_errors(selected, "value")
+    arms = v.get("approved_arms")
+    if not isinstance(arms, list) or not arms:
+        errors.append("value.approved_arms must be a non-empty list")
+    else:
+        for i, arm in enumerate(arms):
+            errors += _arm_errors(arm, f"value.approved_arms[{i}]")
+        if D24_BASELINE_ARM not in arms:
+            errors.append("value.approved_arms must retain the full-image CLAHE-off baseline")
+        if selected not in arms:
+            errors.append("the selected view/margin/clahe is not one of value.approved_arms")
+    if not isinstance(v.get("protocol_commit"), str) or not _HEX40.fullmatch(v["protocol_commit"]):
+        errors.append("value.protocol_commit must be a 40-hex commit")
+    if not isinstance(v.get("p1_release"), str) or not v["p1_release"].strip():
+        errors.append("value.p1_release must name the P1 release")
+    digests = v.get("input_digests")
+    if not isinstance(digests, dict) or not digests or not all(
+            isinstance(d, str) and _HEX64.fullmatch(d) for d in digests.values()):
+        errors.append("value.input_digests must map each input to a 64-hex SHA-256")
+    d21 = v.get("d21_settings")
+    if not isinstance(d21, dict) or not (
+            _is_int(d21.get("bootstrap_replicates")) and d21["bootstrap_replicates"] >= 1
+            and _is_int(d21.get("master_seed"))
+            and isinstance(d21.get("analysis_id"), str) and d21["analysis_id"].strip()):
+        errors.append("value.d21_settings needs bootstrap_replicates, master_seed and analysis_id")
+    for key in ("comparison_artifacts", "runtime_interface_evidence"):
+        refs = v.get(key)
+        if not isinstance(refs, list) or not refs or not all(isinstance(r, str) and r for r in refs):
+            errors.append(f"value.{key} must be a non-empty list of evidence paths")
+        elif any(r not in rec.evidence for r in refs):
+            errors.append(f"every value.{key} entry must also be listed in evidence")
+    return errors
+
+
+def _registry_entries(evidence_root: Path, rec: DecisionRecord) -> Dict[str, dict]:
+    """model_id -> P2 registry entry, from D14's JSON evidence files that exist."""
+    entries: Dict[str, dict] = {}
+    for reference in rec.evidence:
+        path = (evidence_root / reference.split("#", 1)[0]).resolve()
+        if path.suffix != ".json" or not path.is_file():
+            continue
+        try:
+            models = json.loads(path.read_text(encoding="utf-8")).get("models", [])
+        except (OSError, ValueError, AttributeError):
+            continue
+        for m in models if isinstance(models, list) else []:
+            if isinstance(m, dict) and isinstance(m.get("model_id"), str):
+                entries[m["model_id"]] = m
+    return entries
+
+
+def d14_registry_errors(rec: DecisionRecord, evidence_root: Path) -> List[str]:
+    """D14 must hold full SHA-256 values that agree with the P2 registry and model files."""
+    errors = []
+    if not isinstance(rec.value, dict) or not rec.value:
+        return ["value must map each frozen model_id to its SHA-256"]
+    for model_id, digest in rec.value.items():
+        if not isinstance(digest, str) or not _HEX64.fullmatch(digest):
+            errors.append(f"{model_id}: placeholder or truncated hash (need 64 lowercase hex)")
+    registry = _registry_entries(evidence_root, rec)
+    for model_id, digest in rec.value.items():
+        entry = registry.get(model_id)
+        if entry is None:
+            continue
+        if entry.get("weight_sha256") != digest:
+            errors.append(f"{model_id}: P2 registry weight_sha256 differs from D14")
+        weight = entry.get("weight_path")
+        if isinstance(weight, str) and weight:
+            path = Path(weight) if Path(weight).is_absolute() else evidence_root / weight
+            if path.is_file() and file_sha256(path) != digest:
+                errors.append(f"{model_id}: model file SHA-256 does not match D14")
+    return errors
+
+
+def _c16_schema_errors(data: dict) -> List[str]:
+    import jsonschema
+    schema = json.loads((get_contracts_dir() / C16_SCHEMA).read_text(encoding="utf-8"))
+    validator = jsonschema.Draft7Validator(schema, format_checker=jsonschema.FormatChecker())
+    return [f"schema: {'/'.join(map(str, e.absolute_path)) or '<record>'}: {e.message}"
+            for e in sorted(validator.iter_errors(data), key=lambda e: list(map(str, e.absolute_path)))]
+
+
 def check_all_decisions(dec_dir: Optional[Path] = None) -> Dict[str, DecisionRecord]:
     """
-    Validates all 23 decision files against locks, provenance, evidence, and
-    allowed data_used rules before sealed-data access.
+    Validates all 24 decision files (D01-D24) against the C16 schema, locks, provenance,
+    evidence, allowed data_used rules and the D14/D24 record rules before sealed-data access.
     """
     custom_dec_dir = dec_dir is not None
     if dec_dir is None:
@@ -69,8 +214,7 @@ def check_all_decisions(dec_dir: Optional[Path] = None) -> Dict[str, DecisionRec
         except (OSError, ValueError, KeyError, TypeError) as e:
             invalid.append(f"{jf.name}: unreadable decision record: {e}")
 
-    for i in range(1, 24):
-        d_id = f"D{i:02d}"
+    for d_id in DECISION_IDS:
         matches = by_id.get(d_id, [])
         if not matches:
             missing.append(d_id)
@@ -85,12 +229,13 @@ def check_all_decisions(dec_dir: Optional[Path] = None) -> Dict[str, DecisionRec
         except Exception as e:
             invalid.append(f"{d_id} ({jf.name}): {e}")
             continue
+        invalid += [f"{d_id} ({jf.name}) {msg}" for msg in _c16_schema_errors(data)]
 
         if not rec.locked:
             invalid.append(f"{d_id} ({jf.name}) is not locked (locked=false)")
         if rec.locked and not rec.locked_at:
             invalid.append(f"{d_id} ({jf.name}) has no locked_at timestamp")
-        if not rec.git_sha or not re.fullmatch(r"[0-9a-f]{40}", rec.git_sha):
+        if not rec.git_sha or not _HEX40.fullmatch(rec.git_sha):
             invalid.append(f"{d_id} ({jf.name}) has missing or placeholder git_sha")
         if not rec.reviewed_by:
             invalid.append(f"{d_id} ({jf.name}) has no reviewer")
@@ -103,11 +248,18 @@ def check_all_decisions(dec_dir: Optional[Path] = None) -> Dict[str, DecisionRec
 
         # Verify allowed data_used
         expected_data = ALLOWED_DATA_USED.get(d_id, [])
+        if not rec.data_used:
+            invalid.append(f"{d_id} ({jf.name}) has empty data_used; allowed: {expected_data}")
         for du in rec.data_used:
             if du not in expected_data:
                 invalid.append(
                     f"{d_id} uses '{du}' which violates governance; allowed: {expected_data}"
                 )
+
+        if d_id == "D24":
+            invalid += [f"D24 ({jf.name}) {msg}" for msg in d24_record_errors(rec)]
+        if d_id == "D14":
+            invalid += [f"D14 ({jf.name}) {msg}" for msg in d14_registry_errors(rec, evidence_root)]
 
         decisions[d_id] = rec
 
@@ -119,22 +271,83 @@ def check_all_decisions(dec_dir: Optional[Path] = None) -> Dict[str, DecisionRec
     return decisions
 
 
-def verify_gate_prerequisites() -> bool:
-    """Verifies all gate prerequisites including decisions D01-D23 and split SHA."""
-    _ = check_all_decisions()
-    return True
+def verify_gate_prerequisites(split_name: str, c01_path: Path, exclusions_path: Path,
+                              exclusions_sha256: str, dec_dir: Optional[Path] = None) -> dict:
+    """Verifies decisions D01-D24, then the sealed prerequisite record and the C01 split SHA.
+
+    Returns a summary (SHA-256s, counts, decisions digest); raises ``GateValidationError``.
+    """
+    decisions = check_all_decisions(dec_dir)
+    try:
+        summary = validate_exclusions_record(exclusions_path, c01_path, split_name,
+                                             exclusions_sha256)
+    except SealedPrerequisiteError as e:
+        raise GateValidationError(f"Sealed-run prerequisites not met: {e}") from e
+    summary["n_decisions"] = len(decisions)
+    summary["decisions_hash"] = compute_decisions_hash(dec_dir or get_decisions_dir())
+    return summary
 
 
-def issue_token(split_name: str, out_dir: Optional[Path] = None) -> Path:
+def _create_json_exclusive(path: Path, data: dict) -> None:
+    """Write ``data`` to a temp file, then hard-link it to ``path``; refuse if ``path`` exists.
+
+    ``os.link`` fails if the target exists, so of two concurrent issuers only one creates the
+    token and the other gets GateValidationError; the content is complete when it appears.
+    """
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        try:
+            os.link(tmp, path)
+        except FileExistsError as e:
+            raise GateValidationError(
+                f"A token for '{data.get('split')}' already exists at {path}; "
+                "reissuing would overwrite the single-use record.") from e
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+
+
+def _audit_has_split(audit_path: Path, split_name: str) -> bool:
+    """True if the JSON-lines audit records a token for ``split_name``; an unreadable audit refuses."""
+    if not audit_path.exists():
+        return False
+    for line in audit_path.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        try:
+            entry = json.loads(line)
+        except ValueError as e:
+            raise GateValidationError(f"{audit_path} has an unreadable line; refusing to issue") from e
+        if not isinstance(entry, dict) or entry.get("split") == split_name:
+            return True
+    return False
+
+
+def issue_token(split_name: str, out_dir: Optional[Path] = None, *,
+                c01_path: Optional[Path] = None, exclusions_path: Optional[Path] = None,
+                exclusions_sha256: Optional[str] = None, dec_dir: Optional[Path] = None) -> Path:
     """
     Validates all governance gates and issues a single-use unlock token for sealed data.
     """
-    valid_splits = {"internal_test", "challenge_test", "external_test", "ood_eval"}
-    if split_name not in valid_splits:
+    if split_name not in SEALED_TARGETS:
         raise GateValidationError(f"Split/role '{split_name}' is not a sealed dataset.")
 
-    # Validate decisions
-    _ = check_all_decisions()
+    # Validate decisions first, then the sealed-run prerequisites and the split SHA.
+    _ = check_all_decisions(dec_dir)
+    if c01_path is None or exclusions_path is None or exclusions_sha256 is None:
+        raise GateValidationError(
+            "Sealed-run prerequisites not met: the C01 file, the exclusions record and its "
+            "reviewed SHA-256 are required (docs/p4_sealed_prerequisites.md).")
+    summary = verify_gate_prerequisites(split_name, Path(c01_path), Path(exclusions_path),
+                                        exclusions_sha256, dec_dir)
+    git_sha = get_full_git_sha()
+    if git_sha is None:
+        raise GateValidationError("Cannot resolve the current 40-hex git commit; refusing to "
+                                  "issue a token with unknown provenance.")
 
     if out_dir is None:
         out_dir = resolve_path("artifacts/p4/gate")
@@ -142,51 +355,119 @@ def issue_token(split_name: str, out_dir: Optional[Path] = None) -> Path:
 
     token_file = out_dir / f"token_{split_name}.json"
     if token_file.exists():
-        with open(token_file, "r", encoding="utf-8") as f:
-            existing = json.load(f)
+        raise GateValidationError(
+            f"A token for '{split_name}' already exists at {token_file}; "
+            "reissuing would overwrite the single-use record."
+        )
+    # Single use means once per split, not once per token file: deleting a spent token (and its
+    # .consumed claim) must not buy a second one. The audit next to the tokens is the record.
+    if token_file.with_name(token_file.name + ".consumed").exists() or _audit_has_split(
+            out_dir / AUDIT_NAME, split_name):
+        raise GateValidationError(
+            f"A token for '{split_name}' was already issued from {out_dir} (see {AUDIT_NAME}); "
+            "the sealed split is single-use and is not reissued.")
+
+    issued = datetime.now(timezone.utc)
+    token_data = {
+        "token_id": f"tok_{split_name}_{git_sha[:12]}_{int(issued.timestamp())}",
+        "split": split_name,
+        "issued_at": issued.isoformat(),
+        "consumed": False,
+        "consumed_at": None,
+        "git_sha": git_sha,
+        "c01_sha256": summary["c01_sha256"],
+        "exclusions_sha256": summary["exclusions_sha256"],
+        "eligible_denominator": summary["eligible_denominator"],
+        "decisions_hash": summary["decisions_hash"],
+    }
+    if token_file.exists():  # a concurrent issuer won since the check above: leave no audit line
         raise GateValidationError(
             f"A token for '{split_name}' already exists at {token_file}; "
             "reissuing would overwrite the single-use record."
         )
 
-    token_data = {
-        "token_id": f"tok_{split_name}_{get_git_sha()}_{int(datetime.now(timezone.utc).timestamp())}",
-        "split": split_name,
-        "issued_at": datetime.now(timezone.utc).isoformat(),
-        "consumed": False,
-        "consumed_at": None,
-        "git_sha": get_git_sha(),
-    }
-
-    with open(token_file, "w", encoding="utf-8") as f:
-        json.dump(token_data, f, indent=2)
-
-    # Append to docs/p4_gate_audit.md
-    audit_file = resolve_path("docs/p4_gate_audit.md")
-    audit_file.parent.mkdir(parents=True, exist_ok=True)
-    with open(audit_file, "a", encoding="utf-8") as af:
-        af.write(
-            f"- **{datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}** | "
-            f"Issued token for `{split_name}` | ID: `{token_data['token_id']}` | Commit: `{get_git_sha()}`\n"
-        )
+    # Audit first (synced), then the token: a crash in between leaves an audit line without a
+    # token, which refuses a reissue above, and never a usable token without its audit. An error
+    # raised here (a locked audit file, Ctrl-C, a concurrent issuer that won) is not a crash:
+    # this run's own audit lines are taken back so a split is never spent without a token.
+    audit = {k: token_data[k] for k in AUDIT_FIELDS}
+    jsonl_line = json.dumps(audit, sort_keys=True) + "\n"
+    md_line = (f"- **{issued.strftime('%Y-%m-%d %H:%M:%S UTC')}** | "
+               f"Issued token for `{split_name}` | ID: `{token_data['token_id']}` | Commit: `{git_sha}`\n")
+    audit_file = resolve_path(TRACKED_AUDIT)
+    written: List[Tuple[Path, str]] = []
+    try:
+        for path, line in ((out_dir / AUDIT_NAME, jsonl_line), (audit_file, md_line)):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with open(path, "a", encoding="utf-8") as af:
+                written.append((path, line))
+                af.write(line)
+                af.flush()
+                os.fsync(af.fileno())
+        _create_json_exclusive(token_file, token_data)
+    except BaseException:
+        for path, line in written:
+            _remove_audit_line(path, line)
+        raise
 
     return token_file
 
 
-def main():
+def _remove_audit_line(path: Path, line: str) -> None:
+    """Take back one audit line this run wrote (exact match, last occurrence), atomically."""
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return
+    target = line.replace("\n", os.linesep).encode("utf-8")   # as text-mode append wrote it
+    pos = data.rfind(target)
+    if pos < 0:
+        return
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.rollback")
+    with open(tmp, "wb") as f:
+        f.write(data[:pos] + data[pos + len(target):])
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
+def _add_prereq_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("split", choices=list(SEALED_TARGETS))
+    p.add_argument("--c01", type=Path, required=True, help="C01 v1 split file to be scored")
+    p.add_argument("--exclusions", type=Path, required=True,
+                   help="sealed exclusions record (docs/p4_sealed_prerequisites.md)")
+    p.add_argument("--exclusions-sha256", required=True,
+                   help="SHA-256 of the exclusions record as recorded at review")
+
+
+def main(argv: Optional[List[str]] = None):
     parser = argparse.ArgumentParser(description="P4 No-Test-Tuning Gate Governance Tool")
     subparsers = parser.add_subparsers(dest="command", required=True)
 
-    check_parser = subparsers.add_parser("check", help="Verify all decision files and gate readiness")
+    subparsers.add_parser("check", help="Verify all decision files and gate readiness")
+    prereq_parser = subparsers.add_parser(
+        "prereq", help="Verify decisions and the sealed-run prerequisites without issuing")
+    _add_prereq_args(prereq_parser)
     unlock_parser = subparsers.add_parser("unlock", help="Issue single-use token for sealed split access")
-    unlock_parser.add_argument("split", choices=["internal_test", "challenge_test", "external_test", "ood_eval"])
+    _add_prereq_args(unlock_parser)
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.command == "check":
         try:
             decs = check_all_decisions()
-            print(f"[GATE PASS] All {len(decs)} decisions (D01-D23) are valid and locked.")
+            print(f"[GATE PASS] All {len(decs)} decisions (D01-D24) are valid and locked.")
+            sys.exit(0)
+        except Exception as e:
+            print(f"[GATE FAIL] Preconditions not met: {e}", file=sys.stderr)
+            sys.exit(1)
+
+    elif args.command == "prereq":
+        try:
+            s = verify_gate_prerequisites(args.split, args.c01, args.exclusions,
+                                          args.exclusions_sha256)
+            print(f"[GATE PASS] {args.split}: decisions valid; eligible denominator "
+                  f"{s['eligible_denominator']} of {s['n_split_rows']}.")
             sys.exit(0)
         except Exception as e:
             print(f"[GATE FAIL] Preconditions not met: {e}", file=sys.stderr)
@@ -194,7 +475,8 @@ def main():
 
     elif args.command == "unlock":
         try:
-            tok = issue_token(args.split)
+            tok = issue_token(args.split, c01_path=args.c01, exclusions_path=args.exclusions,
+                              exclusions_sha256=args.exclusions_sha256)
             print(f"[GATE UNLOCKED] Issued single-use token: {tok}")
             sys.exit(0)
         except Exception as e:

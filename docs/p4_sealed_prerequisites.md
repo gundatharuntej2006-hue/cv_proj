@@ -1,0 +1,81 @@
+# P4 sealed-run prerequisites
+
+**Status:** P4 proposal for team review (2026-12-11). It defines a record format and the
+gate checks. It contains no real values; no exclusions record exists yet.
+
+`p4_eval.gate unlock` issues a sealed-split token only after all of the following pass:
+
+1. Decisions D01-D24 (see `decisions/README.md`): each exists once, matches the C16 schema,
+   is locked with `locked_at`, a 40-hex `git_sha`, a reviewer, existing evidence and a
+   non-empty `data_used` within its allowed set.
+2. D14 holds a full 64-hex SHA-256 for every model. 16-hex values are reported as placeholders.
+   When D14's JSON evidence is a P2 registry (`{"models": [...]}`), each entry's
+   `weight_sha256` must equal D14, and any `weight_path` present on disk is hashed and compared.
+3. D24 carries the record fields below.
+4. The exclusions record for the split exists, validates against the C01 file passed in, the
+   C01 file's SHA-256 equals the record's `c01_sha256` (the split SHA check), and the record's
+   own SHA-256 equals the value recorded at review.
+
+## Exclusions record (`p4_sealed_exclusions`, format 1)
+
+One JSON file per sealed C01 split (`internal_test` or `challenge_test`). `external_test` and
+`ood_eval` are refused until P4 defines their manifest rules.
+
+| Field | Rule |
+|---|---|
+| `record_type` | `"p4_sealed_exclusions"` |
+| `format_version` | `1` |
+| `split` | the split the token is for |
+| `c01_version` | `"v1"`; every C01 row must have `split_version` `v1` |
+| `c01_sha256` | 64-hex SHA-256 of the C01 v1 file bytes that will be scored |
+| `frozen_at` | ISO-8601 timestamp with timezone, not in the future |
+| `viewer_exclusions` | list of `{"image_id", "reason"}`: images of this split that a person viewed or that were otherwise exposed before sealing |
+| `duplicate_exclusions` | list of `{"image_id", "duplicate_of", "reason"}`: confirmed duplicates of an image elsewhere in C01 |
+| `n_split_rows` | number of C01 rows with this split |
+| `n_excluded` | number of distinct excluded images |
+| `eligible_denominator` | `n_split_rows - n_excluded` |
+
+Every excluded `image_id` must be a row of this split, each image is listed once across both
+lists, and every `duplicate_of` must exist in C01. Gate errors report counts, never IDs.
+
+### Recording its SHA-256
+
+After review, P4 records `sha256(<record file>)` in the review note that approves the
+exclusions (for example the P4 sealed-run sign-off). The same value is passed to the gate
+as `--exclusions-sha256`. The gate refuses a missing or different value and copies the
+record SHA-256, the C01 SHA-256, the eligible denominator, the full commit and the
+decisions digest into the token and into `artifacts/p4/gate/gate_audit.jsonl` (untracked).
+Every issued token is also appended as a one-line entry to the tracked `docs/p4_gate_audit.md`,
+which the P3 audit checks H2 and H4 read. There is no opt-out: if either audit write fails, the
+new token is removed. The token file is created exclusively, so a second or concurrent unlock
+for the same split is refused and never replaces an existing token.
+The guard (`tbcore.guard.check_split_access`) accepts a token only if `gate_audit.jsonl` in the
+same folder has a line with its exact token_id, split, issued_at, commit and the three recorded
+hashes; a token written by hand, or a missing or unreadable audit, is refused.
+
+## D24 record fields (locked record)
+
+From `docs/p3_detector_preprocessing_protocol.md` ("Proposed registry and gate change").
+Both C16 schema copies apply these rules to a locked D24 and `p4_eval.gate` applies them to any
+D24. Owner `p3`; `data_used` within `train`, `development`. In `value`:
+
+| Field | Rule |
+|---|---|
+| `evidence_split` | `"development"` |
+| `view`, `margin`, `clahe` | selected arm; `margin` is `null` for `full`, a number >= 0 for `lung` |
+| `approved_arms` | non-empty list of arms; keeps the full-image CLAHE-off baseline; includes the selected arm |
+| `protocol_commit` | 40-hex commit of the reviewed protocol |
+| `p1_release` | P1 release name |
+| `input_digests` | input name -> 64-hex SHA-256 |
+| `d21_settings` | `bootstrap_replicates`, `master_seed`, `analysis_id` |
+| `comparison_artifacts`, `runtime_interface_evidence` | non-empty path lists, each also in `evidence` |
+
+## Commands
+
+```
+py -3 -m p4_eval.gate check
+py -3 -m p4_eval.gate prereq internal_test --c01 <C01 v1 csv> --exclusions <record.json> --exclusions-sha256 <recorded sha>
+py -3 -m p4_eval.gate unlock internal_test --c01 <C01 v1 csv> --exclusions <record.json> --exclusions-sha256 <recorded sha>
+```
+
+Run with `PYTHONPATH=src` from the repository root. `prereq` changes nothing.
