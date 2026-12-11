@@ -9,6 +9,7 @@ Error messages report counts only, never image IDs.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from datetime import datetime, timezone
@@ -57,28 +58,29 @@ def _entry_errors(entries, name: str, extra_key: str | None) -> list[str]:
     return errors
 
 
-def validate_exclusions_record(record_path: str | Path, c01_path: str | Path, split: str,
-                               expected_sha256: str | None, now: datetime | None = None) -> dict:
-    """Validate the record against C01; return a summary (SHA-256s and counts, no IDs)."""
-    record_path, c01_path = Path(record_path), Path(c01_path)
+def load_exclusions_record(record_path: str | Path, split: str, *,
+                           expected_sha256: str | None = None,
+                           now: datetime | None = None) -> tuple[dict, str]:
+    """Load the record and hash the same bytes that were parsed, without reading C01."""
     if split not in SUPPORTED_SPLITS:
         raise SealedPrerequisiteError(
             f"no sealed prerequisite format is defined for '{split}'; "
             f"supported: {', '.join(SUPPORTED_SPLITS)}")
-    if not record_path.is_file():
-        raise SealedPrerequisiteError(f"exclusions record not found: {record_path}")
-    if not expected_sha256 or not _HEX64.fullmatch(expected_sha256):
-        raise SealedPrerequisiteError(
-            "the reviewed SHA-256 of the exclusions record must be supplied (64 lowercase hex)")
-    record_sha = file_sha256(record_path)
-    if record_sha != expected_sha256:
+    try:
+        record_bytes = Path(record_path).read_bytes()
+    except FileNotFoundError as e:
+        raise SealedPrerequisiteError("exclusions record not found") from e
+    except OSError as e:
+        raise SealedPrerequisiteError("exclusions record is unreadable") from e
+    record_sha = hashlib.sha256(record_bytes).hexdigest()
+    if expected_sha256 is not None and record_sha != expected_sha256:
         raise SealedPrerequisiteError(
             "exclusions record SHA-256 does not match the recorded value; the file changed "
             "after review")
     try:
-        rec = json.loads(record_path.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as e:
-        raise SealedPrerequisiteError(f"exclusions record is not valid JSON: {e}") from e
+        rec = json.loads(record_bytes.decode("utf-8"))
+    except ValueError as e:
+        raise SealedPrerequisiteError("exclusions record is not valid JSON") from e
     if not isinstance(rec, dict):
         raise SealedPrerequisiteError("exclusions record must be a JSON object")
 
@@ -88,7 +90,7 @@ def validate_exclusions_record(record_path: str | Path, c01_path: str | Path, sp
     if rec["record_type"] != RECORD_TYPE or rec["format_version"] != FORMAT_VERSION:
         errors.append(f"record_type/format_version must be {RECORD_TYPE!r}/{FORMAT_VERSION}")
     if rec["split"] != split:
-        errors.append(f"record is for split '{rec['split']}', not '{split}'")
+        errors.append(f"record is for split other than '{split}'")
     if rec["c01_version"] != "v1":
         errors.append("c01_version must be 'v1'")
     if not isinstance(rec["c01_sha256"], str) or not _HEX64.fullmatch(rec["c01_sha256"]):
@@ -107,6 +109,18 @@ def validate_exclusions_record(record_path: str | Path, c01_path: str | Path, sp
     if errors:
         raise SealedPrerequisiteError("; ".join(errors))
 
+    return rec, record_sha
+
+
+def validate_exclusions_record(record_path: str | Path, c01_path: str | Path, split: str,
+                               expected_sha256: str | None, now: datetime | None = None) -> dict:
+    """Validate the record against C01; return a summary (SHA-256s and counts, no IDs)."""
+    if not expected_sha256 or not _HEX64.fullmatch(expected_sha256):
+        raise SealedPrerequisiteError(
+            "the reviewed SHA-256 of the exclusions record must be supplied (64 lowercase hex)")
+    rec, record_sha = load_exclusions_record(record_path, split, expected_sha256=expected_sha256,
+                                            now=now)
+    c01_path = Path(c01_path)
     if not c01_path.is_file():
         raise SealedPrerequisiteError(f"C01 file not found: {c01_path}")
     c01_sha = file_sha256(c01_path)
@@ -117,6 +131,7 @@ def validate_exclusions_record(record_path: str | Path, c01_path: str | Path, sp
         c01 = validate_c01_splits(c01_path)
     except ContractValidationError as e:
         raise SealedPrerequisiteError(f"C01 file is invalid: {e}") from e
+    errors = []
     if set(c01["split_version"].astype(str)) != {"v1"}:
         errors.append("C01 split_version is not 'v1' in every row")
 

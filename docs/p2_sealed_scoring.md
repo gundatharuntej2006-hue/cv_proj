@@ -36,7 +36,8 @@ second token cannot be issued by accident.
 verifies → it names this seal → its `config_sha` still matches → it has not expired → the
 seal is not already in the ledger → the weights on disk still match the seal → the
 authoritative P4 gate token (`tbcore.guard`, issued by `p4_eval.gate unlock internal_test`)
-exists and is unconsumed, and it is claimed atomically (an `O_EXCL` claim file, so of two
+matches the C01 hash, the frozen exclusions hash, and the eligible denominator. The validated
+token is claimed atomically (an `O_EXCL` claim file, so of two
 concurrent attempts only one proceeds) and marked consumed. Only then is the C01 manifest
 read, once; its SHA-256 must equal the one recorded in the seal, and `score_fn` is given
 exactly those bytes, so the scored manifest is the verified one and swapping the file
@@ -44,6 +45,11 @@ afterwards has no effect. A mismatch at this point spends the token and is logge
 failed attempt. Any failure raises `SealError` and returns nothing; there is deliberately
 no mode that hands back partial scores, because a number that escaped the gate is
 indistinguishable afterwards from one that passed it.
+
+The `score` command requires `--exclusions <frozen exclusions JSON>`. Use `--split <approved
+C01 v1 CSV>` to point it at the manifest used for the seal. The scorer removes both viewer
+and duplicate exclusions before inference, requires exactly one embedding per eligible case,
+and checks that the final prediction count matches the P4 denominator before writing metrics.
 
 **4. Ledger.** Every successful unsealing appends a row to
 `artifacts/p2/sealed/sealed_ledger.jsonl` with the seal id, config hash, timestamp, token

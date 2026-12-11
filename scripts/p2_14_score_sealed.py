@@ -11,7 +11,8 @@ Three subcommands, run at three different times by two different people.
 
     # 3. Person 2, once, with the token:
     py -3 scripts/p2_14_score_sealed.py score --seal-id primary_v1 \
-        --token artifacts/p2/sealed/gate_primary_v1.json
+        --token artifacts/p2/sealed/gate_primary_v1.json --split <approved C01 v1 CSV> \
+        --exclusions <frozen exclusions JSON>
 
 `score` refuses unless the token is valid for this exact configuration and the seal has not
 been scored before. It reads the internal_test embeddings only after every check passes.
@@ -20,6 +21,7 @@ The key is read from TB_SEAL_KEY (or --key-file). It must not live in the reposi
 whole arrangement depends on Person 2 not holding it.
 """
 import argparse
+import io
 import json
 import os
 import sys
@@ -33,6 +35,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from p2_cls import registry as R                                   # noqa: E402
 from p2_cls import sealed as SL                                     # noqa: E402
 from p2_cls import selection as SEL                                 # noqa: E402
+from p4_eval.sealed_prereq import SealedPrerequisiteError, load_exclusions_record  # noqa: E402
 
 SEAL_DIR = ROOT / "artifacts/p2/sealed"
 BUNDLE = ROOT / "artifacts/p2/bundle"
@@ -95,29 +98,72 @@ def cmd_issue(args):
 
 
 def cmd_score(args):
-    meta, entry, _ = load_bundle_entry()
+    _, entry, _ = load_bundle_entry()
     s = SL.load_seal(SEAL_DIR / ("seal_%s.json" % args.seal_id))
     token = SL.load_token(args.token) if args.token else None
 
+    try:
+        record, record_sha = load_exclusions_record(args.exclusions, "internal_test")
+        if record["c01_sha256"] != s.split_sha256:
+            raise SL.SealError("the exclusions record and model seal refer to different C01 manifests")
+        expected_count = record["eligible_denominator"]
+        if expected_count == 0:
+            raise SL.SealError("the exclusions record leaves no eligible internal_test cases")
+    except (SL.SealError, SealedPrerequisiteError) as e:
+        print("REFUSED: %s" % e)
+        return 2
+
+    excluded = {
+        row["image_id"]
+        for field in ("viewer_exclusions", "duplicate_exclusions")
+        for row in record[field]
+    }
+
     def score_fn(manifest):
         """Only ever called after the gate passes, with the C01 bytes the seal verified."""
-        import io
         import pandas as pd
+        from p2_cls import heads as H
+
+        c01 = pd.read_csv(io.BytesIO(manifest))
+        split = c01.loc[c01["split"] == "internal_test"]
+        split_ids = split["image_id"].astype(str)
+        eligible = split.loc[~split_ids.isin(excluded)]
+        eligible_ids = eligible["image_id"].astype(str)
+        if (len(split_ids) != record["n_split_rows"] or split_ids.duplicated().any()
+                or len(split_ids) - len(eligible_ids) != record["n_excluded"]
+                or len(eligible_ids) != expected_count):
+            raise SL.SealError(
+                f"frozen cohort mismatch: expected {expected_count} eligible internal_test "
+                f"cases, found {len(eligible_ids)} after exclusions"
+            )
+
         emb_path = ROOT / ("artifacts/p2/emb/radino_tbx11k_%s_c04_v1.npz" % s.variant)
         if not emb_path.exists():
             emb_path = ROOT / ("artifacts/p2/emb/radino_tbx11k_%s_v1.npz" % s.variant)
         with np.load(emb_path) as z:
-            ids, emb = z["image_id"].tolist(), z["emb"].astype(np.float32)
-        idx = {i: k for k, i in enumerate(ids)}
-        c01 = pd.read_csv(io.BytesIO(manifest))
-        g = c01[(c01.split == "internal_test") & (c01.image_id.isin(idx))]
-        if g.empty:
-            raise SystemExit("no internal_test rows found in %s" % (args.split or DEFAULT_SPLIT))
-        from p2_cls import heads as H
-        X = emb[[idx[i] for i in g.image_id]]
-        y = H.binary_labels(g.category.tolist())
+            ids = pd.Index(z["image_id"].astype(str))
+            emb = z["emb"]
+            if len(ids) != len(emb):
+                raise SL.SealError("embedding IDs and rows have different counts")
+            eligible_mask = ids.isin(eligible_ids)
+            eligible_embeddings = ids[eligible_mask]
+            if eligible_embeddings.has_duplicates:
+                raise SL.SealError("duplicate embeddings for eligible internal_test cases")
+            positions = eligible_embeddings.get_indexer(eligible_ids)
+            missing = int((positions < 0).sum())
+            if missing:
+                raise SL.SealError(
+                    f"found embeddings for {expected_count - missing} of "
+                    f"{expected_count} eligible internal_test cases"
+                )
+            features = emb[np.flatnonzero(eligible_mask)[positions]].astype(np.float32)
+        y = H.binary_labels(eligible["category"].tolist())
+        if np.unique(y).size != 2:
+            raise SL.SealError("the eligible internal_test cohort must contain both classes")
 
-        p_raw = R.classify_embeddings(entry, X)
+        p_raw = R.classify_embeddings(entry, features)
+        if p_raw.shape != (expected_count,) or not np.isfinite(p_raw).all():
+            raise SL.SealError(f"expected {expected_count} finite internal_test predictions")
         T = s.thresholds.get("temperature") or 1.0
         lg = np.log(np.clip(p_raw, 1e-6, 1 - 1e-6) / (1 - np.clip(p_raw, 1e-6, 1 - 1e-6)))
         p = 1 / (1 + np.exp(-lg / T))
@@ -153,7 +199,12 @@ def cmd_score(args):
     try:
         res = SL.score_sealed(s, token, get_key(args), score_fn, SEAL_DIR,
                               weight_path=entry.weight_path,
-                              split_path=args.split or DEFAULT_SPLIT)
+                              split_path=args.split or DEFAULT_SPLIT,
+                              expected_gate_fields={
+                                  "c01_sha256": s.split_sha256,
+                                  "exclusions_sha256": record_sha,
+                                  "eligible_denominator": expected_count,
+                              })
     except SL.SealError as e:
         print("REFUSED: %s" % e)
         return 2
@@ -198,6 +249,8 @@ def main():
     c.add_argument("--seal-id", required=True)
     c.add_argument("--token")
     c.add_argument("--split")
+    c.add_argument("--exclusions", type=Path, required=True,
+                   help="the frozen exclusions JSON approved by the P4 gate")
     c.add_argument("--key-file")
     c.set_defaults(fn=cmd_score)
 
