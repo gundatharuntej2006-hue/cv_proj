@@ -6,7 +6,7 @@ PYTEST ?= $(PYTHON) -m pytest
 
 all: help
 
--include mk/p1.mk
+-include mk/p1.mk mk/p2.mk mk/p3.mk mk/p4.mk
 
 help:
 	@echo "Explainable TB Screening CAD System (cv_proj) - Build Commands"
