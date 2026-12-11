@@ -92,7 +92,7 @@ $Inventory = @($Inventory | ForEach-Object { Get-Full $_ "inventory ledger" })
 if (-not $Ledger) { $Ledger = $Inventory }
 $Ledger = @($Ledger | ForEach-Object { Get-Full $_ "ledger" })
 $BuildParts = Get-Full $BuildParts "build_parts.py"
-$n = @($Batch).Count
+$n = $(if ($Batch) { @($Batch).Count } else { 0 })    # @($null).Count is 1 in Windows PowerShell
 if ($Batch) {
     foreach ($list in @($Mapping, $Commitment, $Verdicts, $Reviewer, $Approver)) {
         if (@($list).Count -ne $n) { Stop-Run "-Batch has $n entries; -Mapping, -Commitment, -Verdicts, -Reviewer and -Approver need the same number." }
