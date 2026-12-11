@@ -31,10 +31,21 @@ P4 will review integrated outputs and CI evidence. A sealed token may be issued 
 
 - Tharun’s proposal reports that P2’s models trained on the official train partition and scored all 1,800 official validation images across provisional calibration and internal test. P2’s internal-test results are therefore previously seen regardless of reassignment within those partitions. The proposal calls for P2 to repeat the image-ID exposure check against the published C01 v1 manifest SHA-256. The challenge test remains subject to TA-07a reconciliation and separate written approval before any official-test duplicate or content check.
 - Proposal P3 currently says D22 fits on C08 from `calibration`. Correct this wording to reflect D22 on `development` and D23 on `calibration`, unless the team formally revises the fitting protocol. Calibration C08 export remains a team decision. See [D22](../decisions/p4_temperature.json) and [D23](../decisions/p4_triage_thresholds.json).
-- P4’s personal exposure declaration is pending. The gate audit records an explicit mock dry run and three later `internal_test` token issuances. The later entries do not establish token consumption or case-level access. Review actual access and scoring history before declaring this split untouched. See the [gate audit](p4_gate_audit.md).
+- P4’s personal exposure declaration was pending at this point. The gate audit records an explicit mock dry run and three later `internal_test` token issuances. The later entries do not establish token consumption or case-level access. See the [gate audit](p4_gate_audit.md) and [current P4 declaration](#p4-personal-exposure-declaration-2026-12-11).
 
 ## Local P4 verification (2026-12-11)
 
 - The 37 P4 files from the handover archive were pushed to `kunal` as `6f1151b307597fe59849e79202c96258e5552980` on top of `270a4bd`. A synthetic verification run used the pushed commit with the matching P1 store and P2 scorer test fixture in a temporary checkout. The focused P4, `tbcore` and P2 sealed-scorer suites returned 243 passed and two skipped. The pushed P4-only branch still requires those companion changes for the integration tests to pass.
 - **D24 baseline repeat.** Use the repeat only to describe run-to-run variation. Report each baseline run's seed, AP50 and the absolute AP50 gap. Keep the prespecified baseline in the paired D21 comparison. The gap has no role in arm eligibility, promotion, confidence intervals, or selection of which baseline run to report.
-- **Remaining evidence.** The approved C01 v1 and real C04 v0 store are unavailable in this checkout. D21 sign-off and TA-36 agreement remain open. The exposure audit establishes token issuance only. Retain `unsure` for `internal_test` and `challenge_test` pending personal confirmation. Batch-01 verdicts and any adjudication remain separate human review steps.
+- **Remaining evidence.** The approved C01 v1 and real C04 v0 store are unavailable in this checkout. D21 sign-off and TA-36 agreement remain open. The exposure audit establishes token issuance only. Both sealed splits were marked `unsure` at this checkpoint. Batch-01 verdicts and any adjudication remain separate human review steps.
+
+## P4 personal exposure declaration (2026-12-11)
+
+Kunal confirmed that he is **unsure** whether he had image- or case-level access or scored cases in either split.
+
+| Split | P4 declaration |
+|---|---|
+| `internal_test` | Unsure |
+| `challenge_test` | Unsure |
+
+This records Kunal's declaration as given. The exposure reconciliation must account for this uncertainty before a sealed-read sign-off.
