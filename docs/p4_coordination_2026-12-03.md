@@ -18,3 +18,9 @@
 ## Gate and sealed-run boundary
 
 P4 will review integrated outputs and CI evidence. A sealed token may be issued only after the gate accepts all required decision records, evidence, provenance, and approvals. This note does not authorize a token or sealed evaluation.
+
+## Local P4 verification (2026-12-11)
+
+- The 37 P4 files from the handover archive were pushed to `kunal` as `6f1151b307597fe59849e79202c96258e5552980` on top of `270a4bd`. A synthetic verification run used the pushed commit with the matching P1 store and P2 scorer test fixture in a temporary checkout. The focused P4, `tbcore` and P2 sealed-scorer suites returned 243 passed and two skipped. The pushed P4-only branch still requires those companion changes for the integration tests to pass.
+- **D24 baseline repeat.** Use the repeat only to describe run-to-run variation. Report each baseline run's seed, AP50 and the absolute AP50 gap. Keep the prespecified baseline in the paired D21 comparison. The gap has no role in arm eligibility, promotion, confidence intervals, or selection of which baseline run to report.
+- **Remaining evidence.** The approved C01 v1 and real C04 v0 store are unavailable in this checkout. D21 sign-off and TA-36 agreement remain open. The exposure audit establishes token issuance only. Retain `unsure` for `internal_test` and `challenge_test` pending personal confirmation. Batch-01 verdicts and any adjudication remain separate human review steps.
