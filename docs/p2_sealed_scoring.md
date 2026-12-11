@@ -144,14 +144,16 @@ behaviour: the one-shot read should not be spendable before the thing being test
 
 ## For Person 4
 
-You hold the key. The two commands you run:
+Review the seal against the published C01 digest and locked records before issuing tokens.
 
 ```
+py -3 scripts/p2_14_score_sealed.py review-seal --seal-id primary_v1 --c01-sha256 <reviewed C01 SHA-256>
 py -3 scripts/p2_14_score_sealed.py issue --seal-id primary_v1 --ttl 24 --key-file <your key>
 py -3 scripts/p2_14_score_sealed.py status
 ```
 
-Before issuing, check the seal file (`artifacts/p2/sealed/seal_primary_v1.json`) — it is
-plain JSON — and confirm the thresholds in it are the ones you fitted and that the split hash
-is C01's. Issuing a token is the moment the test read becomes possible, so it is worth the
-minute.
+The reviewer checks the C01 digest, D14 weight hash, D22 temperature, and D23 thresholds without
+opening C01 or using a token. P2 can also create the model seal without opening C01 by supplying
+`--c01-sha256` to `seal`. The gate prerequisite check and the final scoring pass still verify
+the actual manifest. Follow the [P4 sealed-run order](p4_handover_kunal.md#5-sealed-run-readiness-and-execution)
+before issuing tokens.

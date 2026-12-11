@@ -4,9 +4,10 @@
 The sealed workflow has three steps, followed by local reporting.
 
     # 1. Person 2, after D08/D09/D11 are locked and before the test split is touched:
-    py -3 scripts/p2_14_score_sealed.py seal --seal-id primary_v1
+    py -3 scripts/p2_14_score_sealed.py seal --seal-id primary_v1 --c01-sha256 <published C01 SHA-256>
 
-    # 2. Person 4, after reviewing the seal (needs the signing key, which P2 does not have):
+    # 2. Person 4 reviews the seal before issuing tokens:
+    py -3 scripts/p2_14_score_sealed.py review-seal --seal-id primary_v1 --c01-sha256 <reviewed C01 SHA-256>
     py -3 scripts/p2_14_score_sealed.py issue --seal-id primary_v1 --ttl 24
 
     # 3. Person 2, once, with the token:
@@ -28,6 +29,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -73,15 +75,20 @@ def load_bundle_entry():
 # ------------------------------------------------------------------------- subcommands
 def cmd_seal(args):
     meta, entry, thr = load_bundle_entry()
-    split = Path(args.split or DEFAULT_SPLIT)
-    if not split.exists():
+    split = None if args.c01_sha256 is not None else Path(args.split or DEFAULT_SPLIT)
+    if split is not None and not split.exists():
         raise SystemExit("split file not found: %s" % split)
     if meta.get("provisional", True) and not args.allow_provisional:
         raise SystemExit("this bundle is marked provisional (not Person 1's C01, and the "
                          "thresholds are not Person 4's fitted values). Sealing it would "
                          "spend the one-shot test read on a model that is not final. "
                          "Pass --allow-provisional only for a rehearsal.")
-    s = SL.seal(args.seal_id, entry, thr, split, SEAL_DIR, note=args.note)
+    try:
+        s = SL.seal(args.seal_id, entry, thr, split, SEAL_DIR, note=args.note,
+                    split_sha256=args.c01_sha256)
+    except SL.SealError as e:
+        print(f"REFUSED: {e}")
+        return 2
     print("sealed %s" % s.seal_id)
     print("  model      %s (%s)" % (s.model_id, s.variant))
     print("  weights    %s" % s.weight_sha256[:16])
@@ -90,6 +97,37 @@ def cmd_seal(args):
     print("  config_sha %s" % s.config_sha)
     print("\nSend the config_sha to the key holder. Nothing is scored until they issue a "
           "token for it.")
+
+
+def cmd_review_seal(args):
+    """Check the seal against locked decisions and the reviewed C01 digest."""
+    from p4_eval.gate import GateValidationError, check_all_decisions
+
+    try:
+        if not re.fullmatch(r"[0-9a-f]{64}", args.c01_sha256):
+            raise SL.SealError("the reviewed C01 SHA-256 must be 64 lowercase hexadecimal characters")
+        seal = SL.load_seal(SEAL_DIR / f"seal_{args.seal_id}.json")
+        if seal.seal_id != args.seal_id or seal.split_sha256 != args.c01_sha256:
+            raise SL.SealError("the seal does not match the requested seal ID and reviewed C01 SHA-256")
+        decisions = check_all_decisions()
+        if decisions["D14"].value.get(seal.model_id) != seal.weight_sha256:
+            raise SL.SealError("the sealed model and weight SHA-256 do not match locked D14")
+        for decision, field in (("D22", "temperature"), ("D23", "t_lower"), ("D23", "t_upper")):
+            expected = decisions[decision].value.get(field)
+            actual = seal.thresholds.get(field)
+            if (type(expected) not in (int, float) or type(actual) not in (int, float)
+                    or not np.isfinite(expected) or actual != expected):
+                raise SL.SealError(f"the sealed {field} does not match locked {decision}")
+    except (SL.SealError, GateValidationError) as e:
+        print(f"[SEAL REVIEW FAIL] {e}")
+        return 2
+    except (OSError, ValueError, TypeError) as e:
+        print(f"[SEAL REVIEW FAIL] Could not load the seal ({type(e).__name__}).")
+        return 2
+
+    print("[SEAL REVIEW PASS] Decisions are locked and C01, D14, D22 and D23 match the seal.")
+    print(f"config_sha {seal.config_sha}")
+    return 0
 
 
 def cmd_issue(args):
@@ -360,11 +398,18 @@ def main():
 
     a = sub.add_parser("seal", help="freeze a model + thresholds + split (Person 2)")
     a.add_argument("--seal-id", required=True)
-    a.add_argument("--split")
+    source = a.add_mutually_exclusive_group()
+    source.add_argument("--split")
+    source.add_argument("--c01-sha256", help="published C01 SHA-256, without reading the manifest")
     a.add_argument("--note", default="")
     a.add_argument("--allow-provisional", action="store_true",
                    help="rehearsal only: seal a bundle that is not final")
     a.set_defaults(fn=cmd_seal)
+
+    review = sub.add_parser("review-seal", help="check the seal against approved C01 and locked decisions")
+    review.add_argument("--seal-id", required=True)
+    review.add_argument("--c01-sha256", required=True, help="reviewed C01 SHA-256")
+    review.set_defaults(fn=cmd_review_seal)
 
     b = sub.add_parser("issue", help="sign a one-shot gate token (key holder)")
     b.add_argument("--seal-id", required=True)

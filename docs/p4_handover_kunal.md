@@ -16,7 +16,7 @@
 | Draft 13 | P4's acceptance is recorded. C01 v1 uses the later conservative-exclusion decision. Atul needs the approved manifest and its verified hash for the rerun. | [Team decisions](team_decisions_2026-12-11.md) |
 | Table analysis IDs | P4 position: use `p4_t12_1_internal_test_v1` and `p4_t12_2_internal_test_v1`, with D21-derived seeds 492437406 and 3516093397. Team adoption is pending. | [p4_open_proposals.md](p4_open_proposals.md) section 1 |
 | Old gate-audit lines | Option A applied. H2 and H4 use the current-gate section; the historical entries remain verbatim. | [p4_open_proposals.md](p4_open_proposals.md) section 2 |
-| Your exposure declaration | Whether you ever opened or scored `internal_test` or `challenge_test`. It stays `unsure` until you confirm | [p4_coordination_2026-12-03.md](p4_coordination_2026-12-03.md) |
+| Your exposure declaration | `internal_test` and `challenge_test` stay `unsure` pending your confirmation of image- or case-level access. Historical issuance entries do not record whether the data was viewed. | [p4_coordination_2026-12-03.md](p4_coordination_2026-12-03.md) |
 | "D03 thresholds" wording | Corrected in the team record. D03 is P1's lung-mask sanity range. D22 uses development scores and D23 uses calibration scores. | [team_decisions_2026-12-11.md](team_decisions_2026-12-11.md) |
 | Calibration C08 export | D23 needs calibration-split scores. P2 exports them only with `--allow-calibration`, which is still a team decision | `scripts/p2_44_export_c08_v2.py` |
 | **Sealed-run outputs** | `p2_14_score_sealed.py score --exclusions <record.json>` applies both exclusion lists and checks embedding coverage and the final prediction count against the gate denominator. The same pass writes summary metrics and a gitignored eligible-score CSV in `runs/p4-sealed-scores/` for Tables 12.1 and 12.2. Its SHA-256 is in the summary. Publish aggregate metrics and intervals. Track 872 as the reported split size pending verification; the final denominator comes from the frozen exclusions record. | `scripts/p2_14_score_sealed.py`, `src/p4_eval/tables.py` |
@@ -54,14 +54,23 @@ py -3 -m p3_det.compare_preprocessing --baseline <baseline run> --candidate <ful
 - **D24 review:** wait for Ritika's B1 and Tharun's C1 evidence and the comparison record. Check the A1, B1 and C1 input digests and runtime provenance. Keep CLAHE only if the paired AP50 gain is at least 0.01 and the lower bound of its 95% interval is above zero. The record must have the fields in [p4_sealed_prerequisites.md](p4_sealed_prerequisites.md). Its `d21_settings` must be `2000` / `42` / `p3_detector_preprocessing_v1`; the gate refuses anything else. The replicate is descriptive only.
 - **D16, then D17** (P3 tools, after D24 is locked): `py -3 -m p3_det.select_size compare --run512 <dir> --run640 <dir> --lock`, then `py -3 -m p3_det.lock_checkpoint result --run <dir> --lock`. Review the evidence before `reviewed_by: p4` goes into either record. See [p3_d16_d17_proposed_revision.md](p3_d16_d17_proposed_revision.md).
 
-## 5. The sealed run (once, after every decision is locked)
+## 5. Sealed-run readiness and execution
 
-1. `py -3 -m p4_eval.gate check`. Today it fails on D01–D20 and D22–D24; D21 passes. It must say `[GATE PASS]`. The `RuntimeWarning` about `sys.modules` can be ignored.
-2. Write the exclusions record for the split, as in [p4_sealed_prerequisites.md](p4_sealed_prerequisites.md). Record its SHA-256 in your sign-off note: `(Get-FileHash <record.json> -Algorithm SHA256).Hash.ToLower()`.
-3. `py -3 -m p4_eval.gate prereq internal_test --c01 <C01 v1 csv> --exclusions <record.json> --exclusions-sha256 <sha>`. This changes nothing.
-4. Only when step 3 passes and section 2's sealed-run item is settled: the same command with `unlock` instead of `prereq`. **It works once per split, ever.** Never try it to practise: use a throwaway copy of the repo, or the tests in `tests/p4_eval/`.
-5. P2 seals the model (`p2_14_score_sealed.py seal`). You check the seal, then issue the signed token: `py -3 scripts\p2_14_score_sealed.py issue --seal-id <id> --key-file <key outside the repo>`. P2 then scores once.
-6. Tables: run `py -3 scripts/p2_14_score_sealed.py tables --seal-id <id>`. It verifies the saved CSV hash and cohort counts against the sealed summary and writes just the aggregate CSVs under `runs/p4-sealed-scores/tables_<config_sha>/`. It uses the recorded P4 proposal for the D21 analysis IDs. Confirm those IDs before publishing the tables.
+The read-only gate check on 2026-12-11 passes D21 and lists blockers in D01–D20 and D22–D24.
+
+| Owner | Outstanding before internal-test scoring |
+|---|---|
+| P4 | Confirm personal exposure. Review the C01 v1 exposure reconciliation and freeze the exclusions with the reviewed private manifest, exact counts, and full hashes. Use the verified denominator in place of the reported split size. |
+| P4 with P2 | Review D13 after the C01 v1 rerun. Fit D22 from C08 development scores, then D23 from the separately approved calibration export. Review the resulting evidence before locking D22/D23. Review the final model seal against D14, D22, D23 and the approved C01 digest. |
+| P1, P2 and P3 | Supply the approved C01 v1 and missing owner evidence, replace placeholder provenance, and finish the unlocked decisions. D14 needs the final registry and full model hashes. D24 needs B1/C1 and the comparison record, followed by the final detector decisions. D20 needs reviewable local evidence references under the current gate checks. |
+| Team | Resolve how D03 is recorded for a no-crop final if the PSPNet licence stays open. The current gate requires D03 even for that run. The table analysis IDs are a separate publication decision. |
+
+1. Run `py -3 -m p4_eval.gate check` and confirm `[GATE PASS]`.
+2. Once P2 has the final approved bundle, P2 seals it with `py -3 scripts/p2_14_score_sealed.py seal --seal-id <id> --c01-sha256 <published C01 SHA-256>`. P4 runs `py -3 scripts/p2_14_score_sealed.py review-seal --seal-id <id> --c01-sha256 <reviewed C01 SHA-256>`. The review uses the seal and locked decision records.
+3. Write the exclusions record as specified in [P4 sealed-run prerequisites](p4_sealed_prerequisites.md). Record `(Get-FileHash <record.json> -Algorithm SHA256).Hash.ToLower()` in the sign-off.
+4. Run `py -3 -m p4_eval.gate prereq internal_test --c01 <C01 v1 csv> --exclusions <record.json> --exclusions-sha256 <sha>`. This issues no token.
+5. After the reviews and prerequisite check pass, use `unlock` with those same arguments once. Issue the signed model token with `py -3 scripts/p2_14_score_sealed.py issue --seal-id <id> --key-file <key outside the repo>`. P2 then scores once.
+6. Run `py -3 scripts/p2_14_score_sealed.py tables --seal-id <id>`. It verifies the saved CSV hash and cohort counts, then writes the aggregate CSVs under `runs/p4-sealed-scores/tables_<config_sha>/`. Confirm the D21 analysis IDs before publishing the tables.
 
 The challenge submission follows the same gate, with `challenge_test`. It is allowed exactly once (`p4_eval.challenge`).
 

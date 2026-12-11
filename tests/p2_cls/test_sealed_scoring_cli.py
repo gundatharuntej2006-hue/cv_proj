@@ -15,7 +15,9 @@ from p2_cls import registry, sealed
 from p4_eval import gate
 from tbcore import guard
 from tests.gate_tokens import write_gate_token
-from tests.p4_eval.gate_fixtures import exclusions_record, write_c01, write_decisions, write_exclusions
+from tests.p4_eval.gate_fixtures import (
+    exclusions_record, record, write_c01, write_decisions, write_exclusions,
+)
 
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts/p2_14_score_sealed.py"
@@ -57,6 +59,49 @@ def scoring(tmp_path, monkeypatch):
     monkeypatch.setenv("TB_SEAL_KEY", SYNTHETIC_KEY)
     args = SimpleNamespace(seal_id="mock", token=token, split=c01, exclusions=exclusions, key_file=None)
     return args, out, gate_dir, exclusion_sha, embedding_path
+
+
+@pytest.mark.parametrize("mismatch, message", [
+    (None, "[SEAL REVIEW PASS]"),
+    ("C01", "reviewed C01 SHA-256"),
+    ("D14", "locked D14"),
+    ("D22", "locked D22"),
+    ("D23", "sealed t_upper does not match locked D23"),
+    ("unlocked", "locked=false"),
+])
+def test_seal_review_uses_only_metadata(scoring, monkeypatch, capsys, mismatch, message):
+    args, out, gate_dir, _, _ = scoring
+    root = args.split.parent
+    approved_sha = sealed.file_sha256(args.split)
+    args.split.unlink()
+    _, entry, _ = CLI.load_bundle_entry()
+    thresholds = {"temperature": 2.0, "t_lower": 0.2, "t_upper": 1.01}
+    monkeypatch.setattr(CLI, "load_bundle_entry", lambda: ({"provisional": False}, entry, thresholds))
+    monkeypatch.setattr(CLI, "get_key", lambda *_: pytest.fail("signing key accessed during review"))
+    monkeypatch.setattr(guard, "check_split_access", lambda *_a, **_kw: pytest.fail("gate accessed"))
+    monkeypatch.setattr(sys, "argv", [
+        str(SCRIPT), "seal", "--seal-id", "metadata", "--c01-sha256", approved_sha,
+    ])
+    assert CLI.main() is None
+    assert sealed.load_seal(out / "seal_metadata.json").split_sha256 == approved_sha
+
+    overrides = {
+        "D14": {**record("D14"), "value": {"mock": "0" * 64 if mismatch == "D14" else entry.weight_sha256}},
+        "D22": {**record("D22"), "locked": mismatch != "unlocked",
+                "value": {"temperature": 1.0 if mismatch == "D22" else 2.0}},
+        "D23": {**record("D23"), "value": {"t_lower": 0.2, "t_upper": 0.8 if mismatch == "D23" else 1.01}},
+    }
+    dec_dir = write_decisions(root, overrides=overrides)
+    monkeypatch.setattr(gate, "get_decisions_dir", lambda: dec_dir)
+    monkeypatch.setattr(gate, "get_repo_root", lambda: root)
+    monkeypatch.setattr(sys, "argv", [
+        str(SCRIPT), "review-seal", "--seal-id", "metadata", "--c01-sha256",
+        "0" * 64 if mismatch == "C01" else approved_sha,
+    ])
+    assert CLI.main() == (0 if mismatch is None else 2)
+    assert message in capsys.readouterr().out
+    assert not gate_dir.exists()
+    assert not (out / "gate_metadata.json").exists()
 
 
 def test_scorer_excludes_both_groups_and_scores_the_gate_count(scoring, monkeypatch, capsys):

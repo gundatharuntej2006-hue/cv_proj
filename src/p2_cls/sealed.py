@@ -35,6 +35,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import time
 from dataclasses import dataclass, asdict, field
 from pathlib import Path
@@ -94,12 +95,16 @@ def file_sha256(path):
     return h.hexdigest()
 
 
-def seal(seal_id, entry, thresholds, split_path, out_dir, note=""):
+def seal(seal_id, entry, thresholds, split_path, out_dir, note="", *, split_sha256=None):
     """Freeze a model + thresholds + split for one-shot test scoring.
 
-    Refuses to overwrite an existing seal: re-sealing under the same id after seeing any
-    result would defeat the whole arrangement.
+    A published split digest can be supplied instead of opening the split file.
+    Refuses to overwrite an existing seal under the same id.
     """
+    if (split_path is None) == (split_sha256 is None):
+        raise SealError("supply exactly one C01 manifest path or published SHA-256")
+    if split_sha256 is not None and not re.fullmatch(r"[0-9a-f]{64}", split_sha256):
+        raise SealError("the published C01 SHA-256 must be 64 lowercase hexadecimal characters")
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     path = out / ("seal_%s.json" % seal_id)
@@ -116,7 +121,8 @@ def seal(seal_id, entry, thresholds, split_path, out_dir, note=""):
              model_id=entry.model_id, variant=entry.variant,
              weight_sha256=entry.weight_sha256, head_type=entry.head_type,
              backbone=entry.backbone, thresholds=dict(thresholds),
-             split_sha256=file_sha256(split_path), note=note)
+             split_sha256=split_sha256 if split_path is None else file_sha256(split_path),
+             note=note)
     s.config_sha = s.compute_sha()
     tmp = path.with_suffix(".tmp")
     json.dump(s.to_json(), open(tmp, "w", encoding="utf-8"), indent=1)
