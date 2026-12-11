@@ -5,13 +5,11 @@ import threading
 import pytest
 
 from tbcore.guard import SealedSplitAccessError, check_split_access
+from tests.gate_tokens import write_gate_token
 
 
 def _token(d):
-    d.mkdir(parents=True, exist_ok=True)
-    (d / "token_internal_test.json").write_text(json.dumps(
-        {"token_id": "tok", "split": "internal_test", "consumed": False, "consumed_at": None}),
-        encoding="utf-8")
+    write_gate_token(d, "internal_test")
 
 
 def test_a_claim_by_another_process_refuses_even_if_the_json_is_not_yet_updated(tmp_path):

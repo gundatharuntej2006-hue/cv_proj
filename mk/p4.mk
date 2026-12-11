@@ -9,7 +9,7 @@ gate-check:
 	$(PYTHON) -m p4_eval.gate check
 
 triage-fit:
-	$(PYTHON) -c "from p4_stats.fit_triage import *; print('Triage fitting module ready')"
+	$(PYTHON) -m p4_stats.fit_triage --help
 
 eval-tables:
 	$(PYTHON) -c "from p4_eval.tables import export_evaluation_tables; export_evaluation_tables()"
