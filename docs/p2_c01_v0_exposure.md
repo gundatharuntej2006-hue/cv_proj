@@ -39,3 +39,20 @@ every image in C01 v0 internal_test and calibration has been through a P2 model.
   inherits the same exposure. Re-check by image ID when C01 v1 is published.
 - The v2 regional model (`radino_regional_g12_max_bin`) is provisional and outside D14 until
   it is registered; its C08 sidecar says so.
+
+## Which file the R1 seal scored (resolved 2026-12-11, hashes only)
+
+The R1 seal's `split_sha256` (`00417da6…`, `artifacts/p2/sealed/seal_rehearsal1.json`) is not the
+provisional C01 SHA cited above (`b228f85c…`). Both are the same file at different commits, hashed
+as checked out on Windows (CRLF):
+
+| `artifacts/p2/dryrun/provisional_c01.csv` at | SHA-256, LF | SHA-256, CRLF |
+|---|---|---|
+| `f23f3f8` (2026-10-14, the seal's date) | `f690bf90…` | `00417da6…` = R1 seal |
+| `719e1e1` (2026-10-18) and `52d9461` | `9b0ad02f…` | `b228f85c…` = the file cited above |
+
+The later commit changed other columns only: no image changed split between the two versions
+(8,400 rows each; every split count identical). So the 901 provisional internal_test images R1
+scored are the same images named above. `scripts/p2_47_exposure_v1.py` verifies this from git
+(`--seal-split git:f23f3f8:artifacts/p2/dryrun/provisional_c01.csv`) and counts C01 v1 exposure by
+split and kind; `scripts/p2_45_rerun_on_c01.py` runs it as its first step.

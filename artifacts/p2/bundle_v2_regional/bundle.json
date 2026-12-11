@@ -52,6 +52,8 @@
   "note": "from mil_final.json and p2/audit/cross_dataset_metrics.csv. All four are previously seen, not blind external tests: Shenzhen and Montgomery informed the configuration (lung masking, healthy-only negatives) and Vietnam TUNE/REPORT were scored during development."
  },
  "fusion": "fusion.json (optional; EXPLORATORY)",
+ "fusion_sha256": "b8bfb6d60020e410beaeef85284505a2a7e65ec9c881fac7b2ba165bf2a3cc6f",
+ "fusion_sha256_note": "recorded after the build (the 2026-11-01 builder wrote no fusion hash). fusion.json is the file that build wrote: in the untouched build folder it has the same write time as head.npz (whose hash is weight_sha256) and bundle.json, and it is byte-identical to this one after LF normalisation; unchanged in git since it was first committed.",
  "attribution": "image logit = max over 144 regions of the region logit; the arg-max region is exactly the decision region",
  "provisional": true,
  "note": "v2 bundle. Split is the provisional C01; internal_test never read; Vietnam REPORT never read for any threshold or coefficient. Not clinically validated."

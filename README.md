@@ -1,7 +1,7 @@
 # Explainable TB Screening from Chest X-Rays — Work Plan (4 Workstreams)
 
 [![CI](https://github.com/gundatharuntej2006-hue/cv_proj/actions/workflows/ci.yml/badge.svg)](https://github.com/gundatharuntej2006-hue/cv_proj/actions/workflows/ci.yml)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
+[![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
 
@@ -29,8 +29,8 @@
 5. **Output:** Worklist sorted by calibrated TB probability with Grad-CAM activation overlays, lesion boxes, per-patient PDF export, and structured JSONL prediction logs. Every metric carries sample size $n$ and 95% CIs. **Target:** Sensitivity $\ge 90\%$ and Specificity $\ge 70\%$ (Screen-Positive = TB $\cup$ REFER).
 
 ### "Prototype Done" Definition of Done
-- `make demo` starts the Streamlit dashboard on laptop. A mixed batch (DICOM, PNG, corrupt file, lateral view, non-medical image) produces a worklist with every Section 11 field, a PDF per case, and one log line per case.
-- All 23 decision files (D01–D23) are locked, the no-test-tuning gate passes, and the internal test split is evaluated **once**. Tables 12.1–12.8 exist with $n$ and CIs.
+- `make run-app` starts the Streamlit dashboard on laptop. A mixed batch (DICOM, PNG, corrupt file, lateral view, non-medical image) produces a worklist with every Section 11 field, a PDF per case, and one log line per case.
+- All 24 decision files (D01–D24) are locked, the no-test-tuning gate passes, and the internal test split is evaluated **once**. Tables 12.1–12.8 exist with $n$ and CIs.
 - One challenge submission logged using Section 4.6 category mapping fixed in D21. External validation (§13) and comparative experiments (§14) complete.
 - Latency E6 measured and reported against $< 2\text{ s}$ (GPU) and $< 10\text{ s}$ (CPU).
 - Report, slides, and backup demo video finished; repository tagged `v-freeze`.
@@ -102,10 +102,10 @@ cv_proj/
 │   └── ccr/CCR-NNN.md                     contract change requests
 │
 ├── decisions/                             one JSON per locked decision; owner = filename prefix
-│   ├── README.md                          P4 (registry index D01–D23)
+│   ├── README.md                          P4 (registry index D01–D24)
 │   ├── p1_*.json                          P1  (D01–D05)
 │   ├── p2_*.json                          P2  (D06–D15)
-│   ├── p3_*.json                          P3  (D16–D20)
+│   ├── p3_*.json                          P3  (D16–D20, D24)
 │   └── p4_*.json                          P4  (D21–D23)
 │
 ├── data/                                  gitignored except data/splits/
@@ -163,7 +163,7 @@ cv_proj/
 | **C13** | `artifacts/p4/triage/operating_curve_calibration_v1.parquet`| P4 | P1 |
 | **C14** | `runs/{run_id}/{case_id}.json` (`CaseResult`) | P4 | P1, P3 |
 | **C15** | `logs/predictions.jsonl` | P3 | P4, P1 |
-| **C16** | `decisions/pN_*.json` (D01–D23) | Each Owner | P4 Gate, All |
+| **C16** | `decisions/pN_*.json` (D01–D24) | Each Owner | P4 Gate, All |
 | **C17** | `artifacts/p2/dedup/near_dup_candidates_v1.csv` | P2 | P1 |
 | **C18** | `artifacts/p4/tables/t{section}_{name}.csv` | P4 | P1, P2, P3 |
 
@@ -208,17 +208,19 @@ make install-all
 # 1. Run complete pytest test suite (tbcore + p1/p2/p3/p4)
 python -m pytest
 
-# 2. Verify all 23 decision files with No-Test-Tuning Gate
+# 2. Verify all 24 decision files with No-Test-Tuning Gate
 python -m p4_eval.gate check
 
 # 3. Generate mock contracts and 7 CaseResult test fixtures
+#    (rewrites the files under mock/; --help only prints usage, --base-dir writes elsewhere)
 python -m tbcore.mock_p4
 
 # 4. Generate C18 evaluation tables (Tables 12.1-12.7, External, Comparisons)
-make eval-tables
+#    (the root Makefile includes only mk/p1.mk, so name the P4 fragment)
+make -f mk/p4.mk PYTHON=python eval-tables
 
 # 5. Launch Streamlit Clinician Dashboard
-streamlit run src/p1_app/dashboard.py
+make run-app        # or: python -m streamlit run src/p1_app/dashboard.py
 ```
 
 ---
@@ -226,7 +228,7 @@ streamlit run src/p1_app/dashboard.py
 ## 7. Governance & No-Test-Tuning Gate Rules
 
 1. **Pre-Registered Criteria:** Every decision JSON file in `decisions/` has its criterion recorded prior to running experiments.
-2. **Single-Use Gate Tokens:** Access to sealed test splits (`internal_test`, `challenge_test`, `external_test`, `ood_eval`) is strictly governed by `p4_eval.gate`, which validates all D01–D23 decisions before issuing single-use tokens.
+2. **Single-Use Gate Tokens:** Access to sealed test splits (`internal_test`, `challenge_test`, `external_test`, `ood_eval`) is strictly governed by `p4_eval.gate`, which validates all D01–D24 decisions and the sealed-run prerequisites (`docs/p4_sealed_prerequisites.md`) before issuing single-use tokens.
 3. **Traceability:** Every metric row in evaluation tables carries $n_{\text{tb}}$, $n_{\text{non\_tb}}$, and 95% Wilson / Bootstrap confidence intervals.
 4. **Scope Honesty:**
    > **Disclaimer:** Decision support for TB triage only, not a diagnosis. Validated only on public research datasets; not prospectively clinically validated.

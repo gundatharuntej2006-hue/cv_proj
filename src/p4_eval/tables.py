@@ -57,9 +57,13 @@ def create_table_row(
 def generate_table_12_1_classification(
     df_scores: pd.DataFrame,
     split: str = "internal_test",
-    model_id: str = "radino_crop_m0.10_clahe0_bin"
+    model_id: str = "radino_crop_m0.10_clahe0_bin",
+    seed: int = 42
 ) -> pd.DataFrame:
-    """Table 12.1: Primary Classification Performance (ROC-AUC, sensitivity at 70% spec, active TB sensitivity)."""
+    """Table 12.1: Primary Classification Performance (ROC-AUC, sensitivity at 70% spec, active TB sensitivity).
+
+    ``seed`` is the ROC-AUC bootstrap seed; for a reported run pass ``d21_derived_seed(<agreed analysis ID>)``.
+    """
     y = df_scores["tb_label"].to_numpy()
     p_raw = df_scores["p_tb_raw"].to_numpy()
 
@@ -70,7 +74,8 @@ def generate_table_12_1_classification(
         np.arange(len(y)),
         lambda idx: compute_roc_auc(y[idx], p_raw[idx]),
         stratified=True,
-        y=y
+        y=y,
+        seed=seed
     )
 
     sens70, thr70 = compute_sensitivity_at_specificity(y, p_raw, target_spec=0.70)
@@ -104,9 +109,14 @@ def generate_table_12_2_calibration(
     df_scores: pd.DataFrame,
     temperature: float,
     split: str = "internal_test",
-    model_id: str = "radino_crop_m0.10_clahe0_bin"
+    model_id: str = "radino_crop_m0.10_clahe0_bin",
+    seed: int = 42
 ) -> pd.DataFrame:
-    """Table 12.2: Calibration Diagnostics (ECE Before vs After)."""
+    """Table 12.2: Calibration Diagnostics (ECE Before vs After).
+
+    Both ECE bootstraps use ``seed``, so they resample the same images (paired); for a reported run
+    pass ``d21_derived_seed(<agreed analysis ID>)``.
+    """
     y = df_scores["tb_label"].to_numpy()
     p_raw = df_scores["p_tb_raw"].to_numpy()
     p_cal = df_scores["p_tb_cal"].to_numpy() if "p_tb_cal" in df_scores.columns else p_raw
@@ -118,13 +128,15 @@ def generate_table_12_2_calibration(
         np.arange(len(y)),
         lambda idx: compute_ece(y[idx], p_raw[idx], n_bins=10),
         stratified=True,
-        y=y
+        y=y,
+        seed=seed
     )
     ece_cal, cal_low, cal_high = bootstrap_ci(
         np.arange(len(y)),
         lambda idx: compute_ece(y[idx], p_cal[idx], n_bins=10),
         stratified=True,
-        y=y
+        y=y,
+        seed=seed
     )
 
     rows = [

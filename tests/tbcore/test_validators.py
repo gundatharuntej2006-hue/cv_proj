@@ -1,6 +1,5 @@
 """Tests for tbcore contract validators and schemas."""
 
-import json
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -80,10 +79,9 @@ def test_guard_access_control(tmp_path):
     with pytest.raises(SealedSplitAccessError):
         check_split_access("internal_test", token_dir=tmp_path)
 
-    # create a mock token
-    tok_file = tmp_path / "token_internal_test.json"
-    with open(tok_file, "w") as fp:
-        json.dump({"token_id": "tok_123", "split": "internal_test", "consumed": False}, fp)
+    # a gate-issued token (token file plus its gate_audit.jsonl line)
+    from tests.gate_tokens import write_gate_token
+    write_gate_token(tmp_path, "internal_test")
 
     assert check_split_access("internal_test", token_dir=tmp_path) is True
 

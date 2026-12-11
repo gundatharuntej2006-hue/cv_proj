@@ -37,10 +37,11 @@
   "data_used": [
     "none"
   ],
-  "reviewed_by": "",
-  "guide_ack": false,
-  "locked": false,
-  "locked_at": null,
-  "git_sha": null,
-  "note": "Replaces the unsupported 2026-09-21 preregistration claim. ECE here uses 10 equal-width probability bins; P2's earlier A1 audit used 10 equal-mass bins and is not relabelled. Earlier P2 D08/D09/A1 bootstraps used their own seeds and predate this draft. D21 remains unlocked; the linked 2026-11-24 addendum is a prospective draft, not evidence of completed review or sealed evaluation."
+  "reviewed_by": "p4",
+  "guide_ack": true,
+  "locked": true,
+  "locked_at": "2026-12-11",
+  "git_sha": "3fe5d3973e5e5c4c283b603f932ecc975e94f82a",
+  "note": "Replaces the unsupported 2026-09-21 preregistration claim. ECE here uses 10 equal-width probability bins; P2's earlier A1 audit used 10 equal-mass bins and is not relabelled. Earlier P2 D08/D09/A1 bootstraps used their own seeds and predate this draft. Locked on 2026-12-11 after the guide's review of the 2026-11-24 protocol; no sealed evaluation had been run at lock time.",
+  "guide_ack_by": "Dr. Niranjan Murthy"
 }

@@ -17,7 +17,7 @@ The Explainable TB Screening CAD System is organized into 5 functional layers:
 
 3. **Lesion Localisation Layer (`p3_det`)**:
    - D-FINE DETR-based detector outputs bounding boxes with confidence scores.
-   - Identifies typical manifestation types: apical cavitations, upper lobe consolidations, miliary nodules.
+   - The detector is single-class (TB lesion): it gives boxes and scores, not lesion types.
 
 4. **Visual Explainability Layer (`p3_xai`)**:
    - Grad-CAM heatmap generation from the final convolutional/attention layer.
@@ -27,3 +27,13 @@ The Explainable TB Screening CAD System is organized into 5 functional layers:
    - Calibrates raw logits using temperature scaling.
    - Applies Conformal Risk Control with tolerance $\alpha \le 0.10$ to assign `TB`, `REFER`, or `NOT_TB`.
    - Generates interactive UI and automated PDF reports.
+
+## Provenance (versions block)
+Every `CaseResult` and prediction-log line carries `model_version`, `split_version`,
+`decisions_hash` and `git_sha` from `tbcore.version.get_version_info()`. `decisions_hash` is a
+full SHA-256 over every `decisions/*.json` file. A missing or empty decisions folder, or a
+decision file that cannot be read or parsed, makes
+`compute_decisions_hash` raise `ValueError`, and serving (`p4_pipeline.orchestrator` and the
+`p3_ops` adapter) **fails closed**: no case is analysed until the file is fixed or restored.
+This is intended, because a digest that skipped a file would describe a different set of
+decisions than the one on disk. Do not catch the error to keep serving.

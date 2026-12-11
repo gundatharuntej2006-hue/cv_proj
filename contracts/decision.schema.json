@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "DecisionRecord",
-  "description": "C16 — Formal schema for all locked decision JSON files D01-D23.",
+  "description": "C16 — Formal schema for all decision JSON files D01-D24. A locked D24 record must carry the fields from docs/p3_detector_preprocessing_protocol.md (proposed registry and gate change); p4_eval.gate applies the same rules.",
   "type": "object",
   "required": [
     "decision_id",
@@ -20,7 +20,7 @@
   "properties": {
     "decision_id": {
       "type": "string",
-      "pattern": "^D[0-2][0-9]$"
+      "pattern": "^D(0[1-9]|1[0-9]|2[0-4])$"
     },
     "owner": {
       "type": "string",
@@ -68,5 +68,199 @@
     "git_sha": {
       "type": ["string", "null"]
     }
-  }
+  },
+  "definitions": {
+    "hex64": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "d24_arm": {
+      "type": "object",
+      "required": [
+        "view",
+        "margin",
+        "clahe"
+      ],
+      "properties": {
+        "view": {
+          "enum": [
+            "full",
+            "lung"
+          ]
+        },
+        "margin": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "clahe": {
+          "type": "boolean"
+        }
+      },
+      "if": {
+        "properties": {
+          "view": {
+            "const": "full"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "margin": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "margin": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "d24_value": {
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/definitions/d24_arm"
+        }
+      ],
+      "required": [
+        "evidence_split",
+        "view",
+        "margin",
+        "clahe",
+        "approved_arms",
+        "protocol_commit",
+        "p1_release",
+        "input_digests",
+        "d21_settings",
+        "comparison_artifacts",
+        "runtime_interface_evidence"
+      ],
+      "properties": {
+        "evidence_split": {
+          "const": "development"
+        },
+        "approved_arms": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/definitions/d24_arm"
+          },
+          "contains": {
+            "type": "object",
+            "required": [
+              "view",
+              "margin",
+              "clahe"
+            ],
+            "properties": {
+              "view": {
+                "const": "full"
+              },
+              "margin": {
+                "type": "null"
+              },
+              "clahe": {
+                "const": false
+              }
+            }
+          }
+        },
+        "protocol_commit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "p1_release": {
+          "type": "string",
+          "minLength": 1
+        },
+        "input_digests": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "$ref": "#/definitions/hex64"
+          }
+        },
+        "d21_settings": {
+          "type": "object",
+          "required": [
+            "bootstrap_replicates",
+            "master_seed",
+            "analysis_id"
+          ],
+          "properties": {
+            "bootstrap_replicates": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "master_seed": {
+              "type": "integer"
+            },
+            "analysis_id": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "comparison_artifacts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "runtime_interface_evidence": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "decision_id",
+          "locked"
+        ],
+        "properties": {
+          "decision_id": {
+            "const": "D24"
+          },
+          "locked": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "owner": {
+            "const": "p3"
+          },
+          "data_used": {
+            "minItems": 1,
+            "items": {
+              "enum": [
+                "train",
+                "development"
+              ]
+            }
+          },
+          "value": {
+            "$ref": "#/definitions/d24_value"
+          }
+        }
+      }
+    }
+  ]
 }

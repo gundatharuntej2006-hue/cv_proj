@@ -208,8 +208,29 @@ def run(df, variant, out, preproc_version, batch=16, device=None, resume=True, l
 
     todo = [k for k in range(n_shards) if not (resume and shard_path(out, k).exists())]
     done = n_shards - len(todo)
+    # A shard is reused only if the run that wrote it had the same variant and preprocessing and
+    # the shard holds exactly this run's images for its slot: otherwise a crashed stand-in run (or
+    # one over another C01 filter) would be merged into a file stamped with this preproc_version.
+    stamp = {"variant": variant.name, "preproc_version": preproc_version}
+    stamp_path = shard_path(out, 0).parent / "run.json"
     if done:
+        prev = json.loads(stamp_path.read_text(encoding="utf-8")) if stamp_path.is_file() else None
+        stale = 0
+        for k in range(n_shards):
+            if k not in todo:
+                with np.load(shard_path(out, k)) as z:
+                    stale += z["image_id"].astype(str).tolist() != df.image_id.iloc[k * SHARD:(k + 1) * SHARD].astype(str).tolist()
+        if prev != stamp or stale:
+            raise SystemExit("%s holds shards from a different run (%s; %d of %d shards hold other images); "
+                             "re-run with --no-resume" % (stamp_path.parent, prev, stale, done))
         log("resuming: %d/%d shards already on disk" % (done, n_shards))
+    else:
+        # No shard is reused (fresh run or --no-resume): drop any old shards before this run's
+        # stamp goes on the folder, or a crash of this run would let a later resume take them.
+        for old in stamp_path.parent.glob("shard_*.npz"):
+            old.unlink()
+    stamp_path.parent.mkdir(parents=True, exist_ok=True)
+    stamp_path.write_text(json.dumps(stamp), encoding="utf-8")
     if todo:
         emb_model = Embedder(device=device, batch=batch)
         if emb_model.dim != K.EMB_DIM:
@@ -254,6 +275,7 @@ def run(df, variant, out, preproc_version, batch=16, device=None, resume=True, l
         )
     for k in range(n_shards):                           # partials only after the merge
         shard_path(out, k).unlink()
+    stamp_path.unlink(missing_ok=True)
     try:
         shard_path(out, 0).parent.rmdir()
     except OSError:

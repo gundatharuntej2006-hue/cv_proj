@@ -30,11 +30,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import numpy as np
+
+if os.name == "nt":                            # importing pyarrow after torch crashes on Windows
+    import pyarrow  # noqa: F401
 import torch
 
 from p3_ops.cloud import CheckpointStore, resume_if_exists, save_checkpoint
 from p3_ops.seed import set_seed
 
+from .. import run_environment
 from ..data import DataPaths, DetDataConfig, TBDetectionDataset
 from ..data.config import C04_MANIFESTS, MARGINS, C01Snapshot, C04Snapshot, DetectorPreprocessing, resolve_preprocessing
 from ..decisions import PREPROCESSING_ABLATION
@@ -51,6 +55,13 @@ EVIDENCE_FILES = ("run_meta.json", "train_log.csv", "run_evidence.json", "best.j
 PRIVATE_RUN_FILES = (*EVIDENCE_FILES, "dev_ground_truth.json", "dev_detections_last.json",
                      "dev_detections_best.json")
 HANDOFF_MANIFEST = "handoff_sha256.json"
+KAGGLE_WORKING = Path(os.environ.get("TB_KAGGLE_WORKING", "/kaggle/working"))
+KAGGLE_INPUT = Path(os.environ.get("TB_KAGGLE_INPUT", "/kaggle/input"))
+PARTS = ("A", "B", "C")
+DEFAULT_SESSION_BUDGET_HOURS = 11.0
+PUBLISH_RESERVE_SECONDS = 600
+REPLICATE_NOTE = ("Declared before training as descriptive run-to-run noise evidence only; "
+                  "not part of the D24 selection rule")
 
 
 def _git_sha(path: Path) -> str | None:
@@ -118,21 +129,49 @@ def run_dir_name(cfg: RunConfig, margin: float | None, clahe: bool, provisional:
     return f"{cfg.run_name}_{view}_clahe{int(clahe)}" + ("_PROVISIONAL" if provisional else "")
 
 
+def logged_ap50(value: float) -> float:
+    """The development AP50 as written to train_log.csv; D17 selects on this value."""
+    return round(value, 5)
+
+
+def is_new_best(value: float, best: float) -> bool:
+    """Best-checkpoint rule on the logged value, so ckpt_best.pt is the earliest epoch D17 would pick."""
+    return logged_ap50(value) > best
+
+
+def budget_exhausted(now: float, slowest_epoch_seconds: float, deadline: float) -> bool:
+    """True if another epoch (1.2x the slowest so far) plus the publish reserve would pass the deadline.
+
+    ``now`` and ``deadline`` share one clock (the trainer passes Unix times; offsets work the same)."""
+    return now + 1.2 * slowest_epoch_seconds + PUBLISH_RESERVE_SECONDS > deadline
+
+
 def train(config: str | Path, *, device: str | None = None, data_root: Path | None = None,
           ckpt_root: Path | None = None, weights_cache: Path | None = None,
           max_epochs: int | None = None, decisions_dir: Path | None = None,
           candidate: DetectorPreprocessing | None = None, c01: C01Snapshot | None = None,
           c04: C04Snapshot | None = None, paths: DataPaths | None = None,
           evidence_dir: Path | None = None, kaggle_approval_ref: str | None = None,
-          kaggle_resume: tuple[Path, str] | None = None) -> Path:
+          kaggle_resume: tuple[Path, str] | None = None, kaggle_checkpoint_root: Path | None = None,
+          part: str | None = None, session_budget_hours: float | None = None, gpu_override: str | None = None,
+          replicate: int | None = None, session_deadline_unix: float | None = None, rerun_of: str | None = None,
+          deps_manifest_sha256: str | None = None) -> Path:
     session_started = datetime.now(timezone.utc)
     session_clock = time.monotonic()
+    if session_deadline_unix is None and session_budget_hours is not None:
+        session_deadline_unix = session_started.timestamp() + session_budget_hours * 3600
     if kaggle_approval_ref and evidence_dir is None:
         raise ValueError("Private Kaggle training requires an evidence directory")
     if evidence_dir is not None and ckpt_root is not None:
         raise ValueError("Notebook evidence requires the approved remote instead of a local checkpoint root")
     if candidate is not None and ckpt_root is None and evidence_dir is None:
         raise ValueError("Detector preprocessing comparisons require a separate local output directory")
+    if kaggle_approval_ref and part not in PARTS:
+        raise ValueError(f"Private Kaggle training requires the part label ({', '.join(PARTS)})")
+    if replicate is not None and (candidate is None or replicate < 1):
+        raise ValueError("A replicate is a numbered repeat of a D24 study arm")
+    if rerun_of is not None and not re.fullmatch(r"[ABC][0-9]+", rerun_of):
+        raise ValueError("A spare rerun names the plan entry it reruns, e.g. C1")
     cfg = load_run_config(config)
     require_trainable(cfg)                     # epochs / batch_size must be set (P3-01)
     s = cfg.schedule
@@ -164,11 +203,21 @@ def train(config: str | Path, *, device: str | None = None, data_root: Path | No
     name = run_dir_name(cfg, **prep)
     if candidate is not None:
         name = f"ablation_{name}"
+    if replicate is not None:
+        name = f"{name}_replicate{replicate}"
+    if rerun_of is not None:
+        name = f"{name}_rerun-of-{rerun_of}"
     if kaggle_approval_ref:
-        store = CheckpointStore(dir=Path("/kaggle/temp/p3-checkpoints") / name, env="local")
+        if (evidence_dir / name).exists():
+            raise FileExistsError(f"Save each session to a fresh private notebook output: {evidence_dir / name}")
+        store = CheckpointStore(dir=Path(kaggle_checkpoint_root or KAGGLE_WORKING / "p3-checkpoints") / name,
+                                env="local")
         store.dir.mkdir(parents=True, exist_ok=True)
         if kaggle_resume is not None:
             _restore_private_kaggle_output(store.dir, *kaggle_resume)
+        elif any(store.dir.iterdir()):
+            raise ValueError("Private Kaggle training starts in empty scratch space; "
+                             "resume only from a verified prior output")
     elif ckpt_root:
         store = CheckpointStore(dir=Path(ckpt_root) / name, env="local")
         store.dir.mkdir(parents=True, exist_ok=True)
@@ -212,6 +261,12 @@ def train(config: str | Path, *, device: str | None = None, data_root: Path | No
         meta["c01_split_version"] = versions.pop()
         if kaggle_approval_ref:
             meta["r7_approval_ref"] = kaggle_approval_ref
+    if replicate is not None:
+        meta["replicate"] = {"number": replicate, "note": REPLICATE_NOTE}
+    if rerun_of is not None:
+        meta["rerun_of"] = rerun_of
+    if deps_manifest_sha256 is not None:
+        meta["deps_manifest_sha256"] = deps_manifest_sha256.lower()
     if candidate is not None:
         meta["purpose"] = PREPROCESSING_ABLATION
         meta["development_artifact_precision"] = "native"
@@ -252,8 +307,11 @@ def train(config: str | Path, *, device: str | None = None, data_root: Path | No
                                    "use a new run_name instead of resuming")
         if old.get("release") != meta.get("release"):
             raise RuntimeError(f"P1 release inputs in {rd} have changed; use a new run name")
+        if old.get("replicate") != meta.get("replicate"):
+            raise RuntimeError(f"existing run in {rd} has a different replicate label")
         if evidence_dir is not None and any(old.get(k) != meta.get(k) for k in (
-                "repo_git_sha", "dfine_commit", "code_snapshot", "config_sha256", "r7_approval_ref")):
+                "repo_git_sha", "dfine_commit", "code_snapshot", "config_sha256", "r7_approval_ref",
+                "deps_manifest_sha256", "rerun_of")):
             raise RuntimeError("Notebook code or config changed between sessions; use the original snapshot")
         if candidate is not None and (old.get("purpose") != meta["purpose"]
                                       or old.get("development_artifact_precision")
@@ -266,6 +324,23 @@ def train(config: str | Path, *, device: str | None = None, data_root: Path | No
         if candidate is not None and any(rd.glob("ckpt_*.pt")):
             raise RuntimeError(f"ablation checkpoints in {rd} have no run metadata; use a new output directory")
         meta["started_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    env = run_environment.collect(device, seed_util, part=part, dfine_commit=_git_sha(DFINE_DIR),
+                                  code_bundle_sha256=(meta.get("code_snapshot") or {}).get("manifest_sha256"))
+    env["kaggle_paths"] = {"working": str(KAGGLE_WORKING), "input": str(KAGGLE_INPUT),
+                           "overridden": any(os.environ.get(k) for k in ("TB_KAGGLE_WORKING", "TB_KAGGLE_INPUT"))}
+    previous = meta.get("environments", [])
+    if kaggle_approval_ref:
+        if previous and {e.get("part") for e in previous} != {part}:
+            raise RuntimeError("Every session of a run stays on the account of its part")
+        if int(os.environ.get("WORLD_SIZE", "1")) != 1:
+            raise RuntimeError("P3 training runs as a single process on one GPU")
+        if not seed_util.startswith("tbcore"):
+            raise RuntimeError("Private Kaggle training requires tbcore seeding from the code bundle")
+        problems = run_environment.gpu_problems(env, previous)
+        if problems and not (gpu_override and gpu_override.strip()):
+            raise RuntimeError("; ".join(problems) + " (a recorded --gpu-override reason is required)")
+        env["gpu_override"] = {"reason": gpu_override, "problems": problems} if problems else None
+    meta["environments"] = [*previous, env]
 
     gt = dev_ground_truth(dev_ds)
     _atomic_json(rd / "dev_ground_truth.json", {
@@ -297,7 +372,8 @@ def train(config: str | Path, *, device: str | None = None, data_root: Path | No
         bridge.DFineTargets(train_ds), batch_size=s["batch_size"], shuffle=True, drop_last=True,
         num_workers=s["num_workers"], collate_fn=collate, generator=torch.Generator().manual_seed(cfg.seed),
         persistent_workers=False)
-    best = (state.best or {}).get("metrics", {}).get("dev_ap50", -1.0)
+    best = (state.best or {}).get("metrics", {}).get("dev_ap50")
+    best = -1.0 if best is None else logged_ap50(float(best))
     last_epoch = s["epochs"] if max_epochs is None else min(s["epochs"], max_epochs)
     session = None
     if evidence_dir is not None:
@@ -311,10 +387,16 @@ def train(config: str | Path, *, device: str | None = None, data_root: Path | No
             "requested_epoch_count": last_epoch,
             "completed_epochs": state.start_epoch,
             "status": "in_progress",
+            "part": part,
+            "session_budget_hours": session_budget_hours,
+            "session_deadline_utc": (datetime.fromtimestamp(session_deadline_unix, timezone.utc).isoformat(
+                timespec="seconds") if session_deadline_unix is not None else None),
         }
         sessions.append(session)
         _atomic_json(meta_path, meta)
 
+    stop_reason = "stop_after_epochs" if last_epoch < s["epochs"] else "complete"
+    slowest = 0.0
     for epoch in range(state.start_epoch, last_epoch):
         t0 = time.time()
         train_ds.set_epoch(epoch)
@@ -326,15 +408,15 @@ def train(config: str | Path, *, device: str | None = None, data_root: Path | No
         eval_model = c.ema.module if c.ema is not None else c.model
         dets = bridge.predict(c, eval_model, dev_ds, s["eval_batch_size"], amp, cfg.eval["min_score"])
         r = ap50(dets, gt, ci=False)
-        is_best = r.value > best
-        best = max(best, r.value)
+        is_best = is_new_best(r.value, best)
+        best = max(best, logged_ap50(r.value))
         doc = detections_doc(name if candidate is not None else cfg.run_name, cfg.input_size, epoch, dets,
                              precise=candidate is not None, min_score=cfg.eval["min_score"])
         _atomic_json(rd / "dev_detections_last.json", doc)
         if is_best:
             _atomic_json(rd / "dev_detections_best.json", doc)
         _append_csv(rd / "train_log.csv", {
-            "epoch": epoch, **stats, "dev_ap50": round(r.value, 5), "dev_n_images": r.n_images,
+            "epoch": epoch, **stats, "dev_ap50": logged_ap50(r.value), "dev_n_images": r.n_images,
             "dev_n_tb_images": r.n_tb_images, "dev_n_boxes": r.n_boxes,
             "epoch_seconds": round(time.time() - t0, 1),
             "peak_mem_gb": round(torch.cuda.max_memory_reserved() / 1e9, 3) if torch.cuda.is_available() else "",
@@ -345,22 +427,39 @@ def train(config: str | Path, *, device: str | None = None, data_root: Path | No
         if session is not None:
             session["completed_epochs"] = epoch + 1
             _atomic_json(meta_path, meta)
+        if kaggle_approval_ref:
+            frozen, digest = _write_handoff(rd, meta, f"handoff_e{epoch:04d}")   # flushed every epoch
+            print(f"[p3-06] checkpoint handoff after epoch {epoch}: {frozen / HANDOFF_MANIFEST} SHA-256 {digest}",
+                  flush=True)
+            _prune_handoffs(rd, frozen)                                          # only after the SHA is printed
         store.push()
         print(f"[p3-06] epoch {epoch}/{s['epochs'] - 1} loss {stats['train_loss']:.4f} "
               f"dev AP50 {r.value:.4f} (n={r.n_images}, boxes={r.n_boxes}) {time.time() - t0:.0f}s"
               + ("  best" if is_best else ""), flush=True)
+        slowest = max(slowest, time.time() - t0)
+        if (session_deadline_unix is not None and epoch + 1 < last_epoch
+                and budget_exhausted(time.time(), slowest, session_deadline_unix)):
+            stop_reason = "session_budget"
+            print(f"[p3-06] session deadline (budget {session_budget_hours} h) reached after epoch {epoch}; "
+                  "saving and stopping. Resume in a fresh session on the same account.", flush=True)
+            break
     if session is not None:
         session["status"] = "complete" if session["completed_epochs"] == s["epochs"] else "paused"
+        session["stop_reason"] = "complete" if session["status"] == "complete" else stop_reason
         session["finished_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
         session["elapsed_seconds_before_final_sync"] = round(time.monotonic() - session_clock, 1)
         _atomic_json(meta_path, meta)
+        if kaggle_approval_ref:
+            done = session["completed_epochs"] - 1
+            frozen, digest = _write_handoff(rd, meta, f"handoff_e{done:04d}_end")
+            print(f"[p3-06] checkpoint handoff at session end: {frozen / HANDOFF_MANIFEST} SHA-256 {digest}",
+                  flush=True)
+            _prune_handoffs(rd, frozen)
         _publish_notebook_evidence(store, evidence_dir, meta, private_kaggle_output=bool(kaggle_approval_ref))
     return rd
 
 
-def _publish_notebook_evidence(store: CheckpointStore, evidence_dir: Path, meta: dict, *,
-                               private_kaggle_output: bool = False) -> None:
-    rd = store.dir
+def _write_run_evidence(rd: Path, meta: dict) -> tuple[dict, dict]:
     log_path = rd / "train_log.csv"
     with log_path.open(newline="") as log:
         rows = list(csv.DictReader(log))
@@ -377,11 +476,49 @@ def _publish_notebook_evidence(store: CheckpointStore, evidence_dir: Path, meta:
         "status": meta["sessions"][-1]["status"], "peak_reserved_gpu_gb": max(peaks, default=None),
         "logged_epoch_seconds": round(sum(float(row["epoch_seconds"]) for row in rows), 1),
         "checkpoint_sha256": checkpoints,
+        "sessions": len(meta["sessions"]), "resumed": len(meta["sessions"]) > 1,
+        "stop_reasons": [session.get("stop_reason") for session in meta["sessions"]],
     }
     _atomic_json(rd / "run_evidence.json", summary)
     (rd / "checkpoints_sha256.txt").write_text(
         "".join(f"{digest}  {name}\n" for name, digest in checkpoints.items()), encoding="utf-8"
     )
+    return summary, checkpoints
+
+
+def _write_handoff(rd: Path, meta: dict, label: str) -> tuple[Path, str]:
+    """Freeze a resume source: copy the evidence, logs and checkpoints into ``rd/<label>`` with a hash
+    manifest. The folder is never written again. The caller prints its SHA-256 and only then calls
+    ``_prune_handoffs``, so a session killed at any point (during the next checkpoint save, the next
+    handoff or the prune) still has, intact, the folder whose SHA-256 was printed last."""
+    _, checkpoints = _write_run_evidence(rd, meta)
+    frozen = rd / label
+    staging = rd / f".{label}.partial"
+    shutil.rmtree(staging, ignore_errors=True)
+    staging.mkdir()
+    files = {}
+    for name in (*PRIVATE_RUN_FILES, "ckpt_best.pt", *checkpoints):
+        if (rd / name).is_file():
+            shutil.copyfile(rd / name, staging / name)
+            files[name] = bridge.sha256_file(staging / name)
+    _atomic_json(staging / HANDOFF_MANIFEST, files)
+    shutil.rmtree(frozen, ignore_errors=True)
+    staging.rename(frozen)
+    return frozen, bridge.sha256_file(frozen / HANDOFF_MANIFEST)
+
+
+def _prune_handoffs(rd: Path, keep: Path) -> None:
+    """Remove the frozen folders older than ``keep``; call only after ``keep``'s SHA-256 is printed."""
+    for old in rd.glob("handoff_e*"):
+        if old != keep and old.is_dir():
+            shutil.rmtree(old, ignore_errors=True)
+
+
+def _publish_notebook_evidence(store: CheckpointStore, evidence_dir: Path, meta: dict, *,
+                               private_kaggle_output: bool = False) -> None:
+    rd = store.dir
+    summary, checkpoints = _write_run_evidence(rd, meta)
+    completed = list(range(summary["epochs_completed"]))
     output = evidence_dir / meta["run_dir"]
     if private_kaggle_output:
         output.parent.mkdir(parents=True, exist_ok=True)
@@ -453,6 +590,23 @@ def main(argv=None) -> int:
     ap.add_argument("--kaggle-release-index-sha256", help="SHA-256 of P1's approved train/development extract index")
     ap.add_argument("--kaggle-resume-input", type=Path, help="Approved private Kaggle output mounted as read-only input")
     ap.add_argument("--kaggle-resume-manifest-sha256", help="Printed SHA-256 of the prior session's handoff manifest")
+    ap.add_argument("--kaggle-checkpoint-root", type=Path,
+                    help="Checkpoint scratch under /kaggle/working, saved with the notebook output "
+                         "(default /kaggle/working/p3-checkpoints)")
+    ap.add_argument("--part", choices=PARTS, help="Kaggle part (one account per part); recorded every session")
+    ap.add_argument("--session-budget-hours", type=float, default=DEFAULT_SESSION_BUDGET_HOURS,
+                    help="Private Kaggle sessions save and stop before this wall-clock budget (default 11.0)")
+    ap.add_argument("--session-deadline-unix", type=float,
+                    help="Absolute session deadline (the notebook passes its start + budget, so the data gate "
+                         "and setup count); default: this command's start + --session-budget-hours")
+    ap.add_argument("--deps-manifest-sha256", help="SHA-256 of the deps dataset manifest (recorded and compared)")
+    ap.add_argument("--rerun-of", metavar="PART_NUMBER",
+                    help="Stage 2 spare: the plan entry this run reruns from scratch (e.g. C1); own run folder")
+    ap.add_argument("--gpu-override", metavar="REASON",
+                    help="Recorded reason to train on anything other than one Tesla T4")
+    ap.add_argument("--weights-cache", type=Path, help="Folder holding the COCO initial weights (offline)")
+    ap.add_argument("--replicate", type=int, metavar="N",
+                    help="Numbered same-seed repeat of a D24 arm (descriptive noise evidence only)")
     ap.add_argument("--smoke", action="store_true", help="CPU, FAKE P1 data, D-FINE-N, 2 epochs, no download")
     ap.add_argument("--smoke-dir", type=Path, help="New directory for synthetic smoke outputs")
     ap.add_argument("--ablation-view", choices=("full", "lung"), help="Run one provisional detector candidate")
@@ -464,26 +618,46 @@ def main(argv=None) -> int:
     ap.add_argument("--c04-version", choices=C04_MANIFESTS, help="Approved manifest version under TB_DATA_ROOT")
     ap.add_argument("--c04-sha256", help="Expected SHA-256 supplied by P1 for that C04 manifest")
     args = ap.parse_args(argv)
+    started_unix = time.time()
     if args.stop_after_epochs is not None and args.stop_after_epochs < 1:
         ap.error("--stop-after-epochs must be positive")
+    if not 0 < args.session_budget_hours <= 12:
+        ap.error("--session-budget-hours must be in (0, 12]")
+    if args.replicate is not None and (args.ablation_view is None or args.replicate < 1):
+        ap.error("--replicate N (N >= 1) repeats a D24 study arm")
+    if args.rerun_of is not None and (args.ablation_view is not None or not re.fullmatch(r"[ABC][0-9]+",
+                                                                                         args.rerun_of)):
+        ap.error("--rerun-of PART_NUMBER (e.g. C1) is for a Stage 2 spare rerun only")
+    if args.session_deadline_unix is not None and not (
+            started_unix < args.session_deadline_unix <= started_unix + 12 * 3600):
+        ap.error("--session-deadline-unix must be after the start and at most 12 h later (Kaggle's session limit)")
+    deadline = args.session_deadline_unix or started_unix + args.session_budget_hours * 3600
     if args.kaggle_evidence_dir is not None and any(
             (args.smoke, args.ablation_dir is not None, args.splits is not None, args.c04_version is not None)):
         ap.error("Notebook evidence mode uses the verified release and approved remote")
     resume = None
     kaggle_inputs = (args.kaggle_release_index_sha256, args.kaggle_resume_input, args.kaggle_resume_manifest_sha256)
-    if any(kaggle_inputs) and not args.r7_approval_ref:
+    if (any(kaggle_inputs) or any(value is not None for value in (args.kaggle_checkpoint_root, args.part,
+                                                                  args.gpu_override))) and not args.r7_approval_ref:
         ap.error("Private Kaggle output and resume require the recorded R-7 approval")
     if args.r7_approval_ref:
         if not args.r7_approval_ref.strip() or args.kaggle_evidence_dir is None or not re.fullmatch(
                 r"[0-9a-fA-F]{64}", args.kaggle_release_index_sha256 or ""):
             ap.error("Private Kaggle output requires an approval reference, evidence directory and approved index SHA-256")
-        if not args.kaggle_evidence_dir.resolve().is_relative_to(Path("/kaggle/working").resolve()):
+        if args.part is None:
+            ap.error("Private Kaggle training requires --part")
+        if not args.kaggle_evidence_dir.resolve().is_relative_to(KAGGLE_WORKING.resolve()):
             ap.error("Private notebook evidence must be written under /kaggle/working")
+        checkpoint_root = (args.kaggle_checkpoint_root or KAGGLE_WORKING / "p3-checkpoints").resolve()
+        evidence_root = args.kaggle_evidence_dir.resolve()
+        if (not checkpoint_root.is_relative_to(KAGGLE_WORKING.resolve())
+                or checkpoint_root.is_relative_to(evidence_root) or evidence_root.is_relative_to(checkpoint_root)):
+            ap.error("Checkpoints go under /kaggle/working, separate from the evidence directory")
         if (args.kaggle_resume_input is None) != (args.kaggle_resume_manifest_sha256 is None):
             ap.error("Provide both the approved resume input and its manifest SHA-256")
         if args.kaggle_resume_input is not None:
             source = args.kaggle_resume_input.resolve()
-            if not source.is_relative_to(Path("/kaggle/input").resolve()) or not re.fullmatch(
+            if not source.is_relative_to(KAGGLE_INPUT.resolve()) or not re.fullmatch(
                     r"[0-9a-fA-F]{64}", args.kaggle_resume_manifest_sha256):
                 ap.error("Resume input must be a mounted Kaggle input with a verified manifest SHA-256")
             resume = (source, args.kaggle_resume_manifest_sha256)
@@ -521,12 +695,22 @@ def main(argv=None) -> int:
                 c04 = (C04Snapshot.verify(root, args.c04_version, args.c04_sha256)
                        if args.c04_version is not None else None)
                 train(args.config, device=args.device, ckpt_root=args.ablation_dir, candidate=candidate,
-                      data_root=root, c01=c01, c04=c04, max_epochs=args.stop_after_epochs)
+                      data_root=root, c01=c01, c04=c04, max_epochs=args.stop_after_epochs,
+                      weights_cache=args.weights_cache, replicate=args.replicate)
                 return 0
             else:
                 paths = DataPaths.default(require_release=True)
             if args.r7_approval_ref:
                 _validate_kaggle_extract(paths, args.kaggle_release_index_sha256)
+                from ..data.extract_gate import verify_extract
+
+                if candidate is not None:
+                    clahe = candidate.clahe
+                else:
+                    clahe = resolve_preprocessing()[1]
+                gate = verify_extract(paths, clahe=clahe)
+                print(f"[p3-06] data gate passed: {gate['counts']}; C04 pixel digest {gate['c04_pixel_digest']}",
+                      flush=True)
             if candidate is not None and paths.release is not None:
                 from ..decisions import Refused
                 from ..metrics.stats import approved_bootstrap_settings
@@ -541,10 +725,15 @@ def main(argv=None) -> int:
             ap.error(str(exc))
         train(args.config, device=args.device, ckpt_root=args.ablation_dir, candidate=candidate, paths=paths,
               max_epochs=args.stop_after_epochs, evidence_dir=args.kaggle_evidence_dir,
-              kaggle_approval_ref=args.r7_approval_ref, kaggle_resume=resume)
+              kaggle_approval_ref=args.r7_approval_ref, kaggle_resume=resume,
+              kaggle_checkpoint_root=args.kaggle_checkpoint_root, part=args.part,
+              session_budget_hours=args.session_budget_hours if args.r7_approval_ref else None,
+              session_deadline_unix=deadline if args.r7_approval_ref else None,
+              gpu_override=args.gpu_override, weights_cache=args.weights_cache, replicate=args.replicate,
+              rerun_of=args.rerun_of, deps_manifest_sha256=args.deps_manifest_sha256)
         return 0
     import yaml
-    from ..data.fake_p1 import make_fake_p1_tree
+    from ..data.fake_p1 import add_clahe_columns, make_fake_p1_tree
     if args.smoke_dir is None:
         work = Path(tempfile.mkdtemp(prefix="p3_06_smoke_"))
     else:
@@ -560,9 +749,10 @@ def main(argv=None) -> int:
     smoke_cfg = work / Path(args.config).name
     smoke_cfg.write_text(yaml.safe_dump(cfg))
     rd = train(smoke_cfg, device="cpu",
-               data_root=make_fake_p1_tree(work / "p1", n_per_split=6, full_annotations=candidate is not None),
+               data_root=add_clahe_columns(make_fake_p1_tree(work / "p1", n_per_split=6,
+                                                             full_annotations=candidate is not None)),
                ckpt_root=work / "ckpt", decisions_dir=work / "no_decisions", candidate=candidate,
-               max_epochs=args.stop_after_epochs)
+               max_epochs=args.stop_after_epochs, replicate=args.replicate)
     print(f"[p3-06] smoke run ok: {rd}", file=sys.stderr)
     return 0
 
