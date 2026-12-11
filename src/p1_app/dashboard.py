@@ -754,7 +754,9 @@ def about_page() -> None:
     layers = [("is-warn" if not PROVIDERS_REVIEWED else "", "!",
                f'R4 providers {"reviewed" if PROVIDERS_REVIEWED else "not reviewed"}',
                "Reviewed by P4." if PROVIDERS_REVIEWED else "Pending the P4 review."),
-              ("", LOCK, "Thresholds locked", "Read-only; they come from the locked decisions."),
+              ("", LOCK, "Thresholds locked", "Read-only; they come from the locked decisions.") if lo_hi else
+              ("is-warn", "!", "No thresholds returned", "R4 gives a score but no category until D22 and D23 "
+               "are locked."),
               ("", "✓", "Decision support only", "Never a standalone diagnosis.")]
     layer_html = "".join(f'<div class="tb-tilt {cls}"><i aria-hidden="true">{ic}</i><b>{esc(t)}</b>{esc(d)}</div>'
                          for cls, ic, t, d in layers)

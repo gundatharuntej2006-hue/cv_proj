@@ -67,8 +67,8 @@ class TriagePipelineOrchestrator:
     def __init__(
         self,
         temperature: float = 1.37,
-        t_lower: float = 0.18,
-        t_upper: float = 0.83,
+        t_lower: Optional[float] = 0.18,
+        t_upper: Optional[float] = 0.83,
         det_conf_threshold: float = 0.42,
         r1_module: Optional[Any] = None,
         r2_cls_module: Optional[Any] = None,
@@ -78,8 +78,9 @@ class TriagePipelineOrchestrator:
         r3_detector_input_provider: Optional[Any] = None,
     ):
         self.temperature = float(temperature)
-        self.t_lower = float(t_lower)
-        self.t_upper = float(t_upper)
+        # None = no triage thresholds (D23 not locked): cases keep their score but get no category
+        self.t_lower = None if t_lower is None else float(t_lower)
+        self.t_upper = None if t_upper is None else float(t_upper)
         self.det_conf_threshold = float(det_conf_threshold)
         self.scaler = TemperatureScaler(temperature=self.temperature)
 
@@ -336,16 +337,18 @@ class TriagePipelineOrchestrator:
         # -------------------------------------------------------------------
         # Step 6: Triage & Link Rule
         # -------------------------------------------------------------------
-        tr = triage_case(p_cal, n_lesions, self.t_lower, self.t_upper)
-        triage_block = TriageBlock(
-            t_lower=self.t_lower,
-            t_upper=self.t_upper,
-            category_pre_link=str(tr["category_pre_link"]),
-            link_fired=bool(tr["link_fired"]),
-            category_final=str(tr["category_final"]),
-            screen_positive=bool(tr["screen_positive"]),
-            operating_point="locked_default",
-        )
+        triage_block = None
+        if self.t_lower is not None and self.t_upper is not None:
+            tr = triage_case(p_cal, n_lesions, self.t_lower, self.t_upper)
+            triage_block = TriageBlock(
+                t_lower=self.t_lower,
+                t_upper=self.t_upper,
+                category_pre_link=str(tr["category_pre_link"]),
+                link_fired=bool(tr["link_fired"]),
+                category_final=str(tr["category_final"]),
+                screen_positive=bool(tr["screen_positive"]),
+                operating_point="locked_default",
+            )
 
         # -------------------------------------------------------------------
         # Step 7: Explainability (R3)
