@@ -19,7 +19,7 @@
 | Your exposure declaration | Whether you ever opened or scored `internal_test` or `challenge_test`. It stays `unsure` until you confirm | [p4_coordination_2026-12-03.md](p4_coordination_2026-12-03.md) |
 | "D03 thresholds" wording | Corrected in the team record. D03 is P1's lung-mask sanity range. D22 uses development scores and D23 uses calibration scores. | [team_decisions_2026-12-11.md](team_decisions_2026-12-11.md) |
 | Calibration C08 export | D23 needs calibration-split scores. P2 exports them only with `--allow-calibration`, which is still a team decision | `scripts/p2_44_export_c08_v2.py` |
-| **Sealed-run outputs** | `p2_14_score_sealed.py score --exclusions <record.json>` applies both exclusion lists and checks embedding coverage and the final prediction count against the gate denominator. The scorer writes summary metrics. Before unlock, P4 and P2 still need to verify with synthetic input how the same pass will produce the eligible case results needed for the P4 tables in restricted local storage. Publish aggregate metrics and intervals. Track 872 as the reported split size pending verification; the final denominator comes from the frozen exclusions record. | `scripts/p2_14_score_sealed.py`, `src/p4_eval/tables.py` |
+| **Sealed-run outputs** | `p2_14_score_sealed.py score --exclusions <record.json>` applies both exclusion lists and checks embedding coverage and the final prediction count against the gate denominator. The same pass writes summary metrics and a gitignored eligible-score CSV in `runs/p4-sealed-scores/` for Tables 12.1 and 12.2. Its SHA-256 is in the summary. Publish aggregate metrics and intervals. Track 872 as the reported split size pending verification; the final denominator comes from the frozen exclusions record. | `scripts/p2_14_score_sealed.py`, `src/p4_eval/tables.py` |
 | Challenge cohort | Confirm the cohort before the one submission. C01 v1 holds no official test images, so the `challenge_test` exclusions record needs its own source | HUMAN_TODO item 8 |
 
 ## 3. After C01 v1 and the P2 model: D22, then D23
@@ -61,7 +61,7 @@ py -3 -m p3_det.compare_preprocessing --baseline <baseline run> --candidate <ful
 3. `py -3 -m p4_eval.gate prereq internal_test --c01 <C01 v1 csv> --exclusions <record.json> --exclusions-sha256 <sha>`. This changes nothing.
 4. Only when step 3 passes and section 2's sealed-run item is settled: the same command with `unlock` instead of `prereq`. **It works once per split, ever.** Never try it to practise: use a throwaway copy of the repo, or the tests in `tests/p4_eval/`.
 5. P2 seals the model (`p2_14_score_sealed.py seal`). You check the seal, then issue the signed token: `py -3 scripts\p2_14_score_sealed.py issue --seal-id <id> --key-file <key outside the repo>`. P2 then scores once.
-6. Tables: call `generate_table_12_1_classification(..., seed=d21_derived_seed("<agreed id>"))`, and the same for 12.2, on the per-image scores of the eligible images.
+6. Tables: verify the local CSV against `per_image_scores_sha256` in the summary. Load it with `pandas.read_csv(..., dtype={"image_id": str})` and check that its row count matches the gate denominator. Pass it to `generate_table_12_1_classification(..., seed=d21_derived_seed("<agreed id>"))` and `generate_table_12_2_calibration(..., temperature=<sealed temperature>, seed=d21_derived_seed("<agreed id>"))`, using the sealed model ID.
 
 The challenge submission follows the same gate, with `challenge_test`. It is allowed exactly once (`p4_eval.challenge`).
 

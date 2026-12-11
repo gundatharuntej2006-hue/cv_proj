@@ -51,6 +51,12 @@ C01 v1 CSV>` to point it at the manifest used for the seal. The scorer removes b
 and duplicate exclusions before inference, requires exactly one embedding per eligible case,
 and checks that the final prediction count matches the P4 denominator before writing metrics.
 
+The same scoring pass saves `runs/p4-sealed-scores/scores_<config_sha>.csv`, one row per eligible
+image, with `image_id`, `tb_label`, `active_tb_label`, `p_tb_raw` and `p_tb_cal`. Load it locally
+for P4 Tables 12.1 and 12.2, using the sealed model ID and temperature from the summary. The
+summary records `per_image_scores_sha256`. The CSV is gitignored, and the scorer refuses to
+overwrite an existing export. Run from a private local checkout and keep the CSV there.
+
 **4. Ledger.** Every successful unsealing appends a row to
 `artifacts/p2/sealed/sealed_ledger.jsonl` with the seal id, config hash, timestamp, token
 issuer and a hash of the metrics. A seal in the ledger can never be scored again.

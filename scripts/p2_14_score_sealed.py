@@ -25,6 +25,7 @@ import io
 import json
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -118,6 +119,8 @@ def cmd_score(args):
         for field in ("viewer_exclusions", "duplicate_exclusions")
         for row in record[field]
     }
+    score_dir = ROOT / "runs/p4-sealed-scores"
+    score_path = score_dir / f"scores_{s.config_sha}.csv"
 
     def score_fn(manifest):
         """Only ever called after the gate passes, with the C01 bytes the seal verified."""
@@ -167,6 +170,8 @@ def cmd_score(args):
         T = s.thresholds.get("temperature") or 1.0
         lg = np.log(np.clip(p_raw, 1e-6, 1 - 1e-6) / (1 - np.clip(p_raw, 1e-6, 1 - 1e-6)))
         p = 1 / (1 + np.exp(-lg / T))
+        if not np.isfinite(p).all():
+            raise SL.SealError("calibration produced non-finite internal_test predictions")
 
         tl, tu = s.thresholds.get("t_lower"), s.thresholds.get("t_upper")
         screen_pos = p >= (tl if tl is not None else 0.5)
@@ -181,7 +186,7 @@ def cmd_score(args):
                     "ci95": [round(cl, 4), round(ch, 4)],
                     "threshold": round(float(thr), 6)}
 
-        return {
+        metrics = {
             "n": int(len(y)), "n_tb": int((y == 1).sum()),
             "auc": round(float(SEL.auc(y, p)), 4),
             "sens_at_spec_%.2f" % SPEC_REPORT: at(SPEC_REPORT),
@@ -195,8 +200,35 @@ def cmd_score(args):
                 "NOT_TB": int((p < (tl if tl is not None else 0.0)).sum()),
             },
         }
+        scores = pd.DataFrame({
+            "image_id": eligible_ids.to_numpy(),
+            "tb_label": y,
+            "active_tb_label": eligible["active_tb_label"].to_numpy(),
+            "p_tb_raw": p_raw,
+            "p_tb_cal": p,
+        })
+        try:
+            with staging_path.open("w", encoding="utf-8", newline="") as output:
+                scores.to_csv(output, index=False)
+                output.flush()
+                os.fsync(output.fileno())
+            metrics["per_image_scores_sha256"] = SL.file_sha256(staging_path)
+            # Publish the complete CSV without replacing a previous export.
+            os.link(staging_path, score_path)
+        except OSError as e:
+            raise SL.SealError(f"could not save local per-image scores ({type(e).__name__})") from e
+        return metrics
 
+    staging_path = None
     try:
+        if not score_dir.resolve().is_relative_to(ROOT / "runs"):
+            raise SL.SealError("the score directory must resolve inside the local runs directory")
+        score_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if score_path.exists() or score_path.is_symlink():
+            raise SL.SealError("a local score export for this seal already exists")
+        fd, name = tempfile.mkstemp(dir=score_dir, prefix=".scores-", suffix=".tmp")
+        staging_path = Path(name)
+        os.close(fd)
         res = SL.score_sealed(s, token, get_key(args), score_fn, SEAL_DIR,
                               weight_path=entry.weight_path,
                               split_path=args.split or DEFAULT_SPLIT,
@@ -208,8 +240,15 @@ def cmd_score(args):
     except SL.SealError as e:
         print("REFUSED: %s" % e)
         return 2
+    except OSError as e:
+        print(f"REFUSED: scoring filesystem error ({type(e).__name__})")
+        return 2
+    finally:
+        if staging_path is not None:
+            staging_path.unlink(missing_ok=True)
     print("scored %s -> %s" % (s.seal_id, res["path"]))
     print(json.dumps(res["metrics"], indent=1))
+    print(f"Local per-image scores: {score_path}")
     print("\nLedger row written. This seal cannot be scored again.")
 
 

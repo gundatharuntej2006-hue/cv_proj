@@ -11,6 +11,7 @@ import pytest
 
 from p2_cls import registry, sealed
 from p4_eval import gate
+from p4_eval.tables import generate_table_12_1_classification, generate_table_12_2_calibration
 from tbcore import guard
 from tests.gate_tokens import write_gate_token
 from tests.p4_eval.gate_fixtures import exclusions_record, write_c01, write_decisions, write_exclusions
@@ -28,7 +29,9 @@ def scoring(tmp_path, monkeypatch):
     c01 = write_c01(tmp_path / "c01.csv")
     rows = pd.read_csv(c01)
     rows.loc[rows["image_id"].isin(["syn_int_3", "syn_int_5"]), "category"] = "tb"
-    rows.fillna("").to_csv(c01, index=False)
+    rows.loc[rows["image_id"] == "syn_int_3", "active_tb_label"] = 1
+    rows.loc[rows["image_id"] == "syn_int_5", "active_tb_label"] = np.nan
+    rows.to_csv(c01, index=False)
     exclusions = tmp_path / "exclusions.json"
     exclusion_sha = write_exclusions(exclusions, exclusions_record(c01))
     weight = tmp_path / "head.npz"
@@ -38,7 +41,7 @@ def scoring(tmp_path, monkeypatch):
         weight_path=str(weight), weight_sha256=sealed.file_sha256(weight), n_classes=2, is_primary=True,
     )
     out = tmp_path / "sealed"
-    model_seal = sealed.seal("mock", entry, {"temperature": 1.0}, c01, out)
+    model_seal = sealed.seal("mock", entry, {"temperature": 2.0}, c01, out)
     token = sealed.save_token(sealed.issue_token(model_seal, SYNTHETIC_KEY), out / "signed.json")
     gate_dir = tmp_path / "gate"
     embedding_path = tmp_path / "artifacts/p2/emb/radino_tbx11k_mock_c04_v1.npz"
@@ -55,7 +58,7 @@ def scoring(tmp_path, monkeypatch):
     return args, out, gate_dir, exclusion_sha, embedding_path
 
 
-def test_scorer_excludes_both_groups_and_scores_the_gate_count(scoring, monkeypatch):
+def test_scorer_excludes_both_groups_and_scores_the_gate_count(scoring, monkeypatch, capsys):
     args, out, gate_dir, sha, _ = scoring
     root = args.split.parent
     monkeypatch.setattr(gate, "get_repo_root", lambda: root)
@@ -65,18 +68,44 @@ def test_scorer_excludes_both_groups_and_scores_the_gate_count(scoring, monkeypa
                              dec_dir=write_decisions(root))
     seen = []
     classify = registry.classify_embeddings
+    read_bytes = Path.read_bytes
+    manifest_reads = []
+
+    def count_manifest_reads(path):
+        if path == args.split:
+            manifest_reads.append(path)
+        return read_bytes(path)
 
     def predict(entry, features):
         seen.extend(features[:, 0])
         return classify(entry, features)
 
     monkeypatch.setattr(registry, "classify_embeddings", predict)
+    monkeypatch.setattr(Path, "read_bytes", count_manifest_reads)
     CLI.cmd_score(args)
     assert seen == [2, 3, 4, 5]
+    assert manifest_reads == [args.split]
     result = json.loads((out / "sealed_result_mock.json").read_text(encoding="utf-8"))
     assert result["metrics"]["n"] == 4
     assert result["metrics"]["n_tb"] == 2
+    export, = (root / "runs/p4-sealed-scores").glob("*.csv")
+    assert result["metrics"]["per_image_scores_sha256"] == sealed.file_sha256(export)
+    scores = pd.read_csv(export)
+    assert scores["image_id"].tolist() == ["syn_int_2", "syn_int_3", "syn_int_4", "syn_int_5"]
+    assert scores["tb_label"].tolist() == [0, 1, 0, 1]
+    assert scores["active_tb_label"].iloc[:3].tolist() == [0, 1, 0]
+    assert pd.isna(scores["active_tb_label"].iloc[3])
+    np.testing.assert_allclose(scores["p_tb_raw"], 1 / (1 + np.exp(-np.array(seen))), rtol=1e-6)
+    np.testing.assert_allclose(scores["p_tb_cal"], 1 / (1 + np.exp(-np.array(seen) / 2)), rtol=1e-6)
+    for table in (generate_table_12_1_classification(scores),
+                  generate_table_12_2_calibration(scores, temperature=2.0)):
+        assert (table.iloc[0][["n_tb", "n_non_tb"]].tolist()) == [2, 2]
     assert json.loads(token.read_text(encoding="utf-8"))["consumed"] is True
+    assert "syn_int_" not in capsys.readouterr().out
+    assert not list(export.parent.glob("*.tmp"))
+    assert CLI.cmd_score(args) == 2
+    assert manifest_reads == [args.split]
+    assert result["metrics"]["per_image_scores_sha256"] == sealed.file_sha256(export)
 
 
 @pytest.mark.parametrize("field,bad_value", [
@@ -141,3 +170,20 @@ def test_scorer_rejects_incomplete_or_ambiguous_results(scoring, monkeypatch, ca
     assert sealed.attempt_entries(out)[0]["outcome"].startswith("failed: SealError")
     assert not sealed.ledger_entries(out)
     assert not (out / "sealed_result_mock.json").exists()
+    assert not list((args.split.parent / "runs/p4-sealed-scores").iterdir())
+
+
+def test_export_publish_failure_does_not_record_success(scoring, monkeypatch, capsys):
+    args, out, gate_dir, sha, _ = scoring
+    token = write_gate_token(gate_dir, c01_sha256=sealed.file_sha256(args.split), exclusions_sha256=sha)
+
+    def refuse_publication(*_):
+        raise PermissionError("mock output write failure")
+
+    monkeypatch.setattr(CLI.os, "link", refuse_publication)
+    assert CLI.cmd_score(args) == 2
+    assert "could not save local per-image scores" in capsys.readouterr().out
+    assert not list((args.split.parent / "runs/p4-sealed-scores").iterdir())
+    assert json.loads(token.read_text(encoding="utf-8"))["consumed"] is True
+    assert sealed.attempt_entries(out)[0]["outcome"].startswith("failed: SealError")
+    assert not sealed.ledger_entries(out)
