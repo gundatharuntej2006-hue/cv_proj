@@ -49,8 +49,9 @@ COMMANDS = doc_commands()
 
 def test_the_docs_show_the_commands_this_check_expects():
     modules = {m for _, m, _, _ in COMMANDS}
-    assert {"p1_data.release_v1", "p1_data.handoff", "p1_data.release", "p3_det.compare_preprocessing",
-            "p3_det.select_size", "p3_ops.kaggle_bundle"} <= modules
+    assert {"p1_data.release_v1", "p1_data.handoff", "p1_data.release", "p3_ops.kaggle_bundle"} <= modules
+    if COMMON.is_file():                             # these two are documented only in the Kaggle COMMON.md
+        assert {"p3_det.compare_preprocessing", "p3_det.select_size"} <= modules
 
 
 @pytest.mark.parametrize("doc, module, sub, flags", COMMANDS, ids=[f"{d}:{m} {s}".strip() for d, m, s, _ in COMMANDS])
