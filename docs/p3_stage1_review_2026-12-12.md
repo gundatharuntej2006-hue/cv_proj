@@ -16,7 +16,7 @@ B1 minus A1 is **−0.020540 AP50** (paired 95% percentile bootstrap CI **−0.1
 
 The study used the `no_crop_arms` plan. Record the eligibility decision and the licence status of the lung-crop arms in the D24 lock. Keep the per-image detections, ground truth and resampling CSV in the private evidence store. The saved comparison SHA-256 is `3fac1778f0a2abc9d7d4eeaa52462ff0a7ab26177f7ad8b5bbb4c523f4928fd0`.
 
-The current branch's [D21 record](../decisions/p4_analysis_plan.json) is a prospective draft. Before treating the saved comparison as reportable, P4 and the guide need to identify the approved D21 commit and confirm these settings. The review also needs the approved D24 study scope, registry and serving gate disposition, and final reviewer acknowledgement. If the approved statistical settings differ, rerun the comparison using the approved settings.
+The guide-approved [D21 record](../decisions/p4_analysis_plan.json) matches the bootstrap settings used in the saved comparison. The [team decision record](team_decisions_2026-12-11.md) confirms the two full-image arms while the PSPNet licence is open. The D24 value and evidence satisfy the current gate's record checks. Final D24 reviewer acknowledgement and the lock are pending.
 
 ## Serving interface and runtime
 

@@ -13,14 +13,47 @@
   "value": {
     "view": "full",
     "margin": null,
-    "clahe": false
+    "clahe": false,
+    "evidence_split": "development",
+    "approved_arms": [
+      {
+        "view": "full",
+        "margin": null,
+        "clahe": false
+      },
+      {
+        "view": "full",
+        "margin": null,
+        "clahe": true
+      }
+    ],
+    "protocol_commit": "bbf12e30ac1119bf472e4b81bf952a9705f2d50b",
+    "p1_release": "C01 v1 (release index fb0443fb99e1944b38f63d207d35f367fb5443abda8a5851c749a16d42444cf5)",
+    "input_digests": {
+      "c01": "66506f59892299bc608221002ed7a67a8465a89d4316de3c8e8d03f15b3d7fbf",
+      "c04": "f58e9bc7997f307faf717b3a97b499f9c65f8c6ed338fe6cd2992a2a966902ba",
+      "c06.development.full": "caaeeaa6fdb1e4a2044ded4a576a9ea295d05586ba701228a9bbc16e066fea2f",
+      "release_index": "fb0443fb99e1944b38f63d207d35f367fb5443abda8a5851c749a16d42444cf5"
+    },
+    "d21_settings": {
+      "bootstrap_replicates": 2000,
+      "master_seed": 42,
+      "analysis_id": "p3_detector_preprocessing_v1"
+    },
+    "comparison_artifacts": [
+      "artifacts/p3/det/d24/d24_comparison.json"
+    ],
+    "runtime_interface_evidence": [
+      "artifacts/p3/det/d24/profile_preprocessing.json"
+    ]
   },
   "evidence": [
     "docs/p3_detector_preprocessing_protocol.md",
     "docs/p3_stage1_review_2026-12-12.md",
     "artifacts/p3/det/d24/d24_comparison.json",
     "artifacts/p3/det/d24/profile_preprocessing.json",
-    "artifacts/p3/det/d24/SHA256SUMS.txt"
+    "artifacts/p3/det/d24/SHA256SUMS.txt",
+    "docs/team_decisions_2026-12-11.md"
   ],
   "data_used": [
     "train",
@@ -31,5 +64,5 @@
   "locked": false,
   "locked_at": null,
   "git_sha": null,
-  "note": "The date records the protocol draft. The completed no_crop_arms study on the verified C01 v1 release supports full images with CLAHE off and a null crop margin. The Stage 1 review records the verified run evidence, provisional paired comparison and R1 preprocessing parity and runtime measurements. Before locking, record the approved D21 commit, the eligible-arm and TA-31 registry and gate approvals, and the decision reviewer. After approval, register D16 and D17 against the same locked D24 preprocessing. D08 and D09 govern classifier preprocessing. The value is the proposal for review. The canonical resampling CSV includes development image IDs and is available through the approved private handoff. Its SHA-256 is recorded in the aggregate comparison under bootstrap.resampling_csv_sha256."
+  "note": "The completed no_crop_arms study on the verified C01 v1 release supports full images with CLAHE off and a null crop margin. The 2026-12-11 team record documents the two full-image arms and guide-reviewed D21. protocol_commit identifies the protocol and relevant code on ritika, which match the Stage 1 training snapshot. This value awaits final D24 review and sign-off. The canonical resampling CSV contains development image IDs and is available via the private handoff. Its SHA-256 appears in the aggregate comparison."
 }
