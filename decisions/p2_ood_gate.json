@@ -48,7 +48,7 @@
   "docs/p2_ood_gate_finding.md": "59fe7bf036f8fca8d6bc686ecb08c0561b6478138f70b867e4dbe1cffd160536",
   "artifacts/p2/gate/p2_11_conformal_gate.json": "361d1556e5b1b6250cc0a029f3f302d93f425b8f7246f7082b82ee798b1e35f1",
   "artifacts/p2/gate/p2_11_local_threshold.json": "3e477408e4d52162223b02c57b27b7ac7e4afa9a7388b43d46342ab7c8ce9fd4",
-  "artifacts/p2/c01_v1_rerun/d13_ood_gate_draft.json": "59668a56e5e2e64f11ebe399052eef7e3956f0601ca127a8f8fabc015d64ad3c"
+  "artifacts/p2/c01_v1_rerun/d13_ood_gate_draft.json": "37107001c8a0e5a1c98211dc5bad6636ff1b8e677261187e4925477fa391479f"
  },
  "evidence_sha256_note": "SHA-256 of each evidence file as committed in git.",
  "data_used": [
