@@ -35,5 +35,5 @@ Generated from the JSON files by `scripts/p4_decisions_index.py`; `tests/test_p4
 | **D21** | `p4_analysis_plan.json` | P4 | Statistical Analysis Protocol and Governance Plan | none | LOCKED | `3fe5d3973e5e` | p4 |
 | **D22** | `p4_temperature.json` | P4 | Temperature Scaling Parameter | development | unlocked | none | pending |
 | **D23** | `p4_triage_thresholds.json` | P4 | Triage Decision Thresholds | calibration | unlocked | none | pending |
-| **D24** | `p3_detector_preprocessing.json` | P3 | Detector preprocessing at 512 (draft) | train, development | unlocked | none | pending |
+| **D24** | `p3_detector_preprocessing.json` | P3 | Detector preprocessing at 512 | train, development | LOCKED | `30cb80f88584` | p1 |
 <!-- END GENERATED -->
