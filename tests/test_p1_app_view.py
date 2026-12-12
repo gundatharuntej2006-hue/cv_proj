@@ -61,6 +61,16 @@ def test_rejected_and_unreadable_cases_show_no_verdict():
     assert unreadable.level == "info" and unreadable.details == ["Reason: bad header"]
 
 
+def test_rejected_case_without_an_ood_score_shows_no_ood_line():
+    # R4 may reject on quality alone and leave ood_score None; the view must not format None
+    gate = GateBlock.model_construct(**{**GateBlock().model_dump(), "quality_pass": False,
+                                        "quality_reasons": ["blur"], "gate_pass": False, "ood_score": None})
+    v = summarise(case(CaseStatus.REJECTED_GATE, gate=gate))
+    assert v.details == ["Quality: blur"] and not any("Out-of-distribution" in d for d in v.details)
+    gate_stage = next(s for s in v.stages if s["name"] == "Quality and OOD gate")
+    assert gate_stage["state"] == "fail" and gate_stage["note"] == "blur"
+
+
 def test_missing_triage_or_unknown_category_is_not_presented_as_a_verdict():
     assert summarise(case()).level == "info"
     v = summarise(analysed("MAYBE"))

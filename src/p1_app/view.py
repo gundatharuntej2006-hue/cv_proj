@@ -132,7 +132,7 @@ def pipeline_stages(result: CaseResult) -> list[dict[str, str]]:
                       stage("Detector", "skipped"), stage("Triage", "skipped")]
     elif rejected:
         reasons = list(result.gate.quality_reasons) if result.gate is not None else []
-        if result.gate is not None and not result.gate.gate_pass:
+        if result.gate is not None and not result.gate.gate_pass and result.gate.ood_score is not None:
             reasons.append(f"OOD {result.gate.ood_score:.3f} > {result.gate.ood_threshold:.3f}")
         gate = stage("Quality and OOD gate", "fail", "; ".join(reasons) or "rejected")
     elif result.gate is None:
@@ -189,7 +189,7 @@ def summarise(result: CaseResult) -> CaseView:
         details = []
         if result.gate is not None:
             details += [f"Quality: {r}" for r in result.gate.quality_reasons]
-            if not result.gate.gate_pass:
+            if not result.gate.gate_pass and result.gate.ood_score is not None:
                 details.append(f"Out-of-distribution score {result.gate.ood_score:.3f} "
                                f"(threshold {result.gate.ood_threshold:.3f})")
             if result.gate.view:
