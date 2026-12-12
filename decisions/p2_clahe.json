@@ -8,9 +8,10 @@
   "value": {"clahe": false},
   "evidence": ["artifacts/p2/c01_v1_rerun/d08_d09_sweep.json", "artifacts/p2/c01_v1_rerun/exposure_c01.md"],
   "data_used": ["train", "development"],
-  "reviewed_by": "",
+  "reviewed_by": "p3",
   "guide_ack": false,
-  "locked": false,
-  "git_sha": null,
+  "locked": true,
+  "locked_at": "2026-12-12",
+  "git_sha": "ddc34f85d748b1e6e3e726e3a3195886a8852bdb",
   "note": "C01 v1 sweep (C01 SHA-256 66506f59892299bc608221002ed7a67a8465a89d4316de3c8e8d03f15b3d7fbf; 642 development images, 60 TB; 5 seeds; 2000 paired resamples). Sensitivity at 70% specificity is 1.000 for every variant, so ROC-AUC breaks the tie. Every CLAHE-on variant has a lower AUC than CLAHE off with the paired interval below zero (full image: dAUC -0.0086 [-0.0176, -0.0019]), so CLAHE stays off. Every C01 v1 train and development image was seen by earlier provisional P2 models (artifacts/p2/c01_v1_rerun/exposure_c01.md), so development is not untouched."
 }

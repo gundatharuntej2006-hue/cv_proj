@@ -8,9 +8,10 @@
   "value": {"margin": 0.10},
   "evidence": ["artifacts/p2/c01_v1_rerun/d08_d09_sweep.json", "artifacts/p2/c01_v1_rerun/exposure_c01.md"],
   "data_used": ["train", "development"],
-  "reviewed_by": "",
+  "reviewed_by": "p3",
   "guide_ack": false,
-  "locked": false,
-  "git_sha": null,
+  "locked": true,
+  "locked_at": "2026-12-12",
+  "git_sha": "ddc34f85d748b1e6e3e726e3a3195886a8852bdb",
   "note": "C01 v1 sweep (same run as D08). Sensitivity at 70% specificity is 1.000 at every margin, so the margins tie under this criterion; by ROC-AUC 0.10 and 0.15 tie at 0.9953 and the sweep picks 0.10. No crop margin is significantly better than the full image (dAUC at 0.10: +0.0001 [-0.0014, +0.0013]). The crops come from P2's local PSPNet lung masks; while the PSPNet weights licence is open the team builds no lung crops (docs/team_decisions_2026-12-11.md), so this margin applies only to the legacy crop classifier and is not served. The served v2 regional classifier does not crop: it scores 12x12 regions of the full image, but masks them to the lungs with the same TorchXRayVision PSPNet weights (src/p2_cls/pipeline_v2.py, lungs_only), so the open PSPNet licence question also covers the served classifier and is recorded as a limitation for the team to decide. Every C01 v1 train and development image was seen by earlier provisional P2 models (artifacts/p2/c01_v1_rerun/exposure_c01.md), so development is not untouched."
 }

@@ -8,9 +8,10 @@
   "value": {"primary_head": "binary", "retain_auxiliary_3class": true},
   "evidence": ["artifacts/p2/c01_v1_rerun/d11_head_selection.json", "artifacts/p2/c01_v1_rerun/exposure_c01.md"],
   "data_used": ["train", "development"],
-  "reviewed_by": "",
+  "reviewed_by": "p3",
   "guide_ack": false,
-  "locked": false,
-  "git_sha": null,
-  "note": "C01 v1 re-run on the full-image CLAHE-off embedding (D08/D09), weighted sampler (D10), 5 seeds. Both heads reach sensitivity 1.000 [0.940, 1.000] at 70% specificity on 642 development images, so the preregistered criterion gives a tie. The criterion names no tie-break; the selection tool's ROC-AUC tie-break would pick three_class (0.9964 vs 0.9960, inside the binary seed spread of 0.0004). Binary stays primary in this draft: the tie keeps the current choice, and binary is the head with a complete C08 export (scripts/p2_07_train_heads.py does not yet write the three-class probabilities). The served classifier is the binary v2 regional head registered in D14; this decision covers the global-embedding head. Every development image was seen by earlier provisional P2 models (artifacts/p2/c01_v1_rerun/exposure_c01.md)."
+  "locked": true,
+  "locked_at": "2026-12-12",
+  "git_sha": "ddc34f85d748b1e6e3e726e3a3195886a8852bdb",
+  "note": "C01 v1 re-run on the full-image CLAHE-off embedding (D08/D09), weighted sampler (D10), 5 seeds. Both heads reach sensitivity 1.000 [0.940, 1.000] at 70% specificity on 642 development images, so the preregistered criterion gives a tie. The criterion names no tie-break; the selection tool's ROC-AUC tie-break would pick three_class (0.9964 vs 0.9960, inside the binary seed spread of 0.0004). Binary stays primary: the tie keeps the current choice, and binary is the head with a complete C08 export (scripts/p2_07_train_heads.py does not yet write the three-class probabilities). The served classifier is the binary v2 regional head registered in D14; this decision covers the global-embedding head. Every development image was seen by earlier provisional P2 models (artifacts/p2/c01_v1_rerun/exposure_c01.md)."
 }

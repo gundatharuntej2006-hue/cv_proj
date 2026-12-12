@@ -55,10 +55,10 @@
   "train",
   "development"
  ],
- "reviewed_by": "",
+ "reviewed_by": "p3",
  "guide_ack": false,
- "locked": false,
- "locked_at": null,
- "git_sha": null,
+ "locked": true,
+ "locked_at": "2026-12-12",
+ "git_sha": "ddc34f85d748b1e6e3e726e3a3195886a8852bdb",
  "note": "Replaces the placeholder record (ood_threshold 0.241, locked, git_sha c0ffee1), whose evidence file does not exist and whose value P2 never measured. The original rule is kept as history: by construction it flags 5% of valid development images, and measured it rejected 9.67% of sick-but-non-TB and 3.39% of TB development images while catching nothing extra. All numbers above are on the provisional split with the earlier global-embedding gate; the served v2 regional bundle has no OOD gate yet. The gate has now been refit on C01 v1 (value.c01_v1_fit; bank from train, threshold on development, calibration and test splits not read). The served gate bundle (bank.npz) still holds the earlier provisional bank; rebuild it from this fit before the decision is locked. Alien pools are out-of-distribution test inputs, never TBX11K calibration, internal test or external screening data. The 2026-10-07 date is the earliest P2 record of the rule (docs/p2_ood_gate_finding.md)."
 }
