@@ -60,11 +60,9 @@ Peak-AP selection and the earliest-epoch tie break are unchanged.
    baseline replicate gap, as descriptive context only.
 2. **Resumed runs** are flagged in the D16 value (`resumed_runs`). The plan is one session per run;
    a resume is a failure guard.
-3. **D21 dependency.** `bootstrap_settings()` falls back to B=2000, seed 0 when D21 is not locked.
-   `select_size compare --lock` already refuses unless the settings came from the locked, guide-reviewed
-   D21 (`src/p3_det/select_size.py`, the `source != "D21"` check). `lock_checkpoint result --lock` does
-   not: it only records `bootstrap.source` in `d17_evidence.json`. The proposed D17 wording requires the
-   guide-reviewed D21, so enforcing that in the D17 lock path is a code change for P3 after approval.
+3. **D21 dependency.** Both `select_size compare --lock` and `lock_checkpoint result --lock` require
+   bootstrap settings from the locked, guide-reviewed D21. Exploratory outputs can still use defaults
+   and record their bootstrap source.
 4. **Order and history.** Register both revisions in one commit before any final run, with the
    tools' `criterion` commands writing the approved text. The tools write and compare their own
    `CRITERION` constant, so the approved wording must first be put into `select_size.py` and

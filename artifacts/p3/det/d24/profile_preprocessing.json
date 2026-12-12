@@ -1,0 +1,27 @@
+{
+  "status": "development_candidate_interface_check",
+  "release_index_sha256": "fb0443fb99e1944b38f63d207d35f367fb5443abda8a5851c749a16d42444cf5",
+  "seed": 0,
+  "warmup": 3,
+  "scope": "preprocessing only",
+  "device": "CPU",
+  "all_parity_checks_pass": true,
+  "arms": [
+    {
+      "arm": "full-off",
+      "n": 50,
+      "median_ms": 0.005099999725644011,
+      "p95_ms": 0.010980000001836738,
+      "exact_pixel_matches": 50,
+      "exact_crop_matches": 50
+    },
+    {
+      "arm": "full-on",
+      "n": 50,
+      "median_ms": 2.7717000000393455,
+      "p95_ms": 15.766570000118909,
+      "exact_pixel_matches": 50,
+      "exact_crop_matches": 50
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 {
   "decision_id": "D24",
   "owner": "p3",
-  "title": "Detector preprocessing at 512 (draft)",
+  "title": "Detector preprocessing at 512",
   "criterion_preregistered": "Proposed rule for a fixed D-FINE-S 512 comparison. Train all four candidates, or the subset approved before the study with the full-image CLAHE-off baseline retained, with the same split, starting weights, training seed, schedule, augmentation, and evaluation settings. Score the final-epoch EMA models on the same reviewed development images against all original lesion boxes in full 512 x 512 coordinates, including boxes outside the crop. Start with the first candidate and visit the others in the listed order. Promote a candidate only when its unrounded AP50 gain over the current choice is at least 0.01 and the lower bound of its paired 95% percentile bootstrap interval is strictly above zero. Otherwise keep the current choice. Resample development image IDs with replacement within the TB and non-TB strata, using the same sampled IDs and multiplicities for both candidates in each replicate. Use the approved D21 bootstrap settings before running any comparison.",
   "preregistered_at": "2026-11-26",
   "candidates": [
@@ -10,18 +10,59 @@
     {"view": "lung", "margin": 0.10, "clahe": false},
     {"view": "lung", "margin": 0.10, "clahe": true}
   ],
-  "value": {},
+  "value": {
+    "view": "full",
+    "margin": null,
+    "clahe": false,
+    "evidence_split": "development",
+    "approved_arms": [
+      {
+        "view": "full",
+        "margin": null,
+        "clahe": false
+      },
+      {
+        "view": "full",
+        "margin": null,
+        "clahe": true
+      }
+    ],
+    "protocol_commit": "bbf12e30ac1119bf472e4b81bf952a9705f2d50b",
+    "p1_release": "C01 v1 (release index fb0443fb99e1944b38f63d207d35f367fb5443abda8a5851c749a16d42444cf5)",
+    "input_digests": {
+      "c01": "66506f59892299bc608221002ed7a67a8465a89d4316de3c8e8d03f15b3d7fbf",
+      "c04": "f58e9bc7997f307faf717b3a97b499f9c65f8c6ed338fe6cd2992a2a966902ba",
+      "c06.development.full": "caaeeaa6fdb1e4a2044ded4a576a9ea295d05586ba701228a9bbc16e066fea2f",
+      "release_index": "fb0443fb99e1944b38f63d207d35f367fb5443abda8a5851c749a16d42444cf5"
+    },
+    "d21_settings": {
+      "bootstrap_replicates": 2000,
+      "master_seed": 42,
+      "analysis_id": "p3_detector_preprocessing_v1"
+    },
+    "comparison_artifacts": [
+      "artifacts/p3/det/d24/d24_comparison.json"
+    ],
+    "runtime_interface_evidence": [
+      "artifacts/p3/det/d24/profile_preprocessing.json"
+    ]
+  },
   "evidence": [
-    "docs/p3_detector_preprocessing_protocol.md"
+    "docs/p3_detector_preprocessing_protocol.md",
+    "docs/p3_stage1_review_2026-12-12.md",
+    "artifacts/p3/det/d24/d24_comparison.json",
+    "artifacts/p3/det/d24/profile_preprocessing.json",
+    "artifacts/p3/det/d24/SHA256SUMS.txt",
+    "docs/team_decisions_2026-12-11.md"
   ],
   "data_used": [
     "train",
     "development"
   ],
-  "reviewed_by": "",
+  "reviewed_by": "p1",
   "guide_ack": false,
-  "locked": false,
-  "locked_at": null,
-  "git_sha": null,
-  "note": "The date records this draft. TA-31 and the registry and gate change await team approval. The data_used field describes the planned comparison scope. The comparison awaits approved D21 settings and P1's verified C01, C04, original-box, CLAHE, and crop inputs. Record the protocol commit, approved arms, P1 release and input hashes, run artifacts, and every paired comparison for review. Before locking D24, measure the R1 interface and runtime impact. Run the reviewed comparison on C01 v1. Any C01 v0 evidence remains provisional. After selection and approval, update D16 to use the same D24 preprocessing for both sizes. D08 and D09 govern classifier preprocessing."
+  "locked": true,
+  "locked_at": "2026-12-12",
+  "git_sha": "30cb80f885844d9262dc776a2d659aa45ed6059e",
+  "note": "The completed no_crop_arms study on the verified C01 v1 release selected full images with CLAHE off and a null crop margin. The 2026-12-11 team record documents the two full-image arms and guide-reviewed D21. protocol_commit identifies the protocol and relevant code on ritika, which match the Stage 1 training snapshot. Tharun (P1) approved the record at 30cb80f after checking the gate, evidence hashes and tests and reproducing the canonical resampling CSV. The comparison JSON retains status: provisional from generation before review. Its original bytes and checksum are preserved. This decision records the approved lock. The CSV contains development image IDs and remains in the private handoff. Its SHA-256 appears in the comparison."
 }

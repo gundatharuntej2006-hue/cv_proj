@@ -181,6 +181,18 @@ def test_d17_provisional_cannot_lock(tmp_path):
                    dry_run=True, lock=True)
 
 
+def test_d17_requires_reviewed_d21_for_lock(env, monkeypatch):
+    dec.write_criterion(env["d17"], d17.criterion_template())
+    monkeypatch.setattr(dec, "criterion_commit", lambda *_: "a" * 40)
+    monkeypatch.setattr(d17, "bootstrap_settings", lambda: (2000, 0, "default"))
+
+    with pytest.raises(dec.Refused, match="locked, guide-reviewed D21"):
+        _d17(env, lock=True)
+
+    assert json.loads(env["d17"].read_text())["value"] == {}
+    assert not env["ev"].exists()
+
+
 # --- D18 ---------------------------------------------------------------------------------------------
 
 def test_d18_dry_run_value_and_reports(env):
@@ -226,7 +238,8 @@ def repo(tmp_path):
     return r
 
 
-def test_full_flow_with_git_order(repo, tmp_path):
+def test_full_flow_with_git_order(repo, tmp_path, monkeypatch):
+    monkeypatch.setattr(d17, "bootstrap_settings", lambda: (2000, 42, "D21"))
     run = make_run(tmp_path / "runs")
     d16p, d17p, d18p = (repo / "decisions" / n for n in
                         ("p3_det_input_size.json", "p3_det_checkpoint.json", "p3_det_conf_threshold.json"))

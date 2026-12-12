@@ -26,3 +26,7 @@ artifacts/p2/dedup/near_dup_candidates_v1.csv.json -text
 artifacts/p2/dedup/near_dup_candidates_v1.run.log -text
 artifacts/p2/dedup/within_split_pairs_v1.csv -text
 artifacts/p2/dedup/near_dup_candidates_v1.verify.txt -text
+
+# Preserve the byte-for-byte D24 review artifacts and their recorded SHA-256 values.
+artifacts/p3/det/d24/d24_comparison.json -text
+artifacts/p3/det/d24/profile_preprocessing.json -text
