@@ -122,6 +122,8 @@ def result(run_dir: Path, *, checkpoint: Path | None = None, lock: bool = False,
         raise Refused(f"{checkpoint} does not match the recorded SHA-256 of ckpt_best.pt")
 
     B, seed, source = bootstrap_settings()
+    if lock and source != "D21":
+        raise Refused("cannot lock D17: AP50 intervals require locked, guide-reviewed D21 settings")
     r = ap50(detections_from_c10(det_doc), load_gt(run_dir), B=B, seed=seed)
     if abs(r.value - ap_logged) > 1e-4:
         raise Refused(f"recomputed AP50 {r.value:.5f} != logged {ap_logged:.5f} for epoch {epoch}")

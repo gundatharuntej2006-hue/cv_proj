@@ -12,7 +12,8 @@
   ],
   "value": {},
   "evidence": [
-    "docs/p3_detector_preprocessing_protocol.md"
+    "docs/p3_detector_preprocessing_protocol.md",
+    "docs/p3_stage1_review_2026-12-12.md"
   ],
   "data_used": [
     "train",
@@ -23,5 +24,5 @@
   "locked": false,
   "locked_at": null,
   "git_sha": null,
-  "note": "The date records this draft. TA-31 and the registry and gate change await team approval. The data_used field describes the planned comparison scope. The comparison awaits approved D21 settings and P1's verified C01, C04, original-box, CLAHE, and crop inputs. Record the protocol commit, approved arms, P1 release and input hashes, run artifacts, and every paired comparison for review. Before locking D24, measure the R1 interface and runtime impact. Run the reviewed comparison on C01 v1. Any C01 v0 evidence remains provisional. After selection and approval, update D16 to use the same D24 preprocessing for both sizes. D08 and D09 govern classifier preprocessing."
+  "note": "The date records the protocol draft. The completed no_crop_arms study on the verified C01 v1 release supports full images with CLAHE off and a null crop margin. The Stage 1 review records the verified run evidence, provisional paired comparison and R1 preprocessing parity and runtime measurements. Before locking, record the approved D21 commit, the eligible-arm and TA-31 registry and gate approvals, and the decision reviewer. After approval, register D16 and D17 against the same locked D24 preprocessing. D08 and D09 govern classifier preprocessing."
 }
