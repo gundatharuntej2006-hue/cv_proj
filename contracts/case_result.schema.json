@@ -39,7 +39,7 @@
       "properties": {
         "quality_pass": {"type": "boolean"},
         "quality_reasons": {"type": "array", "items": {"type": "string"}},
-        "ood_score": {"type": "number"},
+        "ood_score": {"type": ["number", "null"]},
         "ood_threshold": {"type": "number"},
         "gate_pass": {"type": "boolean"},
         "view": {"type": ["string", "null"]}

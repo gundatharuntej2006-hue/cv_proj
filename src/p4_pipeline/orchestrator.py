@@ -37,6 +37,13 @@ def _finite_number(value: Any, field: str) -> float:
     return float(value)
 
 
+def _score_or_none(value: Any, field: str) -> Optional[float]:
+    """A quality-rejected image is not scored: the gate reports NaN (or None) instead of a score."""
+    if value is None or (isinstance(value, float) and math.isnan(value)):
+        return None
+    return _finite_number(value, field)
+
+
 def _probability(value: Any, field: str) -> float:
     probability = _finite_number(value, field)
     if not 0 <= probability <= 1:
@@ -198,12 +205,15 @@ class TriagePipelineOrchestrator:
                 if not all(isinstance(flag, (bool, np.bool_)) for flag in (gate.quality_pass, gate.gate_pass)):
                     raise ValueError("R2 gate flags must be Boolean")
                 reasons = getattr(gate, "reasons", getattr(gate, "quality_reasons", []))
+                quality_pass = bool(gate.quality_pass)
                 gate_block = GateBlock.model_validate(
                     {
-                        "quality_pass": bool(gate.quality_pass),
-                        "gate_pass": bool(gate.gate_pass) and bool(gate.quality_pass),
+                        "quality_pass": quality_pass,
+                        "gate_pass": bool(gate.gate_pass) and quality_pass,
                         "quality_reasons": reasons,
-                        "ood_score": _finite_number(gate.ood_score, "ood_score"),
+                        # only a quality-passed image must carry a real OOD score
+                        "ood_score": (_finite_number(gate.ood_score, "ood_score") if quality_pass
+                                      else _score_or_none(gate.ood_score, "ood_score")),
                         "ood_threshold": _finite_number(gate.ood_threshold, "ood_threshold"),
                         "view": getattr(gate, "view", None),
                     },
