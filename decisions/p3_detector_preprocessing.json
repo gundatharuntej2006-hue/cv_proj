@@ -10,10 +10,17 @@
     {"view": "lung", "margin": 0.10, "clahe": false},
     {"view": "lung", "margin": 0.10, "clahe": true}
   ],
-  "value": {},
+  "value": {
+    "view": "full",
+    "margin": null,
+    "clahe": false
+  },
   "evidence": [
     "docs/p3_detector_preprocessing_protocol.md",
-    "docs/p3_stage1_review_2026-12-12.md"
+    "docs/p3_stage1_review_2026-12-12.md",
+    "artifacts/p3/det/d24/d24_comparison.json",
+    "artifacts/p3/det/d24/profile_preprocessing.json",
+    "artifacts/p3/det/d24/SHA256SUMS.txt"
   ],
   "data_used": [
     "train",
@@ -24,5 +31,5 @@
   "locked": false,
   "locked_at": null,
   "git_sha": null,
-  "note": "The date records the protocol draft. The completed no_crop_arms study on the verified C01 v1 release supports full images with CLAHE off and a null crop margin. The Stage 1 review records the verified run evidence, provisional paired comparison and R1 preprocessing parity and runtime measurements. Before locking, record the approved D21 commit, the eligible-arm and TA-31 registry and gate approvals, and the decision reviewer. After approval, register D16 and D17 against the same locked D24 preprocessing. D08 and D09 govern classifier preprocessing."
+  "note": "The date records the protocol draft. The completed no_crop_arms study on the verified C01 v1 release supports full images with CLAHE off and a null crop margin. The Stage 1 review records the verified run evidence, provisional paired comparison and R1 preprocessing parity and runtime measurements. Before locking, record the approved D21 commit, the eligible-arm and TA-31 registry and gate approvals, and the decision reviewer. After approval, register D16 and D17 against the same locked D24 preprocessing. D08 and D09 govern classifier preprocessing. The value is the proposal for review. The canonical resampling CSV includes development image IDs and is available through the approved private handoff. Its SHA-256 is recorded in the aggregate comparison under bootstrap.resampling_csv_sha256."
 }
