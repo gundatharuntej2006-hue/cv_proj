@@ -305,6 +305,7 @@ section[data-testid="stSidebar"] .stButton button:focus-visible { outline: 2px s
 .tb-row .file { display: flex; gap: 14px; align-items: center; min-width: 0; font-weight: 650; }
 .tb-row .file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tb-row .prob { font-weight: 800; color: var(--i); }
+.tb-row .prob .uncal { display: block; font-size: .7rem; font-weight: 600; color: var(--tb-muted); white-space: nowrap; }
 .tb-row .muted { color: var(--tb-muted); }
 .tb-row .chev { color: var(--tb-muted); text-align: right; font-size: 1.3rem; transition: transform .25s var(--tb-ease), color .2s; }
 .tb-thumb { width: 52px; height: 52px; border-radius: 12px; object-fit: cover; background: #10181a; flex: none;

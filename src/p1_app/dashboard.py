@@ -31,7 +31,8 @@ import streamlit as st
 from PIL import Image
 
 from p1_app.styles import CSS
-from p1_app.view import (NOT_ANALYSED, NOT_REVIEWED_BANNER, PROVIDER_HEADLINE, PROVIDERS_REVIEWED, STATUS,
+from p1_app.view import (NOT_ANALYSED, NOT_REVIEWED_BANNER, PROVIDER_HEADLINE, PROVIDERS_REVIEWED,
+                         SCORE_ONLY_HEADLINE, STATUS,
                          CaseView, counts, locked_thresholds, summarise, worklist)
 from tbcore.disclaimer import DISCLAIMER_TEXT, SCOPE_HONESTY_TEXT, WHO_TARGET_INFO
 
@@ -161,6 +162,8 @@ def result_text(v: CaseView) -> str:
         return str(v.style["label"])
     if v.headline == PROVIDER_HEADLINE:  # R4 stopped because a model is unavailable, not the gate
         return "Not analysed"
+    if v.headline == SCORE_ONLY_HEADLINE:  # D22/D23 not locked: a score but no category
+        return "Score only"
     return NO_VERDICT.get(v.status, "No verdict")
 
 
@@ -409,6 +412,9 @@ def worklist_row(r: dict[str, object], v: CaseView, thumb_html: str = "", select
     s = v.style
     p = r["TB probability"]
     prob = DASH if p is None else f"{float(p) * 100:.1f}%"
+    raw = r.get("Score (not calibrated)")
+    if p is None and raw is not None:  # score only: shown as returned, never as a calibrated probability
+        prob = f'{float(raw) * 100:.1f}%<small class="uncal">not calibrated</small>'
     lesions = DASH if r["Lesions"] is None else str(r["Lesions"])
     ms = r["Time (ms)"]
     time = DASH if ms is None else f"{int(ms):,} ms"
@@ -523,7 +529,8 @@ def findings_card(v: CaseView) -> str:
 
 def figures_card(v: CaseView) -> str:
     total = v.timing_ms.get("total")
-    figs = [("TB probability (calibrated)", DASH if v.probability is None else f"{v.probability * 100:.1f}%"),
+    figs = [("TB score (not calibrated)", f"{v.score * 100:.1f}%") if v.probability is None and v.score is not None
+            else ("TB probability (calibrated)", DASH if v.probability is None else f"{v.probability * 100:.1f}%"),
             ("Lesions detected", DASH if v.n_lesions is None else str(v.n_lesions)),
             ("Processing time (R4)", DASH if total is None else f"{int(total):,} ms"),
             ("Thresholds (locked)", DASH if v.thresholds is None else f"{v.thresholds[0]:.2f} / {v.thresholds[1]:.2f}")]

@@ -358,3 +358,69 @@ def test_processing_view_shows_the_file_but_never_a_finished_stage():
     assert "File 1 of 2" in card and "a&lt;b&gt;.png" in card and "<b>.png" not in card
     assert "is-done" not in card and "data:image/png;base64," in card
     assert all(t not in card.lower() for t in ("probability", "tb:", "refer", "not tb"))
+
+
+def score_only():
+    """R4 while D22/D23 are unlocked: a classifier block but no triage block."""
+    return case(classifier=ClassifierBlock(model_id="cls", p_tb_raw=0.704, p_tb_cal=0.95))
+
+
+def test_score_only_case_shows_the_uncalibrated_score_but_no_category():
+    from p1_app import dashboard
+    v = summarise(score_only())
+    assert v.category is None and v.probability is None and v.thresholds is None and v.score == 0.704
+    row = view.worklist([("a.png", v)])[0]
+    assert row["TB probability"] is None and row["Score (not calibrated)"] == 0.704
+    assert row["Result"].endswith("Score only")
+    html = dashboard.worklist_row(row, v)
+    assert "70.4%" in html and "not calibrated" in html and "95.0%" not in html
+    assert dashboard.result_text(v) == "Score only"
+    figs = dashboard.figures_card(v)
+    assert "TB score (not calibrated)" in figs and "70.4%" in figs and "TB probability (calibrated)" not in figs
+    card = dashboard.verdict_card(v)
+    assert "tb-ring" not in card and "tb-meter" not in card and "%" not in card
+
+
+def test_no_score_without_a_classifier_block_and_none_for_triaged_cases():
+    assert summarise(case()).score is None            # ANALYSED but nothing returned
+    assert summarise(analysed("TB")).score is None    # calibrated probability, so no raw score shown
+
+
+def _score_only_script():
+    import io
+
+    import numpy as np
+    from PIL import Image
+    from streamlit.runtime.uploaded_file_manager import UploadedFile, UploadedFileRec
+
+    import p1_app.dashboard as d
+    from tbcore.schemas import CaseResult, ClassifierBlock, InputBlock, VersionsBlock
+
+    def fake(path):
+        return CaseResult(case_id="s1", input=InputBlock(), versions=VersionsBlock(),
+                          classifier=ClassifierBlock(model_id="m", p_tb_raw=0.704, p_tb_cal=0.704))
+
+    buf = io.BytesIO()
+    Image.fromarray(np.zeros((40, 40), dtype="uint8")).save(buf, format="PNG")
+    files = [UploadedFile(UploadedFileRec(file_id="0", name="s.png", type="image/png", data=buf.getvalue()), None)]
+    saved = d.run_case, d.uploader
+    d.run_case, d.uploader = fake, lambda: files
+    try:
+        d.main()
+    finally:
+        d.run_case, d.uploader = saved
+
+
+def test_score_only_batch_lists_the_score_and_about_shows_no_thresholds_tile():
+    from streamlit.testing.v1 import AppTest
+
+    app = AppTest.from_function(_score_only_script, default_timeout=120)
+    app.run()
+    assert not app.exception and app.session_state["page"] == "results"
+    shown = " ".join(m.value for m in app.markdown)
+    assert "70.4%" in shown and "not calibrated" in shown and "Nothing to plot yet" in shown
+
+    next(b for b in app.button if b.key == "go-about").click().run()
+    shown = " ".join(m.value for m in app.markdown)
+    assert "No thresholds returned" in shown and "Thresholds locked" not in shown
+    assert "D22 and D23" in shown

@@ -62,6 +62,8 @@ class CaseView:
     thresholds: tuple[float, float] | None = None
     n_lesions: int | None = None
     stages: list[dict[str, str]] = field(default_factory=list)
+    score: float | None = None          # classifier score as returned, NOT calibrated: only when R4 returns no
+                                        # triage block (D22/D23 not locked); never used for a category
 
     @property
     def style(self) -> dict[str, object]:
@@ -204,7 +206,8 @@ def summarise(result: CaseResult) -> CaseView:
             c = result.classifier
             details.insert(0, f"TB score (model output, not calibrated): {c.p_tb_raw * 100:.1f}% "
                               f"(model {c.model_id})")
-        return CaseView(level="info", headline=SCORE_ONLY_HEADLINE, details=details, **base)
+        return CaseView(level="info", headline=SCORE_ONLY_HEADLINE, details=details,
+                        score=result.classifier.p_tb_raw if result.classifier is not None else None, **base)
     known = triage.category_final in VERDICTS
     level, headline = VERDICTS.get(triage.category_final,
                                    ("info", f"Unrecognised category {triage.category_final!r}"))
@@ -239,7 +242,7 @@ def result_label(v: CaseView) -> str:
     if v.category is not None:
         return f"{v.style['badge']} {v.style['label']}"
     if v.status == "ANALYSED":
-        return f"{NOT_ANALYSED['badge']} No verdict"
+        return f"{NOT_ANALYSED['badge']} {'Score only' if v.score is not None else 'No verdict'}"
     if v.headline == PROVIDER_HEADLINE:
         return f"{NOT_ANALYSED['badge']} Not analysed"
     return f"{NOT_ANALYSED['badge']} {STATUS_LABELS.get(v.status, v.status)}"
@@ -254,6 +257,7 @@ def worklist(cases: list[tuple[str, CaseView]]) -> list[dict[str, object]]:
     for rank, i in enumerate(order, start=1):
         name, v = cases[i]
         rows.append({"#": rank, "File": name, "Result": result_label(v), "TB probability": v.probability,
+                     "Score (not calibrated)": v.score,
                      "Lesions": v.n_lesions, "Time (ms)": v.timing_ms.get("total"), "key": i})
     return rows
 
