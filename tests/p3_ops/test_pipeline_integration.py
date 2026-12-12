@@ -216,3 +216,32 @@ def test_development_reports_exports_one_pdf_and_log_row(tmp_path, monkeypatch):
     assert len(PdfReader(output / f"{record['case_id']}.pdf").pages) == 1
     with pytest.raises(FileExistsError):
         development_reports.export(output, orchestrator_factory="fixture:factory")
+
+
+@pytest.mark.parametrize("unscored", [float("nan"), None])
+def test_quality_rejection_keeps_gate_block(analysed_case_input, r2_providers, unscored):
+    """A quality-failed image is not scored; R4 still reports why it was rejected."""
+    path, reader = analysed_case_input
+    r2_providers["r2_gate_module"].gate.return_value = SimpleNamespace(
+        quality_pass=False, gate_pass=False, ood_score=unscored, ood_threshold=0.2,
+        reasons=["underexposed"],
+    )
+    result = TriagePipelineOrchestrator(r1_module=reader, **r2_providers).process_file(path)
+
+    assert result.status.value == "REJECTED_GATE"
+    assert result.input.error is None
+    assert result.gate is not None
+    assert result.gate.quality_pass is False and result.gate.gate_pass is False
+    assert result.gate.quality_reasons == ["underexposed"]
+    assert result.gate.ood_score is None
+    assert result.classifier is result.triage is None
+    r2_providers["r2_cls_module"].classify.assert_not_called()
+
+
+def test_quality_passed_image_still_needs_a_real_ood_score(analysed_case_input, r2_providers):
+    path, reader = analysed_case_input
+    r2_providers["r2_gate_module"].gate.return_value.ood_score = None
+    result = TriagePipelineOrchestrator(r1_module=reader, **r2_providers).process_file(path)
+
+    assert result.status.value == "REJECTED_GATE"
+    assert result.input.error == "R2 quality/OOD gate provider unavailable or invalid"
