@@ -1,0 +1,16 @@
+{
+ "registry_version": "v1",
+ "c01_sha256": "66506f59892299bc608221002ed7a67a8465a89d4316de3c8e8d03f15b3d7fbf",
+ "models": [
+  {
+   "model_id": "radino_regional_g12_max_bin",
+   "weight_path": "artifacts/p2/c01_v1_rerun/bundle_v2_regional/head.npz",
+   "weight_sha256": "d9e7d99f11982f3798a83ad7bad55efbb608011c3a63b50925b4af9081fcb68c",
+   "bundle_json_sha256": "1dd3bd38bec053525040f6e8d38b2543234dc93400c49d22a2cce744068e4fdb",
+   "fusion_sha256": "b8bfb6d60020e410beaeef85284505a2a7e65ec9c881fac7b2ba165bf2a3cc6f",
+   "trained_on": "C01 v1 train, 3239 rows (sick non-TB excluded)",
+   "dev_auc_seed_mean": 0.9382,
+   "produced_by": "scripts/p2_45_rerun_on_c01.py (artifacts/p2/c01_v1_rerun/rerun_manifest.json)"
+  }
+ ]
+}

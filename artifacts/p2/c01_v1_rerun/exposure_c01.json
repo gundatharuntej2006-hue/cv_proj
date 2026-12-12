@@ -1,0 +1,99 @@
+{
+ "created": "2026-12-12 09:13",
+ "c01_file": "tbx11k_splits_v1.csv",
+ "c01_sha256": "66506f59892299bc608221002ed7a67a8465a89d4316de3c8e8d03f15b3d7fbf",
+ "provisional_file": "provisional_c01.csv",
+ "provisional_sha256": "b228f85cb10093076e04bc082063800b2b306eb0d1f080ace6a95bd7d7026ca1",
+ "exposure_events_sha256": "949e762dfaece808954fabea2808d27292132234bcb367b66dfeec95a4772a42",
+ "evidence_sha256": {
+  "artifacts/p2/bundle_v2_regional/bundle.json": "14caf27fba34a83d2c7ec2ab152bbbaff0a553ca5dfe8d3b496b07ea19a47731",
+  "artifacts/p2/dryrun/d08_d09_sweep.json": "1dd4e2553d53150ac80c558596fc54f41586853dd2f5986d8d40d5b06822dbb8",
+  "docs/p2_c01_v0_exposure.md": "193c587997c3ef1cad9ccf5a70d34882e21356feca78ee06642aba12d9d14967",
+  "artifacts/p2/bundle_v3_candidate/bundle.json": "d884b80e0303d07f13f277b2bf3296b77afa25da682c4d83c86868d6b05b3386",
+  "artifacts/p2/sealed/seal_rehearsal1.json": "74854675a29545d090b7e37f0e8697632b1eab3e74cd0f537343ffc2a0c16fd7"
+ },
+ "seal_check": {
+  "seal_id": "rehearsal1",
+  "seal_split_sha256": "00417da6c84cbda9bd21825a7154a61fcedf0ae523f07d686746d90df5890f55",
+  "provisional_sha256": "b228f85cb10093076e04bc082063800b2b306eb0d1f080ace6a95bd7d7026ca1",
+  "provisional_matches_seal": false,
+  "scored_file": "git:f23f3f8:artifacts/p2/dryrun/provisional_c01.csv",
+  "scored_file_line_endings": "CRLF",
+  "images_whose_split_differs_from_provisional": 0
+ },
+ "human_exposure": null,
+ "membership": null,
+ "by_split": {
+  "development": {
+   "images": 642,
+   "trained_on": 572,
+   "model_selection": 70,
+   "scored_with_labels": 0,
+   "sealed_rehearsal": 0,
+   "any_model_exposure": 642,
+   "not_in_provisional": 0
+  },
+  "train": {
+   "images": 5940,
+   "trained_on": 5353,
+   "model_selection": 587,
+   "scored_with_labels": 0,
+   "sealed_rehearsal": 0,
+   "any_model_exposure": 5940,
+   "not_in_provisional": 0
+  }
+ },
+ "events": [
+  {
+   "event": "P2 heads fitted on provisional train (served global v1, regional v2, candidate v3)",
+   "kind": "trained_on",
+   "source_split": "train",
+   "source_images": 5941,
+   "in_c01": {
+    "development": 572,
+    "train": 5353
+   }
+  },
+  {
+   "event": "D08/D09/D11 selection, v2/v3 thresholds and early stopping on provisional development",
+   "kind": "model_selection",
+   "source_split": "development",
+   "source_images": 659,
+   "in_c01": {
+    "development": 70,
+    "train": 587
+   }
+  },
+  {
+   "event": "R12 and R19-R22: provisional calibration embedded and scored with labels",
+   "kind": "scored_with_labels",
+   "source_split": "calibration",
+   "source_images": 899,
+   "in_c01": {
+    "development": 0,
+    "train": 0
+   }
+  },
+  {
+   "event": "candidate v3 calibration AUROC gate (p2_39)",
+   "kind": "model_selection",
+   "source_split": "calibration",
+   "source_images": 899,
+   "in_c01": {
+    "development": 0,
+    "train": 0
+   }
+  },
+  {
+   "event": "R1 sealed rehearsal (seal rehearsal1)",
+   "kind": "sealed_rehearsal",
+   "source_split": "internal_test",
+   "source_images": 901,
+   "in_c01": {
+    "development": 0,
+    "train": 0
+   }
+  }
+ ],
+ "note": "Image-ID membership only; no image opened, nothing scored. Counts only."
+}

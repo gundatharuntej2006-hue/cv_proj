@@ -6,14 +6,13 @@
   "preregistered_at": "2026-10-15",
   "candidates": ["Pinned checkpoint SHA manifest"],
   "value": {
-    "radino_crop_m0.10_clahe0_bin": null,
-    "radino_full_clahe0_bin": null,
-    "effb3_crop_m0.10_clahe0": null
+    "radino_regional_g12_max_bin": "d9e7d99f11982f3798a83ad7bad55efbb608011c3a63b50925b4af9081fcb68c"
   },
   "evidence": ["artifacts/p2/model_registry_v1.json"],
   "data_used": ["none"],
   "reviewed_by": "",
   "guide_ack": false,
   "locked": false,
-  "git_sha": null
+  "git_sha": null,
+  "note": "Proposal: the v2 regional classifier refit on C01 v1 train (artifacts/p2/c01_v1_rerun/bundle_v2_regional, development AUC 0.9382 over 5 seeds). The earlier crop and full-image global heads are not registered, and EfficientNet-B3 (D12) was not trained, so it is not registered either. The quality/OOD gate bank is added after D13 is rebuilt into the served gate bundle."
 }
