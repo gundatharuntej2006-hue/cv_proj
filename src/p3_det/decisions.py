@@ -25,6 +25,11 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 PREPROCESSING_ABLATION = "detector_preprocessing_ablation"
+STAGE2_HISTORY_BOUNDARY = "a6fb35862aa82031b6b343f0e6f6d6ad67ab3773"  # D24 lock
+STAGE2_LEGACY_RULES = {
+    "decisions/p3_det_input_size.json": "dbccc8d46010fbaa5cda5a3cda714708309dc1f3",
+    "decisions/p3_det_checkpoint.json": "e7ba134e13f2e233d70f758a5e6288045f38499f",
+}
 
 
 class Refused(RuntimeError):
@@ -124,11 +129,12 @@ class Commit:
     locked: bool
 
 
-def history(path: Path) -> list[Commit]:
+def history(path: Path, *, since: str | None = None) -> list[Commit]:
     """Commits touching ``path``, oldest first, with what each committed version contained."""
     try:
         top, rel = _rel_in_repo(path)
-        lines = _git(top, "log", "--reverse", "--format=%H%x09%cI%x09%s", "--", rel).splitlines()
+        revision = ("--ancestry-path", f"{since}..HEAD") if since else ()
+        lines = _git(top, "log", "--reverse", "--format=%H%x09%cI%x09%s", *revision, "--", rel).splitlines()
     except (OSError, subprocess.CalledProcessError, ValueError):
         return []
     out = []
@@ -143,9 +149,22 @@ def history(path: Path) -> list[Commit]:
     return out
 
 
+def _registration_history(path: Path, commits: list[Commit]) -> list[Commit]:
+    # P4 withdrew the legacy scaffold claims. D16/D17 start after the D24 lock.
+    if commits:
+        try:
+            _, rel = _rel_in_repo(path)
+        except (OSError, subprocess.CalledProcessError, ValueError):
+            return commits
+        legacy_rule = STAGE2_LEGACY_RULES.get(rel)
+        if any(c.sha == legacy_rule for c in commits):
+            return history(path, since=STAGE2_HISTORY_BOUNDARY)
+    return commits
+
+
 def criterion_commit(path: Path, criterion: str) -> str | None:
     """First commit whose version holds ``criterion`` and no result yet; None if there is none."""
-    for c in history(path):
+    for c in _registration_history(path, history(path)):
         if c.criterion == criterion and not c.has_result:
             return c.sha
     return None
@@ -153,15 +172,20 @@ def criterion_commit(path: Path, criterion: str) -> str | None:
 
 def verify_order(path: Path) -> tuple[bool, str]:
     """True if a rule-only commit precedes the first commit carrying a result."""
-    h = history(path)
-    if not h:
+    all_commits = history(path)
+    if not all_commits:
         return False, f"{path}: no git history (not committed, or not inside a git repository)"
+    h = _registration_history(path, all_commits)
+    active = {c.sha for c in h}
     rows = [f"{c.sha[:10]}  {c.date}  {'rule ' if c.criterion else '-    '}"
-            f"{'result' if c.has_result else '      '} {'LOCKED' if c.locked else '      '}  {c.subject}" for c in h]
+            f"{'result' if c.has_result else '      '} {'LOCKED' if c.locked else '      '}  {c.subject}"
+            f"{' [legacy]' if c.sha not in active else ''}" for c in all_commits]
     first_rule = next((i for i, c in enumerate(h) if c.criterion and not c.has_result), None)
     first_result = next((i for i, c in enumerate(h) if c.has_result), None)
     criteria = {c.criterion for c in h if c.criterion}
-    if first_rule is None:
+    if not h:
+        verdict = "FAIL: no revised rule committed after the D24 lock"
+    elif first_rule is None:
         verdict = "FAIL: no commit with the rule alone (rule and result were committed together)"
     elif len(criteria) > 1:
         verdict = "FAIL: the criterion text changed between commits"
