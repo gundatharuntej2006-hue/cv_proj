@@ -62,6 +62,8 @@ class CaseView:
     thresholds: tuple[float, float] | None = None
     n_lesions: int | None = None
     stages: list[dict[str, str]] = field(default_factory=list)
+    score: float | None = None          # classifier score as returned, NOT calibrated: only when R4 returns no
+                                        # triage block (D22/D23 not locked); never used for a category
 
     @property
     def style(self) -> dict[str, object]:
@@ -130,7 +132,7 @@ def pipeline_stages(result: CaseResult) -> list[dict[str, str]]:
                       stage("Detector", "skipped"), stage("Triage", "skipped")]
     elif rejected:
         reasons = list(result.gate.quality_reasons) if result.gate is not None else []
-        if result.gate is not None and not result.gate.gate_pass:
+        if result.gate is not None and not result.gate.gate_pass and result.gate.ood_score is not None:
             reasons.append(f"OOD {result.gate.ood_score:.3f} > {result.gate.ood_threshold:.3f}")
         gate = stage("Quality and OOD gate", "fail", "; ".join(reasons) or "rejected")
     elif result.gate is None:
@@ -187,7 +189,7 @@ def summarise(result: CaseResult) -> CaseView:
         details = []
         if result.gate is not None:
             details += [f"Quality: {r}" for r in result.gate.quality_reasons]
-            if not result.gate.gate_pass:
+            if not result.gate.gate_pass and result.gate.ood_score is not None:
                 details.append(f"Out-of-distribution score {result.gate.ood_score:.3f} "
                                f"(threshold {result.gate.ood_threshold:.3f})")
             if result.gate.view:
@@ -204,7 +206,8 @@ def summarise(result: CaseResult) -> CaseView:
             c = result.classifier
             details.insert(0, f"TB score (model output, not calibrated): {c.p_tb_raw * 100:.1f}% "
                               f"(model {c.model_id})")
-        return CaseView(level="info", headline=SCORE_ONLY_HEADLINE, details=details, **base)
+        return CaseView(level="info", headline=SCORE_ONLY_HEADLINE, details=details,
+                        score=result.classifier.p_tb_raw if result.classifier is not None else None, **base)
     known = triage.category_final in VERDICTS
     level, headline = VERDICTS.get(triage.category_final,
                                    ("info", f"Unrecognised category {triage.category_final!r}"))
@@ -239,7 +242,7 @@ def result_label(v: CaseView) -> str:
     if v.category is not None:
         return f"{v.style['badge']} {v.style['label']}"
     if v.status == "ANALYSED":
-        return f"{NOT_ANALYSED['badge']} No verdict"
+        return f"{NOT_ANALYSED['badge']} {'Score only' if v.score is not None else 'No verdict'}"
     if v.headline == PROVIDER_HEADLINE:
         return f"{NOT_ANALYSED['badge']} Not analysed"
     return f"{NOT_ANALYSED['badge']} {STATUS_LABELS.get(v.status, v.status)}"
@@ -254,6 +257,7 @@ def worklist(cases: list[tuple[str, CaseView]]) -> list[dict[str, object]]:
     for rank, i in enumerate(order, start=1):
         name, v = cases[i]
         rows.append({"#": rank, "File": name, "Result": result_label(v), "TB probability": v.probability,
+                     "Score (not calibrated)": v.score,
                      "Lesions": v.n_lesions, "Time (ms)": v.timing_ms.get("total"), "key": i})
     return rows
 
