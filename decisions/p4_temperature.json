@@ -9,7 +9,7 @@
     "Fitted temperature scaling (bounded grid optimization)"
   ],
   "value": {
-    "temperature": null,
+    "temperature": 1.1719,
     "method": "platt_temperature_scaling",
     "opt_loss": "binary_cross_entropy"
   },
@@ -24,5 +24,6 @@
   "guide_ack": false,
   "locked": false,
   "locked_at": null,
-  "git_sha": null
+  "git_sha": null,
+  "note": "Draft fit with p4_stats.fit_triage on C01 v1 development scores (642 images, 60 TB) of the refit v2 regional classifier radino_regional_g12_max_bin (D14 proposal). T = 1.1719 lowers NLL from 0.2022 to 0.1988, but 10-bin ECE rises from 0.0437 to 0.0531; the preregistered criterion is NLL. The fit depends on the D08-D13 model choices, which are still unlocked drafts: refit if review changes the model. Every development image was seen by earlier provisional P2 models (artifacts/p2/c01_v1_rerun/exposure_c01.md)."
 }
