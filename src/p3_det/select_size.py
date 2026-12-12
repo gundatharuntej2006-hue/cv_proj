@@ -43,7 +43,7 @@ CRITERION = (
     "The D-FINE TB-lesion detector input size is chosen between 512 and 640 by development AP at IoU 0.50 "
     "(methodology section 7), computed with p3_det.metrics.ap50 (pycocotools-equivalent, full 512-image "
     "coordinates, all original ground-truth boxes) on each run's FINAL-epoch EMA weights. Both runs use "
-    "configs identical except input size (same schedule hash: seed, 75 epochs, batch size, flat "
+    "configs identical except input size (same schedule hash: seed, 35 epochs, batch size, flat "
     "learning-rate schedule and augmentation) and the same approved, LOCKED D24 detector preprocessing; "
     "runs on provisional preprocessing, and D24 study arms, are not eligible. The size with the higher "
     "point estimate is kept; an exact tie keeps 512 (native TBX11K resolution). 95% CIs: percentile "

@@ -33,7 +33,7 @@ EVIDENCE_DIR = REPO / "artifacts" / "p3" / "det" / "lock"
 CRITERION = (
     "The D-FINE detector checkpoint (training length) is the epoch with the highest development AP at IoU "
     "0.50 (p3_det.metrics.ap50 on the EMA weights, as logged after every epoch in train_log.csv to five "
-    "decimal places) within the fixed 75-epoch flat-learning-rate P3-06 schedule of the D16-chosen input "
+    "decimal places) within the fixed 35-epoch flat-learning-rate P3-06 schedule of the D16-chosen input "
     "size, trained on the same approved, LOCKED D24 preprocessing as the D16 runs; ties on the logged value "
     "go to the earliest epoch. Only train (training) and development (selection) are used. The checkpoint "
     "is that epoch's ckpt_best.pt, identified by its SHA-256; inference uses its EMA weights. Its "
