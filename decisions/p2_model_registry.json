@@ -6,7 +6,8 @@
   "preregistered_at": "2026-10-15",
   "candidates": ["Pinned checkpoint SHA manifest"],
   "value": {
-    "radino_regional_g12_max_bin": "d9e7d99f11982f3798a83ad7bad55efbb608011c3a63b50925b4af9081fcb68c"
+    "radino_regional_g12_max_bin": "d9e7d99f11982f3798a83ad7bad55efbb608011c3a63b50925b4af9081fcb68c",
+    "effb3_full_clahe0_bin": "470d9b1c73d9a193c8995b55c4b01ce318964c4d8e8b6257e34db019720c3b72"
   },
   "evidence": ["artifacts/p2/model_registry_v1.json"],
   "data_used": ["none"],
@@ -14,5 +15,5 @@
   "guide_ack": false,
   "locked": false,
   "git_sha": null,
-  "note": "Proposal: the v2 regional classifier refit on C01 v1 train (artifacts/p2/c01_v1_rerun/bundle_v2_regional, development AUC 0.9382 over 5 seeds). The earlier crop and full-image global heads are not registered, and EfficientNet-B3 (D12) was not trained, so it is not registered either. The quality/OOD gate bank is added after D13 is rebuilt into the served gate bundle."
+  "note": "Proposal: the v2 regional classifier refit on C01 v1 train (artifacts/p2/c01_v1_rerun/bundle_v2_regional, development AUC 0.9382 over 5 seeds). Also the EfficientNet-B3 baseline (D12, effb3_full_clahe0_bin, full image, CLAHE off), for the baseline comparison only. The earlier crop and full-image global heads are not registered. The quality/OOD gate bank is added after D13 is rebuilt into the served gate bundle."
 }

@@ -4,12 +4,45 @@
   "title": "EfficientNet-B3 Baseline Weights",
   "criterion_preregistered": "Best development AUC checkpoint; recorded SHA-256 hash",
   "preregistered_at": "2026-10-10",
-  "candidates": ["effnet_b3_pretrained"],
-  "value": {"checkpoint_sha256": null, "dev_auc": null},
-  "evidence": ["artifacts/p2/cls/effnet_b3_train_log.csv"],
-  "data_used": ["train", "development"],
+  "candidates": [
+    "effnet_b3_pretrained"
+  ],
+  "value": {
+    "checkpoint_sha256": "470d9b1c73d9a193c8995b55c4b01ce318964c4d8e8b6257e34db019720c3b72",
+    "dev_auc": 0.9999
+  },
+  "evidence": [
+    "artifacts/p2/cls/effnet_b3_train_log.csv",
+    "artifacts/p2/cls/d12_effnet_kaggle_run.json"
+  ],
+  "data_used": [
+    "train",
+    "development"
+  ],
   "reviewed_by": "",
   "guide_ack": false,
   "locked": false,
-  "git_sha": null
+  "git_sha": null,
+  "evidence_sha256": {
+    "artifacts/p2/cls/effnet_b3_train_log.csv": "17bce51486c9c31e639fc6acd227b4fd4c7937eed64e533d0383a85c9e778a8b",
+    "artifacts/p2/cls/d12_effnet_kaggle_run.json": "4a9c4e02a3abd22ea31b9cb6add4c68ac714c19a24d46d7d2ead1196968052c5"
+  },
+  "model_id": "effb3_full_clahe0_bin",
+  "c01_sha256": "66506f59892299bc608221002ed7a67a8465a89d4316de3c8e8d03f15b3d7fbf",
+  "run": {
+    "best_epoch": 11,
+    "epochs_run": 20,
+    "max_epochs": 40,
+    "patience": 8,
+    "imbalance": "weighted_sampler",
+    "input": "full image, CLAHE off (D08, D09), C04 v1 img512",
+    "augmentation": "none",
+    "optimizer": "AdamW, fixed lr 1e-4",
+    "batch": 32,
+    "seed": 17,
+    "gpu": "Kaggle Tesla T4",
+    "train": "5939 (539 TB)",
+    "development": "642 (60 TB)"
+  },
+  "note": "Draft. Best-development-AUC checkpoint of one EfficientNet-B3 run (ImageNet weights) on C01 v1 train, chosen on development, so 0.9999 is optimistic; the comparison with the served classifier is the sealed test. Development AUC recomputed locally from the C08 development scores: 0.99991 (642 images, 60 TB). The checkpoint hash was checked against the downloaded file. Deviation to review: the run used max 40 epochs with patience 8 (Kaggle time), not the D10 draft's 200 epochs with patience 20; it stopped at epoch 19, eight epochs after its best. No augmentation and a fixed learning rate were the script's choices, not preregistered values."
 }

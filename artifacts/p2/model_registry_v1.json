@@ -11,6 +11,15 @@
    "trained_on": "C01 v1 train, 3239 rows (sick non-TB excluded)",
    "dev_auc_seed_mean": 0.9382,
    "produced_by": "scripts/p2_45_rerun_on_c01.py (artifacts/p2/c01_v1_rerun/rerun_manifest.json)"
+  },
+  {
+   "model_id": "effb3_full_clahe0_bin",
+   "weight_path": "effb3_full_clahe0_bin_best.pt (outside git)",
+   "weight_sha256": "470d9b1c73d9a193c8995b55c4b01ce318964c4d8e8b6257e34db019720c3b72",
+   "trained_on": "C01 v1 train, 5939 rows (539 TB), full image, CLAHE off",
+   "dev_auc": 0.9999,
+   "role": "baseline (D12), not served",
+   "produced_by": "scripts/p2_12_train_effnet_kaggle.py (artifacts/p2/cls/d12_effnet_kaggle_run.json)"
   }
  ]
 }

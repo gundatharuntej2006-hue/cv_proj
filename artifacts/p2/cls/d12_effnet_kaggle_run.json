@@ -1,0 +1,69 @@
+{
+ "decision_id": "D12",
+ "owner": "p2",
+ "draft": true,
+ "title": "EfficientNet-B3 Baseline Weights",
+ "criterion_preregistered": "Best development AUC checkpoint; recorded SHA-256 hash",
+ "candidates": [
+  "effnet_b3_pretrained"
+ ],
+ "value": {
+  "checkpoint_sha256": "470d9b1c73d9a193c8995b55c4b01ce318964c4d8e8b6257e34db019720c3b72",
+  "dev_auc": 0.9999,
+  "best_epoch": 11,
+  "model_id": "effb3_full_clahe0_bin"
+ },
+ "evidence": [
+  "effb3_full_clahe0_bin_best.pt",
+  "scores_tbx11k_development_v1_effb3.parquet",
+  "effnet_b3_train_log.csv"
+ ],
+ "data_used": [
+  "train",
+  "development"
+ ],
+ "c01_sha256": "66506f59892299bc608221002ed7a67a8465a89d4316de3c8e8d03f15b3d7fbf",
+ "c04_manifest_sha256": "f58e9bc7997f307faf717b3a97b499f9c65f8c6ed338fe6cd2992a2a966902ba",
+ "split_version": "v1",
+ "counts": {
+  "train": 5939,
+  "train_tb": 539,
+  "development": 642,
+  "development_tb": 60,
+  "uncertain_label_rows_excluded": 1
+ },
+ "settings": {
+  "model": "efficientnet_b3",
+  "weights": "imagenet",
+  "variant": "full_clahe0",
+  "clahe": false,
+  "crop": "none (full image, D09)",
+  "store": "C04 v1 img512",
+  "img_size": 512,
+  "imbalance": "weighted_sampler",
+  "epochs": 40,
+  "patience": 8,
+  "batch": 32,
+  "seed": 17,
+  "optimizer": "AdamW",
+  "lr": 0.0001,
+  "amp": true,
+  "augmentation": "none",
+  "early_stopping": "development AUC"
+ },
+ "timing": {
+  "device": "cuda",
+  "gpu": "Tesla T4",
+  "epochs_run": 20,
+  "seconds_total_this_session": 3369.5,
+  "seconds_per_epoch_mean": 168.2
+ },
+ "versions": {
+  "torch": "2.11.0+cu130",
+  "timm": "1.0.30"
+ },
+ "reviewed_by": "",
+ "guide_ack": false,
+ "locked": false,
+ "note": "Draft written by scripts/p2_12_train_effnet_kaggle.py on Kaggle. The checkpoint and the C08 development scores stay outside git (the scores hold image IDs)."
+}
