@@ -1,6 +1,6 @@
 # P3 Stage 1 review and Stage 2 decision drafts
 
-Review record dated 12 December 2026. P3 owns D24. The proposed setting for team review is **full image, CLAHE off, crop margin null**. The decision remains unlocked.
+Review record dated 12 December 2026. P3 owns D24. Tharun (P1) approved **full image, CLAHE off, crop margin null**, and P3 recorded the lock in [D24](../decisions/p3_detector_preprocessing.json).
 
 ## D24 development evidence
 
@@ -16,7 +16,7 @@ B1 minus A1 is **−0.020540 AP50** (paired 95% percentile bootstrap CI **−0.1
 
 The study used the `no_crop_arms` plan. Record the eligibility decision and the licence status of the lung-crop arms in the D24 lock. Keep the per-image detections, ground truth and resampling CSV in the private evidence store. The saved comparison SHA-256 is `3fac1778f0a2abc9d7d4eeaa52462ff0a7ab26177f7ad8b5bbb4c523f4928fd0`.
 
-The guide-approved [D21 record](../decisions/p4_analysis_plan.json) matches the bootstrap settings used in the saved comparison. The [team decision record](team_decisions_2026-12-11.md) confirms the two full-image arms while the PSPNet licence is open. The D24 value and evidence satisfy the current gate's record checks. Final D24 reviewer acknowledgement and the lock are pending.
+The guide-approved [D21 record](../decisions/p4_analysis_plan.json) matches the bootstrap settings used in the saved comparison. The [team decision record](team_decisions_2026-12-11.md) confirms the two full-image arms while the PSPNet licence is open. Tharun checked the gate, verified the evidence hashes, and reproduced the canonical draws. The comparison retains its original provisional status and checksum from before sign-off.
 
 ## Serving interface and runtime
 
