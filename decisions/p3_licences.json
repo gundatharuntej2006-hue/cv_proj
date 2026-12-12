@@ -55,7 +55,7 @@
       "subdir": "rtdetrv2_pytorch",
       "commit": "29320b6fd828f8e0987a71426cf2d961b09dfed7",
       "licence_file": "LICENSE (repository root; rtdetrv2_pytorch/ has no separate licence)",
-      "licence_sha256": "1eb85fc97224598dad1852b5d6483bbcf0aa8608790dcc657a5a2a761ae9c8c6",
+      "licence_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
       "notes": "Extension only. Commit is the one inspected on 2026-10-07; re-pin when the RT-DETRv2 extension (P3-19) starts."
     }
   },
