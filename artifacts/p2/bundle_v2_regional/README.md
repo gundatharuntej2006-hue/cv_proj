@@ -1,5 +1,9 @@
 # bundle_v2_regional — the regional head, served
 
+> **Replaced 2026-12-12:** the files here are now the C01 v1 refit (head sha-256 `d9e7d99f…`, D14 locked),
+> promoted from the reviewed re-run by `scripts/p2_45_rerun_on_c01.py promote` (see `promotion.json`).
+> The text below describes the earlier 2026-11-01 build and is kept as history.
+
 **Built:** 2026-11-01 by `scripts/p2_37_build_bundle_v2.py` · head sha-256 `03546031…`
 **Why it exists:** `artifacts/p2/bundle/` (v1) is the 2026-10-14 global head
 (`radino_full_clahe0_bin`, Vietnam full-cohort 0.6744). Every result since 2026-10-20 is

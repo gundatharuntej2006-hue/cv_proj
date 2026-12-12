@@ -1,5 +1,5 @@
 {
- "created": "2026-11-01",
+ "created": "2026-12-12",
  "bundle_version": 2,
  "model": {
   "model_id": "radino_regional_g12_max_bin",
@@ -15,14 +15,14 @@
   ],
   "trainable_parameters": 3845,
   "weight_path": "head.npz",
-  "weight_sha256": "03546031bcfc73dea0d47730676ea5db15258d6b4ebdd16ecb28815baa4093cf"
+  "weight_sha256": "d9e7d99f11982f3798a83ad7bad55efbb608011c3a63b50925b4af9081fcb68c"
  },
  "backbone": "microsoft/rad-dino@110cbc18d5133582e320b43d53bf5c44e410c936",
  "features": "512px lungs-masked -> 518 -> 37x37 patches -> 12x12 adaptive-avg regions, L2 per region",
  "training_rows": {
   "split": "train",
-  "n": 3241,
-  "positives": 541,
+  "n": 3239,
+  "positives": 539,
   "categories": [
    "active_tb",
    "latent_tb",
@@ -31,30 +31,31 @@
   ],
   "sick_non_tb_excluded": true
  },
- "dev_auc": 0.9368,
+ "dev_auc": 0.9382,
  "dev_auc_per_seed": [
-  0.9363,
-  0.937,
-  0.9374,
-  0.937,
-  0.9365
+  0.9382,
+  0.9378,
+  0.9388,
+  0.9386,
+  0.9382
  ],
  "thresholds": {
-  "logit_at_spec_0.70": -3.3368,
-  "logit_at_spec_0.90": -0.9052,
-  "fitted_on": "TBX11K development (659) - never Vietnam, never calibration"
+  "logit_at_spec_0.70": -3.5424,
+  "logit_at_spec_0.90": -0.9753,
+  "fitted_on": "TBX11K development (642) - never Vietnam, never calibration"
  },
  "known_external": {
-  "vietnam_report_auroc": 0.7242,
-  "vietnam_tune_auroc": 0.7237,
-  "shenzhen_auroc": 0.969,
-  "montgomery_auroc": 0.969,
-  "note": "from mil_final.json and p2/audit/cross_dataset_metrics.csv. All four are previously seen, not blind external tests: Shenzhen and Montgomery informed the configuration (lung masking, healthy-only negatives) and Vietnam TUNE/REPORT were scored during development."
+  "note": "not measured for this head. The external figures in the provisional-split bundle belong to that head, not to this one."
  },
- "fusion": "fusion.json (optional; EXPLORATORY)",
+ "fusion": "fusion.json (optional; EXPLORATORY; copied, not refit)",
  "fusion_sha256": "b8bfb6d60020e410beaeef85284505a2a7e65ec9c881fac7b2ba165bf2a3cc6f",
- "fusion_sha256_note": "recorded after the build (the 2026-11-01 builder wrote no fusion hash). fusion.json is the file that build wrote: in the untouched build folder it has the same write time as head.npz (whose hash is weight_sha256) and bundle.json, and it is byte-identical to this one after LF normalisation; unchanged in git since it was first committed.",
- "attribution": "image logit = max over 144 regions of the region logit; the arg-max region is exactly the decision region",
+ "fusion_copied_from": "artifacts/p2/bundle_v2_regional/fusion.json",
+ "fusion_note": "fitted once on Vietnam TUNE image scores from an earlier run (fusion.json source_run); its score_mean/score_sd standardisation was not refit for this head",
+ "caches": {
+  "regional_tbx11k_lungs_g12_v1.npz": "3da5665a14433c105b38b7f1804997840520d62ae377487921638942c702845e"
+ },
+ "attribution": "image logit = mean over the five seeds of each seed's max region logit. Each seed's arg-max region is exactly that seed's decision region; when the seeds' arg-max regions differ, the ensemble score draws on several regions, so no single region explains it exactly",
  "provisional": true,
- "note": "v2 bundle. Split is the provisional C01; internal_test never read; Vietnam REPORT never read for any threshold or coefficient. Not clinically validated."
+ "splits_sha256": "66506f59892299bc608221002ed7a67a8465a89d4316de3c8e8d03f15b3d7fbf",
+ "note": "v2 bundle. Split file tbx11k_splits_v1.csv (sha256 66506f59892299bc608221002ed7a67a8465a89d4316de3c8e8d03f15b3d7fbf); internal_test never read; Vietnam REPORT never read for any threshold or coefficient. Not clinically validated."
 }

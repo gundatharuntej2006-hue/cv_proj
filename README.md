@@ -227,6 +227,8 @@ make run-app        # or: python -m streamlit run src/p1_app/dashboard.py
 #      TB_P2_GATE_BUNDLE=<dir with the gate bundle.json + bank.npz>        (quality/OOD gate)
 #      TB_P2_GATE_BUNDLE_SHA256=<SHA-256 of that bundle.json>
 #      TB_P2_GATE_BANK_SHA256=<SHA-256 of that bank.npz>
+#    The reviewed pair (C01 v1): artifacts/p2/bundle_v2_regional (classifier, D14) and
+#    artifacts/p2/gate_c01_v1 (gate, D13; its bundle.json records the bank.npz SHA-256 and how to rebuild it).
 #    No detector is wired yet. Temperature (D22) and triage thresholds (D23) are used only once
 #    each record passes the gate's checks (locked, reviewed, real commit, evidence on disk); until
 #    then each case shows an uncalibrated score and no TB / Refer / Not TB category.
