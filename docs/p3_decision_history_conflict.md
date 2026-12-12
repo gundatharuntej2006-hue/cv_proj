@@ -23,7 +23,8 @@ threshold and record the guide's acknowledgement of that value before locking.
 
 ## Implemented handling
 
-- The history verifier continues to report FAIL. It does not delete, hide, or reinterpret old commits.
+- The history verifier displays the unsupported D16/D17 history as legacy and applies rule-before-result
+  checks to the Stage 2 registration after the D24 lock. D18/D19 still require their own history resolution.
 - Result-recording tools now refuse a conflicting history before writing new values.
 - Current decisions and guide acknowledgements remain unchanged and unlocked.
 - The audit's duplicate B4 row was fixed; a failing history is recorded once.
@@ -38,10 +39,9 @@ evidence or sign-off for the prospective protocol. Keep D18's value and
 evidence empty and its reviewer, guide acknowledgement, lock date and
 SHA unset until a real threshold is measured and reviewed.
 
-Record the team-reviewed version and Git boundary for the revised
-criteria in the PR #4 follow-up before collecting evidence. The history
-guard still requires that reviewed boundary. Use the actual registration
-commit and date for the new rules.
+D16 and D17 were [re-registered](p3_d16_d17_proposed_revision.md) on 12 December 2026.
+The Git boundary is D24 lock commit `a6fb35862aa82031b6b343f0e6f6d6ad67ab3773`.
+Collect Stage 2 evidence only after the new rule-only commit.
 
 The original Grad-CAM D19 also predates the regional P2 model. Its replacement needs a stated target score,
 preprocessing, layer, sanity rule and measured VRAM; do not treat the adapter code as a locked protocol.

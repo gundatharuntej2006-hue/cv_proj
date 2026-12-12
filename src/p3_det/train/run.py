@@ -267,9 +267,10 @@ def train(config: str | Path, *, device: str | None = None, data_root: Path | No
         meta["rerun_of"] = rerun_of
     if deps_manifest_sha256 is not None:
         meta["deps_manifest_sha256"] = deps_manifest_sha256.lower()
+    if candidate is not None or not prep["provisional"]:
+        meta["development_artifact_precision"] = "native"
     if candidate is not None:
         meta["purpose"] = PREPROCESSING_ABLATION
-        meta["development_artifact_precision"] = "native"
         files = [paths.full_boxes(EVAL_SPLIT)]
         if c04 is None:
             files.append(paths.manifest)
@@ -342,10 +343,11 @@ def train(config: str | Path, *, device: str | None = None, data_root: Path | No
         env["gpu_override"] = {"reason": gpu_override, "problems": problems} if problems else None
     meta["environments"] = [*previous, env]
 
+    precise = meta.get("development_artifact_precision") == "native"
     gt = dev_ground_truth(dev_ds)
     _atomic_json(rd / "dev_ground_truth.json", {
         "split": EVAL_SPLIT, "coords": "full512", "preprocessing": prep,
-        "images": {k: {"boxes": (v.boxes if candidate is not None else v.boxes.round(3)).tolist(),
+        "images": {k: {"boxes": (v.boxes if precise else v.boxes.round(3)).tolist(),
                        "subtype": v.subtype} for k, v in sorted(gt.items())},
         "excluded": {k: v for k, v in dev_ds.stats.items() if k.startswith("skipped")}})
 
@@ -411,7 +413,7 @@ def train(config: str | Path, *, device: str | None = None, data_root: Path | No
         is_best = is_new_best(r.value, best)
         best = max(best, logged_ap50(r.value))
         doc = detections_doc(name if candidate is not None else cfg.run_name, cfg.input_size, epoch, dets,
-                             precise=candidate is not None, min_score=cfg.eval["min_score"])
+                             precise=precise, min_score=cfg.eval["min_score"])
         _atomic_json(rd / "dev_detections_last.json", doc)
         if is_best:
             _atomic_json(rd / "dev_detections_best.json", doc)

@@ -18,6 +18,33 @@ def test_result_recording_refuses_conflicting_older_results(tmp_path, monkeypatc
     assert path.read_bytes() == before
 
 
+@pytest.mark.parametrize("rel", d.STAGE2_LEGACY_RULES)
+def test_stage2_registration_preserves_legacy_history_and_checks_the_new_rule(tmp_path, monkeypatch, rel):
+    path = tmp_path / rel
+    legacy_result = d.Commit("scaffold", "old", "unverified result", "scaffold rule", True, True)
+    legacy_rule = d.Commit(d.STAGE2_LEGACY_RULES[rel], "old", "D08/D09", "old rule", False, False)
+    new_rule = d.Commit("registered", "new", "D24 registration", "D24 rule", False, False)
+    active = []
+    monkeypatch.setattr(d, "_rel_in_repo", lambda _: (tmp_path, rel))
+
+    def history(_, *, since=None):
+        if since is None:
+            return [legacy_result, legacy_rule, *active]
+        assert since == d.STAGE2_HISTORY_BOUNDARY
+        return active
+
+    monkeypatch.setattr(d, "history", history)
+    assert not d.verify_order(path)[0]
+    active.append(new_rule)
+    valid, report = d.verify_order(path)
+    assert valid and report.count("[legacy]") == 2
+    assert d.criterion_commit(path, "old rule") is None
+    assert d.criterion_commit(path, "D24 rule") == new_rule.sha
+
+    active.append(d.Commit("drift", "later", "rule changed", "different rule", True, True))
+    assert not d.verify_order(path)[0]
+
+
 def test_final_training_and_preflight_require_a_detector_protocol(tmp_path, monkeypatch, capsys):
     from p3_det.train import run as training
     from p3_ops import preflight

@@ -12,7 +12,7 @@ model:
 
 schedule:
   seed: 0
-  epochs: 75                                   # P3-01 Kaggle T4 run 2026-12-03: same epochs for 512 and 640 (p3_det.fill_training_config)
+  epochs: 35                                   # Stage 2 finals shortened from 75 to fit a 4-hour session (team decision); same epochs for 512 and 640
   batch_size: 16                               # P3-01 Kaggle T4 run 2026-12-03: common batch for 512 and 640 (p3_det.fill_training_config)
   eval_batch_size: 16
   num_workers: 2
