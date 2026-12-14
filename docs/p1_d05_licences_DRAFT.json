@@ -10,7 +10,7 @@
     "TorchXRayVision PSPNet: Apache-2.0 (model folder licence) | unlicensed weights"
   ],
   "value": {
-    "status": "DRAFT - not decided (TA-17 open); not a replacement for decisions/p1_licences.json until approved",
+    "status": "DRAFT, superseded 2026-12-14 by decisions/p1_licences.json (PSPNet confirmed, docs/p1_licence_evidence_2026-12-14.md); kept for history",
     "tbx11k_dataset_stated_licence": "CC BY 4.0 (https://mmcheng.net/tb/, 'Terms of Use', retrieved 2026-12-03)",
     "tbx11k_code_licence": "CC BY-NC-SA 4.0, NonCommercial use only (yun-liu/Tuberculosis LICENSE.md); covers the code",
     "tbx11k_annotation_files": "CC BY-NC-SA 2.0 'licenses' entry on every image in all_train/all_trainval/all_test.json (reported by P2 2026-12-03 with SHA-256 values; not checked by P1); looks like MS-COCO boilerplate",

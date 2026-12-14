@@ -80,7 +80,7 @@ asks about this too.
 |---|---|
 | Channel | GitHub issue on `mlmed/torchxrayvision` (the repository has issues enabled and no Discussions) |
 | Posted | https://github.com/mlmed/torchxrayvision/issues/205, 2026-12-10 15:15 UTC, by P1 (`gundatharuntej2006-hue`). Text as drafted: questions 1–4 on the licence of this asset, local non-commercial use, sharing the generated masks, and the training data. |
-| Reply | `[pending]` |
+| Reply | 2026-12-10 21:06 UTC: Apache-2.0, local use and sharing masks permitted, cite TorchXRayVision. Recorded in `docs/p1_licence_evidence_2026-12-14.md`; the hold in §6 is closed. |
 | Response time seen | The five most recent issues (2026-10-17 to 2026-11-26) had no comments when read on 2026-12-05. A reply may take a while. |
 
 ## 6. What stays blocked

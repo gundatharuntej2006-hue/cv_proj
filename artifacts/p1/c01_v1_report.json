@@ -1,0 +1,130 @@
+{
+  "generated_utc": "2026-12-11T08:47:40Z",
+  "inputs": {
+    "v0": {
+      "path": "data/splits/tbx11k_splits_v0.csv",
+      "sha256": "ef552611d966a1760fd557fc335cbfda515f9096b4e2b1be91e0c187030f0af5"
+    },
+    "ledgers": [
+      {
+        "path": "C:/Users/gunda/p1_local/c01v1_out/conservative/p107_review_ledger_v0.conservative.csv",
+        "sha256": "b4fd112c9a9fa2cd750d3d8e7c37cbe0ec8a9f37055fe43766cc49f13fa83b47"
+      },
+      {
+        "path": "C:/Users/gunda/p1_local/c01v1_out/conservative/p107_within_split_ledger_v0.conservative.csv",
+        "sha256": "e4b0ef277237a80d0f7c214e91ce5b59018a04c34dd72e9e5854c200fb676a11"
+      }
+    ],
+    "inventory": [
+      {
+        "path": "C:/Users/gunda/OneDrive/Desktop/cv_proj/artifacts/p1/p107_review_ledger_v0.csv",
+        "sha256": "cd20c21000955deb1d76add80533909f307008d7ff14cd9ddaf3bc473d75b3f5"
+      },
+      {
+        "path": "C:/Users/gunda/OneDrive/Desktop/cv_proj/artifacts/p1/p107_within_split_ledger_v0.csv",
+        "sha256": "e427b46af81285d9a8d2f49680c31867a18dabb21f2aef453f1566b5b757ae39"
+      }
+    ],
+    "inventory_candidates": 160
+  },
+  "rules": {
+    "unresolved": "R-6 clause 5: connected groups to the earliest split; reason 'unresolved P1-07 group, kept together'",
+    "duplicate": "agreed: proposal 13 open point 1, accepted by P1, P2, P3 and P4 (2026-12-05): later split excluded; within a split, image_id_b excluded; dup_of = the kept image",
+    "allow_pending_train_only": true
+  },
+  "split_sizes": {
+    "calibration": 869,
+    "development": 642,
+    "excluded_duplicate": 77,
+    "internal_test": 872,
+    "train": 5940
+  },
+  "n_changes": 77,
+  "n_moved": 0,
+  "n_excluded": 77,
+  "checks": [
+    {
+      "check": "columns equal C01 v0",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "same images in the same order as v0",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "image_id unique",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "split_version is one value and differs from v0",
+      "pass": true,
+      "detail": [
+        "v1"
+      ]
+    },
+    {
+      "check": "each image changed at most once",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "columns other than split, dup_of and split_version unchanged",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "check": "v1 differs from v0 exactly on the listed images",
+      "pass": true,
+      "detail": {
+        "unlisted": 0,
+        "listed_but_unchanged": 0
+      }
+    },
+    {
+      "check": "every change matches v0/v1 and an allowed rule (moves go to an earlier split; an excluded image points at a kept image)",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "check": "dup_of is set exactly on excluded_duplicate rows",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "no cross-official-split placement except listed R-6 moves",
+      "pass": true,
+      "detail": null
+    }
+  ],
+  "all_pass": true,
+  "frozen_rows_sha256": "611123a7fc02c24a6f0f9963fe3d3993439452f6a704619f92b9e16a63d0fbfc",
+  "verdict_counts": {
+    "DUPLICATE": 77,
+    "PENDING": 83
+  },
+  "pending_train_only": 83,
+  "reproducibility": {
+    "python": "3.11.9",
+    "platform": "Windows-10-10.0.26300-SP0",
+    "packages": {
+      "numpy": "2.4.6",
+      "pandas": "3.1.1",
+      "pillow": "13.0.0",
+      "pyarrow": "26.0.1",
+      "pydicom": "3.0.2"
+    },
+    "zlib_python_runtime": "1.3.1",
+    "zlib_pillow": "1.3.1.zlib-ng",
+    "git_head": "e885465422e29902636f9c45786db5b2629e143a",
+    "git_worktree_dirty": true
+  },
+  "sha256": "05b67b4d0464860603fd9eb6d19cb766bc859139c146eb4a49229353ac9c8d7c",
+  "changes_sha256": "c91d4ae744c2b7b79ec05839a7bc54b691f526f56f76e1cee4e37020b93def44",
+  "publish": {
+    "manifest": "created",
+    "changes": "created"
+  }
+}

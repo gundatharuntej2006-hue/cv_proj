@@ -4,12 +4,39 @@
   "title": "Data and Ingest Licences",
   "criterion_preregistered": "Verify CC BY 4.0 for TBX11K, NLM research open-access terms, and Apache-2.0 for TorchXRayVision",
   "preregistered_at": "2026-09-21",
-  "candidates": ["CC BY 4.0, NLM Open, Apache-2.0"],
-  "value": {"tbx11k_licence": "conflicting: project page says CC BY 4.0, annotation files say CC BY-NC-SA 2.0; treated as CC BY-NC-SA 2.0", "txrv_licence": "Apache-2.0"},
-  "evidence": ["docs/p1_datasets.md"],
+  "candidates": [
+    "TBX11K: CC BY 4.0 (official project page) | CC BY-NC-SA (if the code licence or an annotation-file entry is taken to apply to the data)",
+    "Shenzhen/Montgomery: NLM request terms (no redistribution outside the research group; attribution) | a named licence, if NLM states one",
+    "TorchXRayVision PSPNet: Apache-2.0 (model folder licence) | unlicensed weights"
+  ],
+  "value": {
+    "tbx11k_licence": "conflicting: project page says CC BY 4.0, annotation files say CC BY-NC-SA 2.0; treated as CC BY-NC-SA 2.0",
+    "tbx11k_dataset_stated_licence": "CC BY 4.0 (https://mmcheng.net/tb/, 'Terms of Use', retrieved 2026-12-03)",
+    "tbx11k_code_licence": "CC BY-NC-SA 4.0, NonCommercial use only (yun-liu/Tuberculosis LICENSE.md); covers the code",
+    "tbx11k_annotation_files": "CC BY-NC-SA 2.0 'licenses' entry on every image in all_train/all_trainval/all_test.json (reported by P2 2026-12-03); looks like MS-COCO boilerplate",
+    "tbx11k_rule": "treat CC BY-NC-SA as binding for TBX11K-derived outputs: non-commercial, attribution, share-alike (P1 and P2, 2026-12-03); no official source reconciles the two statements",
+    "shenzhen_montgomery_terms": "no named licence; Jaeger et al. 2014 asks requesters not to share outside their research group and organisation, and to attribute NLM/NIH and cite. The files are now on a public NLM bucket (scripts/fetch_nlm_external.py), which does not change those requests",
+    "txrv_licence": "Apache-2.0",
+    "txrv_pspnet_licence": "Apache-2.0: maintainer's written answer (issue #205, 2026-12-10) and the ChestX-Det-Dataset LICENSE (Apache-2.0)",
+    "txrv_pspnet_use": "permitted: local research use and sharing the generated masks (P1 decision 2026-12-14 on the maintainer's answer; closes the TA-17 item 2.13 hold)",
+    "txrv_pspnet_attribution": "cite TorchXRayVision (Cohen et al.), as the maintainer asks, and the ChestX-Det source (Lian et al.)",
+    "txrv_pspnet_maintainer_confirmation": "https://github.com/mlmed/torchxrayvision/issues/205#issuecomment-7600450167 (ieee8023, 2026-12-10 21:06 UTC)",
+    "txrv_pspnet_asset_url": "https://github.com/mlmed/torchxrayvision/releases/download/v1/pspnet_chestxray_best_model_4.pth",
+    "pspnet_weights_bytes": 272988989,
+    "pspnet_weights_sha256": "019b167eac6b729fc1bb92bbbc185fc1730aaa65819f4e3fe718186cadc044fc",
+    "txrv_pspnet_training_data_open_point": "Unconfirmed which data trained the checkpoint; the maintainer points only to the ChestX-Det repository and was unsure in issue #158 (2024-08-07). Reported as a limitation; the NIH ChestX-ray14 terms may or may not apply"
+  },
+  "evidence": [
+    "docs/p1_licence_evidence_2026-12-03.md",
+    "docs/p1_licence_evidence_2026-12-05.md",
+    "docs/p1_licence_evidence_2026-12-14.md",
+    "docs/p1_datasets.md"
+  ],
   "data_used": ["none"],
   "reviewed_by": "",
   "guide_ack": false,
   "locked": false,
-  "git_sha": "5cf3dd93daae13f30b392d3a5a3abba28d99fb6d"
+  "locked_at": null,
+  "git_sha": null,
+  "note": "Supersedes docs/p1_d05_licences_DRAFT.json. The previous git_sha 5cf3dd93 was never a review and is cleared; the reviewer sets git_sha to the commit they approve. Deviation from the preregistered criterion, stated here: TBX11K could not be verified as CC BY 4.0 because its sources conflict, so the stricter CC BY-NC-SA reading is used. The PSPNet weights were downloaded on 2026-12-12, after the maintainer's reply but before this record (evidence 2026-12-14, section 3)."
 }

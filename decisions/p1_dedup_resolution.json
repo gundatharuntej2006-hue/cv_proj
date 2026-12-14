@@ -5,11 +5,39 @@
   "criterion_preregistered": "Review every C17 pair >= 0.98 cosine; remove duplicate from the later split in order train -> dev -> cal -> test",
   "preregistered_at": "2026-09-21",
   "candidates": ["remove from later split"],
-  "value": {"dedup_rule": "remove_later_split", "n_duplicates_removed": 14},
-  "evidence": ["artifacts/p1/dedup_review.csv"],
+  "value": {
+    "dedup_rule": "conservative_exclusion_remove_later_split",
+    "rule_text": "Every unreviewed C17 v1 candidate pair that touches development, calibration or internal_test is treated as DUPLICATE: the image in the later split (train -> development -> calibration -> internal_test) becomes excluded_duplicate, with dup_of set to the kept image; within one split, image_id_b is excluded. Train-only pairs stay PENDING for C01 v1.1, which may change only train rows.",
+    "candidate_pairs": 160,
+    "candidate_pairs_cross_split": 72,
+    "candidate_pairs_within_split": 88,
+    "n_duplicates_removed": 77,
+    "n_pending_train_only": 83,
+    "n_visually_reviewed": 0,
+    "n_moved": 0,
+    "inventory_sha256": {
+      "p107_review_ledger_v0.csv": "cd20c21000955deb1d76add80533909f307008d7ff14cd9ddaf3bc473d75b3f5",
+      "p107_within_split_ledger_v0.csv": "e427b46af81285d9a8d2f49680c31867a18dabb21f2aef453f1566b5b757ae39"
+    },
+    "conservative_ledger_sha256": {
+      "p107_review_ledger_v0.conservative.csv": "b4fd112c9a9fa2cd750d3d8e7c37cbe0ec8a9f37055fe43766cc49f13fa83b47",
+      "p107_within_split_ledger_v0.conservative.csv": "e4b0ef277237a80d0f7c214e91ce5b59018a04c34dd72e9e5854c200fb676a11"
+    },
+    "changes_sha256": "c91d4ae744c2b7b79ec05839a7bc54b691f526f56f76e1cee4e37020b93def44",
+    "c01_v1_sha256": "05b67b4d0464860603fd9eb6d19cb766bc859139c146eb4a49229353ac9c8d7c",
+    "team_decision": "C01 v1 by conservative exclusion, all four, 2026-12-11 (docs/team_decisions_2026-12-11.md)"
+  },
+  "evidence": [
+    "artifacts/p1/c01_v1_report.json",
+    "docs/team_decisions_2026-12-11.md",
+    "docs/p1_c01_v1_build.md",
+    "scripts/p1_conservative_ledgers.py"
+  ],
   "data_used": ["images_only_all_splits"],
   "reviewed_by": "",
   "guide_ack": false,
   "locked": false,
-  "git_sha": null
+  "locked_at": null,
+  "git_sha": null,
+  "note": "Deviation from the preregistered criterion, stated here: the criterion says every candidate pair is reviewed. On 2026-12-11 all four agreed to build C01 v1 without waiting for the visual review, so no pair was visually reviewed. All 77 pairs touching development, calibration or internal_test were excluded by rule (scripts/p1_conservative_ledgers.py); their ledger rows keep visual_review_status NOT_STARTED and a comment saying they were not reviewed. The 77 is therefore an upper bound on true duplicates among them. The cost is a smaller evaluation set, and the report says so. A later batch review can measure how many exclusions were real duplicates, but it cannot bring excluded evaluation images back. data_used is images_only_all_splits because the candidate pairs come from the C17 image-embedding search over all splits (D06); no labels or outcomes were used. The ledgers and change list hold image IDs and stay on the P1 machine; their SHA-256 values are above and in the build report. The earlier value n_duplicates_removed: 14 predates C17 v1 and is replaced."
 }
