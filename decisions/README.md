@@ -18,7 +18,7 @@ Generated from the JSON files by `scripts/p4_decisions_index.py`; `tests/test_p4
 | **D04** | `p1_external_source.json` | P1 | External Cohort Data Sources | none | unlocked | none | pending |
 | **D05** | `p1_licences.json` | P1 | Data and Ingest Licences | none | unlocked | `5cf3dd93daae` | pending |
 | **D06** | `p2_dedup_tau.json` | P2 | Near-duplicate cosine threshold for the split freeze (handshake H1) | images_only_all_splits | unlocked | none | pending |
-| **D07** | `p2_quality_rules.json` | P2 | Image-quality rejection rules for the gate (R2 gate, quality half) | none | unlocked | none | pending |
+| **D07** | `p2_quality_rules.json` | P2 | Image-quality rejection rules for the gate (R2 gate, quality half) | development | unlocked | none | pending |
 | **D08** | `p2_clahe.json` | P2 | CLAHE Preprocessing On/Off | train, development | LOCKED | `ddc34f85d748` | p3 |
 | **D09** | `p2_crop_margin.json` | P2 | Lung Box Crop Margin Selection | train, development | LOCKED | `ddc34f85d748` | p3 |
 | **D10** | `p2_training_recipe.json` | P2 | Imbalance Mitigation Recipe | train, development | unlocked | none | pending |

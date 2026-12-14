@@ -94,8 +94,14 @@ def agg_np(s, how):
     raise ValueError(how)
 
 
-def train(Xtr, ytr, Xdv, ydv, how, seed, epochs=120, lr=3e-3, bs=256, wd=1e-4):
-    """Mini-batch Adam with early stopping on development. Replaces the full-batch loop."""
+def train(Xtr, ytr, Xdv, ydv, how, seed, epochs=120, lr=3e-3, bs=256, wd=1e-4, imbalance="logit_adjusted"):
+    """Mini-batch Adam with early stopping on development. Replaces the full-batch loop.
+
+    imbalance: "logit_adjusted" (default, the served head: BCE on z - log prior odds) or
+    "weighted_sampler" (plain BCE; each epoch draws n training images with replacement, each class
+    with equal total weight). The D10 comparison (scripts/p2_49_d10_imbalance_eval.py) runs both."""
+    if imbalance not in ("logit_adjusted", "weighted_sampler"):
+        raise ValueError("imbalance must be logit_adjusted or weighted_sampler")
     import torch
     torch.manual_seed(seed)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
@@ -105,12 +111,15 @@ def train(Xtr, ytr, Xdv, ydv, how, seed, epochs=120, lr=3e-3, bs=256, wd=1e-4):
     lin = torch.nn.Linear(xt.shape[2], 1).to(dev)
     opt = torch.optim.AdamW(lin.parameters(), lr=lr, weight_decay=wd)
     prior = float(yt.mean())
-    adj = float(np.log(max(prior, 1e-6) / max(1 - prior, 1e-6)))
+    adj = float(np.log(max(prior, 1e-6) / max(1 - prior, 1e-6))) if imbalance == "logit_adjusted" else 0.0
+    gen = torch.Generator(device="cpu").manual_seed(seed)
+    w = torch.where(yt.cpu() > 0.5, 0.5 / max(prior, 1e-6), 0.5 / max(1 - prior, 1e-6))
     n = len(yt)
     best, best_state, patience = -1.0, None, 0
     for ep in range(epochs):
         lin.train()
-        perm = torch.randperm(n, device=dev)
+        perm = (torch.multinomial(w, n, replacement=True, generator=gen).to(dev)
+                if imbalance == "weighted_sampler" else torch.randperm(n, device=dev))
         for i in range(0, n, bs):
             k = perm[i:i + bs]
             opt.zero_grad()

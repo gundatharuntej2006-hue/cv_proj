@@ -17,7 +17,7 @@
    "over_exposed",
    "heavily_cropped"
   ],
-  "development_rejection_rate": null
+  "development_rejection_rate": 0.0
  },
  "rule_notes": {
   "blank": "A uniform field is reported as 'blank' whatever its brightness. A black, white or mid-grey frame is the same failure and must not be reported as three different ones.",
@@ -27,17 +27,32 @@
  },
  "evidence": [
   "src/p2_gate/quality.py",
-  "tests/p2_gate/test_p2_05_quality.py"
+  "tests/p2_gate/test_p2_05_quality.py",
+  "scripts/p2_50_d07_dev_confirmation.py",
+  "artifacts/p2/gate/d07_development_confirmation.json"
  ],
+ "development_confirmation": {
+  "c01_sha256": "66506f59892299bc608221002ed7a67a8465a89d4316de3c8e8d03f15b3d7fbf",
+  "store": "C04 v1 img512",
+  "n": 642,
+  "rejected": 0,
+  "rate": 0.0,
+  "ci95": [
+   0.0,
+   0.0059
+  ],
+  "limit": 0.01,
+  "evidence_sha256": "08272da5fb69b39f0edc6aa7c4ff08816befd12d5d18978248049fb2be393fb8"
+ },
  "data_used": [
-  "none"
+  "development"
  ],
  "reviewed_by": "",
  "guide_ack": false,
  "locked": false,
  "locked_at": null,
  "git_sha": null,
- "note": "Built and tested 2026-10-06 against synthetic degradations: black, white, under-exposed, over-exposed and 60%-cropped images are each rejected with the correct reason, mild degradations and clean images pass, and every threshold is verified to sit in a genuine gap between the clean and degraded distributions. Lock this after the development confirmation run, recording development_rejection_rate here. The rules supersede the placeholder thresholds in the Week 1 R2 gate stub.",
+ "note": "Built and tested 2026-10-06 against synthetic degradations: black, white, under-exposed, over-exposed and 60%-cropped images are each rejected with the correct reason, mild degradations and clean images pass, and every threshold is verified to sit in a genuine gap between the clean and degraded distributions. Confirmed once on C01 v1 development (642 images, C04 v1 img512): 0 rejected (95% CI 0 to 0.59%), within the 1% limit; thresholds unchanged. The rules supersede the placeholder thresholds in the Week 1 R2 gate stub.",
  "candidates": [
   "per-statistic thresholds at the midpoint of the clean/degraded gap (synthetic sweep)",
   "rule rejected and rethought if the clean and degraded distributions overlap"

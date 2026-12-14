@@ -1,0 +1,26 @@
+{
+ "decision": "D10",
+ "c01_sha256": "66506f59892299bc608221002ed7a67a8465a89d4316de3c8e8d03f15b3d7fbf",
+ "caches_sha256": {
+  "regional_tbx11k_lungs_g12_v1.npz": "3da5665a14433c105b38b7f1804997840520d62ae377487921638942c702845e"
+ },
+ "model": "v2 regional head (12x12, max), trained as p2_37 (seeds [17, 29, 43, 61, 79])",
+ "train": {
+  "n": 3239,
+  "tb": 539,
+  "rows": "train, TB categories + healthy"
+ },
+ "development": {
+  "n": 642,
+  "tb": 60
+ },
+ "seed_mean_dev_auc": {
+  "logit_adjusted": 0.93823,
+  "weighted_sampler": 0.94545
+ },
+ "higher": "weighted_sampler",
+ "difference": 0.00722,
+ "training_length": "max 120 epochs, early stopping on development AUC, patience 15 (p2_32 train)",
+ "csv_sha256": "5b5f6dc58590f5ec13ea68795924cd766710444df96b98295fb27bd883692406",
+ "elapsed_min": 1.3
+}
