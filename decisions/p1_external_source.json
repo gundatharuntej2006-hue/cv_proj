@@ -5,11 +5,35 @@
   "criterion_preregistered": "NLM Shenzhen + Montgomery datasets, resampled to 512x512",
   "preregistered_at": "2026-09-21",
   "candidates": ["NLM Shenzhen and Montgomery"],
-  "value": {"primary_external": "shenzhen", "secondary_external": "montgomery", "exposure": "not untouched: the lungs-only masking choice was informed by them and R19 used them as training rows in a rejected experiment, so their results are exploratory"},
-  "evidence": ["data/splits/external_v1.csv", "docs/p2_team_handover_20261101.md", "docs/p1_datasets.md"],
+  "value": {
+    "primary_external": "shenzhen",
+    "secondary_external": "montgomery",
+    "source_url": "https://data.lhncbc.nlm.nih.gov/public/Tuberculosis-Chest-X-ray-Datasets/",
+    "downloaded": "2026-12-14 by P1 with scripts/fetch_nlm_external.py (5,888 files, 4.42 GB)",
+    "download_checksums_sha256": "8eab453f0eba1ec65ee5d60afea25d4fb3b00d65dd4612a901a29cfacebfbe89",
+    "c02_path": "data/splits/external_v1.csv",
+    "c02_sha256": "3f2c51dbe168a18ad4c764597a84b5aee641c8d7cd4b229b98d2e746d5be4aa1",
+    "c02_rows": 800,
+    "counts": {
+      "shenzhen": {"total": 662, "tb_label_0": 326, "tb_label_1": 336},
+      "montgomery": {"total": 138, "tb_label_0": 80, "tb_label_1": 58}
+    },
+    "counts_match_paper_2014": true,
+    "split": "external_test (sealed)",
+    "resampling": "to 512x512 at evaluation time through p1_data.external.ExternalReader, under the single-use P4 external_test gate token; P1 decoded no pixels to build C02",
+    "exposure": "not untouched: the lungs-only masking choice was informed by them and R19 used them as training rows in a rejected experiment, so their results are exploratory"
+  },
+  "evidence": [
+    "artifacts/p1/c02_v1_validation.json",
+    "scripts/fetch_nlm_external.py",
+    "docs/p2_team_handover_20261101.md",
+    "docs/p1_datasets.md"
+  ],
   "data_used": ["none"],
   "reviewed_by": "",
   "guide_ack": false,
   "locked": false,
-  "git_sha": null
+  "locked_at": null,
+  "git_sha": null,
+  "note": "C02 was built from file names and PNG headers only (orig_h, orig_w); no pixels were decoded, so data_used is none. The C02 CSV and the download checksum list stay out of git (data/ is ignored); their SHA-256 values are above and in the validation report. P1's copies are fresh downloads from the public NLM bucket, separate from P2's earlier copies. The exposure statement is P2's report, not checked by P1 (docs/p1_datasets.md section 4); how the external results are framed is P4's call."
 }
