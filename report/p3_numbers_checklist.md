@@ -33,23 +33,17 @@ source. "Design" = a fixed setting or rule. Detector and regional checks updated
 | 100 images + 3 warm-up | E6 protocol (design) | src/p3_ops/latency.py |
 | ≤ 500 ms | detector-only latency target | README.md P3-08 row |
 
-## Reported results awaiting formal records
+## Stage 2 results
 
-Atul's Stage 2 handoff reports final AP50 of 0.7331 (512) and 0.7249 (640), paired
-difference -0.008 (95% CI -0.086 to +0.065), and epoch 24 at 0.7568 for 512.
-See [detector report](p3_detector.md) for provenance and outstanding details.
+The [detector report](p3_detector.md) cites the locked [D16](../decisions/p3_det_input_size.json)
+and [D17](../decisions/p3_det_checkpoint.json) results and the
+[training summary](../artifacts/p3/det/stage2_handoff.json).
 The [regional head check](p3_explainability.md) uses synthetic features only.
 
 ## Evidence still required
 
 | Item | Waiting on |
 |---|---|
-| Real detector training time and observed peak memory per size | Metrics and logs from the completed detector jobs |
-| Exact training counts after deduplication | decisions/p1_splits.json (D01); runs' run_meta.json |
-| COCO start-weights SHA-256 | artifacts/p3/det/runs/*/run_meta.json |
-| Actual training completion and selected checkpoint epoch | Reviewed config, training logs and decisions/p3_det_checkpoint.json (D17) |
-| AP50 512 / 640 + CIs + n, chosen size, paired difference | decisions/p3_det_input_size.json (D16); artifacts/p3/det/select_size/d16_comparison.json |
-| Chosen epoch, its AP50 + CI, checkpoint SHA | decisions/p3_det_checkpoint.json (D17) |
 | Threshold, non-TB share (Wilson CI), TB sensitivity at threshold | decisions/p3_det_conf_threshold.json (D18, with guide_ack) |
 | Internal-test AP50, image-level sensitivity, FROC @ 1/2/4 FP (+ CIs, n) | artifacts/p4/tables/t12_4_detection.csv (P4, after P3-13) |
 | Subtype-stratified results | artifacts/p4/tables/t12_4_detection_subtype.csv (P4) |

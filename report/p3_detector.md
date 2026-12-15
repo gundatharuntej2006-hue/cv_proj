@@ -16,11 +16,9 @@ Apache-2.0 [decisions/p3_licences.json].
 
 - **Single class.** All radiologist boxes form one class, `tb_lesion`. The active / latent / combined labels are
   kept only for the stratified analysis (methodology section 7).
-- **Training data.** The training split has about 540 TB images, all with radiologist boxes, out of about 5,940
-  training images [docs/methodology.md, section 1.2]. Non-TB images are included as negatives with no boxes.
-  TB images without boxes ("uncertain TB") are excluded, because they contain disease but have no box to learn
-  from [src/p3_det/data/dataset.py]. Exact counts after deduplication: TBD: waiting on
-  decisions/p1_splits.json (D01) and the run's `train_data` record in run_meta.json.
+- **Training data.** Both runs used 5,939 images, including 539 positives and 5,400
+  negatives. One label-withheld row was skipped. The [handoff summary](../artifacts/p3/det/stage2_handoff.json)
+  records the counts for each run.
 - **Input.** [D24](../decisions/p3_detector_preprocessing.json) selected the full image with
   CLAHE off. Both sizes use the same preprocessing. Development AP50 uses all original boxes
   in the 512 by 512 image coordinate system.
@@ -28,34 +26,35 @@ Apache-2.0 [decisions/p3_licences.json].
   flips, because a mirrored chest X-ray is anatomically implausible [src/p3_det/data/augment.py].
 - **Pretrained start.** D-FINE-S starts from the official COCO-only checkpoint, loaded where parameter shapes
   match. The COCO class head does not fit one class and is re-initialised [src/p3_det/configs/dfine_512.yaml].
-  The SHA-256 of the starting weights is recorded in each run's run_meta.json: TBD: waiting on
-  artifacts/p3/det/runs/*/run_meta.json.
+  Both runs used the same [COCO starting weights](../artifacts/p3/det/stage2_handoff.json),
+  SHA-256 `48a6c8cc43eb57186843f752e2e8461ddd3326e0d3c575e71e6e960844683e89`.
 - **Training plan.** Both D-FINE-S input sizes use the same AMP schedule, training seed 0,
   and batch size 16. Stage 1 used 75 epochs. For Stage 2 the team shortened both schedules
   to 35 epochs before training, keeping the other settings fixed
   ([schedule change](../docs/team_decisions_2026-12-11.md), [team agreement](https://github.com/gundatharuntej2006-hue/cv_proj/commit/8486d34)).
 - **Feasibility evidence.** On synthetic inputs, the timed T4 epoch peaked at 8.60 GB for
   the 512 config and 11.75 GB for the 640 config. The separate Kaggle CPU recovery test
-  recovered the epoch 6 checkpoint from Drive and finished at epoch 19. Real training
-  duration and peak memory still need the final run logs.
+  recovered the epoch 6 checkpoint from Drive and finished at epoch 19.
+- **Measured training costs.** Summed epoch times were 7,465.2 seconds at 512 and
+  10,011.8 seconds at 640. Peak memory was 7.709 GB and 11.255 GB respectively.
+  [Stage 2 logs and hashes](../artifacts/p3/det/stage2_handoff.json)
 
 ## Input size selection (D16)
 
-Atul reported checking the 512 run hashes, all 35 epochs and agreement with the 640
-configuration except for input size. The following development results come from his
-Stage 2 handoff. P3 reproduced the 640 final AP50 from the [Part B handoff](../docs/p3_stage2_review.md).
-The R7 references are `30cb80f` for Part C and `e885465` for Part B.
+P3 reproduced [Atul's comparison](../docs/p3_stage2_review.md) using the final EMA
+weights of both 35-epoch runs. The two runs shared the same schedule and development
+ground truth, with 642 images (60 TB and 582 non-TB) and 99 boxes.
+Part C used R7 reference `30cb80f` and Part B used `e885465`.
 
-| Final EMA comparison | Development AP50 | Paired 95% CI |
+| Final EMA comparison | Development AP50 | 95% CI |
 |---|---:|---:|
-| 512 | 0.7331 | |
-| 640 | 0.7249 | |
-| 640 minus 512 | -0.008 | -0.086 to +0.065 |
+| 512 | 0.73307 | 0.63938 to 0.82576 |
+| 640 | 0.72492 | 0.62304 to 0.82417 |
+| 640 minus 512, paired | -0.00815 | -0.08647 to +0.06532 |
 
-The [D16 rule](../decisions/p3_det_input_size.json) selects **512** by the higher final-epoch
-point estimate. The paired interval includes zero, so the comparison does not establish
-superiority. The difference is shown at the precision reported by Atul. Individual intervals,
-image and box counts await the comparison artifact. P4 confirmed the registration boundary. Both locks await the private Part C run.
+[D16](../decisions/p3_det_input_size.json) locked **512 px** by the higher final-epoch
+point estimate. The [paired interval](../artifacts/p3/det/select_size/d16_comparison.json)
+includes zero, so the comparison does not establish superiority.
 
 AP50 is computed as in pycocotools. Our implementation matches pycocotools to within 1e-3 on three test
 fixtures [tests/p3_det/test_det_metrics.py]. It is evaluated in full-image 512 coordinates against the original
@@ -65,9 +64,10 @@ boxes (D21). CIs are percentile bootstrap over images, stratified TB / non-TB [s
 
 - **Checkpoint (D17).** The epoch with the highest development AP50; the earliest wins on ties. The checkpoint is
   identified by its SHA-256 [decisions/p3_det_checkpoint.json, criterion].
-  - Atul reported **epoch 24** for the 512 run with development AP50 **0.7568** and
-    `ckpt_best.pt` SHA-256 prefix `1f40c31c`. This within-run maximum was used only for
-    checkpoint selection. The full digest and confidence interval await D17 evidence.
+  - [D17](../decisions/p3_det_checkpoint.json) locked **epoch 24** (zero-based, 25 completed
+    epochs) with development AP50 **0.75678** (95% CI 0.65996 to 0.84629).
+    P3 verified `ckpt_best.pt` against the [checkpoint evidence](../artifacts/p3/det/lock/d17_evidence.json).
+    This maximum was used only for checkpoint selection.
 - **Confidence threshold (D18), pre-registered rule:** "the lowest confidence threshold such that at most 5% of
   development non-TB images have any detection box above it" [decisions/p3_det_conf_threshold.json]. It is searched on a 0.001 grid with `score >= t`
   [decisions/p3_det_conf_threshold.json, criterion]. The guide's acknowledgement is required before locking.

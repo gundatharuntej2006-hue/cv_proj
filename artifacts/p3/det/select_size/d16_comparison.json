@@ -1,0 +1,237 @@
+{
+  "ap50_512": {
+    "name": "ap50",
+    "value": 0.73307,
+    "ci_low": 0.63938,
+    "ci_high": 0.82576,
+    "n_images": 642,
+    "n_tb_images": 60,
+    "n_non_tb_images": 582,
+    "n_boxes": 99,
+    "ci_method": "bootstrap_percentile",
+    "note": ""
+  },
+  "ap50_640": {
+    "name": "ap50",
+    "value": 0.72492,
+    "ci_low": 0.62304,
+    "ci_high": 0.82417,
+    "n_images": 642,
+    "n_tb_images": 60,
+    "n_non_tb_images": 582,
+    "n_boxes": 99,
+    "ci_method": "bootstrap_percentile",
+    "note": ""
+  },
+  "ap50_640_minus_512": {
+    "name": "ap50_difference",
+    "value": -0.00815,
+    "ci_low": -0.08647,
+    "ci_high": 0.06532,
+    "n_images": 642,
+    "n_tb_images": 60,
+    "n_non_tb_images": 582,
+    "n_boxes": 99,
+    "ci_method": "bootstrap_percentile",
+    "note": ""
+  },
+  "bootstrap": {
+    "B": 2000,
+    "seed": 42,
+    "source": "D21"
+  },
+  "runs": {
+    "512": {
+      "run_dir": "dfine_s_512_full_clahe0",
+      "epochs": 35,
+      "final_epoch_log": {
+        "epoch": "34",
+        "train_loss": "10.018578327569681",
+        "lr": "0.0002",
+        "steps": "371",
+        "dev_ap50": "0.73307",
+        "dev_n_images": "642",
+        "dev_n_tb_images": "60",
+        "dev_n_boxes": "99",
+        "epoch_seconds": "210.1",
+        "peak_mem_gb": "7.709",
+        "seed": "0",
+        "input_size": "512",
+        "margin": "",
+        "clahe": "False",
+        "provisional": "False",
+        "schedule_hash": "sha256:9dac43fb579e165a484fe22c09bca48ad0230d8269a032655b1d536b7c5b2ecd"
+      },
+      "init": {
+        "url": "https://github.com/Peterande/storage/releases/download/dfinev1.0/dfine_s_coco.pth",
+        "sha256": "48a6c8cc43eb57186843f752e2e8461ddd3326e0d3c575e71e6e960844683e89",
+        "loaded_tensors": 783,
+        "skipped_shape": [
+          "decoder.anchors",
+          "decoder.dec_score_head.0.bias",
+          "decoder.dec_score_head.0.weight",
+          "decoder.dec_score_head.1.bias",
+          "decoder.dec_score_head.1.weight",
+          "decoder.dec_score_head.2.bias",
+          "decoder.dec_score_head.2.weight",
+          "decoder.denoising_class_embed.weight",
+          "decoder.enc_score_head.bias",
+          "decoder.enc_score_head.weight",
+          "decoder.valid_mask"
+        ],
+        "missing": 0
+      },
+      "dfine_commit": "956d1709314c2c6a4df6f34de232054578a7449f",
+      "seed_util": "tbcore.seed.set_all"
+    },
+    "640": {
+      "run_dir": "dfine_s_640_full_clahe0",
+      "epochs": 35,
+      "final_epoch_log": {
+        "epoch": "34",
+        "train_loss": "9.69337628938437",
+        "lr": "0.0002",
+        "steps": "371",
+        "dev_ap50": "0.72492",
+        "dev_n_images": "642",
+        "dev_n_tb_images": "60",
+        "dev_n_boxes": "99",
+        "epoch_seconds": "285.3",
+        "peak_mem_gb": "11.255",
+        "seed": "0",
+        "input_size": "640",
+        "margin": "",
+        "clahe": "False",
+        "provisional": "False",
+        "schedule_hash": "sha256:9dac43fb579e165a484fe22c09bca48ad0230d8269a032655b1d536b7c5b2ecd"
+      },
+      "init": {
+        "url": "https://github.com/Peterande/storage/releases/download/dfinev1.0/dfine_s_coco.pth",
+        "sha256": "48a6c8cc43eb57186843f752e2e8461ddd3326e0d3c575e71e6e960844683e89",
+        "loaded_tensors": 785,
+        "skipped_shape": [
+          "decoder.dec_score_head.0.bias",
+          "decoder.dec_score_head.0.weight",
+          "decoder.dec_score_head.1.bias",
+          "decoder.dec_score_head.1.weight",
+          "decoder.dec_score_head.2.bias",
+          "decoder.dec_score_head.2.weight",
+          "decoder.denoising_class_embed.weight",
+          "decoder.enc_score_head.bias",
+          "decoder.enc_score_head.weight"
+        ],
+        "missing": 0
+      },
+      "dfine_commit": "956d1709314c2c6a4df6f34de232054578a7449f",
+      "seed_util": "tbcore.seed.set_all"
+    }
+  },
+  "schedule_hash": "sha256:9dac43fb579e165a484fe22c09bca48ad0230d8269a032655b1d536b7c5b2ecd",
+  "seed": 0,
+  "preprocessing": {
+    "margin": null,
+    "clahe": false,
+    "provisional": false
+  },
+  "environment": {
+    "compared": [
+      "gpu",
+      "torch",
+      "cuda",
+      "cudnn",
+      "dfine_commit",
+      "pinned_packages",
+      "lock_packages",
+      "seeding",
+      "code_bundle_sha256",
+      "init_weights_sha256",
+      "deps_manifest_sha256"
+    ],
+    "runs": {
+      "512": {
+        "gpu": "Tesla T4",
+        "torch": "2.11.0+cu130",
+        "cuda": "13.0",
+        "cudnn": 92700,
+        "pinned_packages": {
+          "calflops": "==0.3.2",
+          "faster-coco-eval": "==1.8.0",
+          "loguru": "==0.8.0",
+          "matplotlib": "==3.11.0",
+          "numpy": "==2.1.3",
+          "pyarrow": "==24.0.0",
+          "pycocotools": "==2.0.11",
+          "pydantic": "==2.13.3",
+          "pyyaml": "==6.0.3",
+          "scipy": "==1.17.1",
+          "tensorboard": "==2.20.0",
+          "torch": "==2.11.0+cu130",
+          "torchvision": "==0.26.0+cu130",
+          "transformers": "==5.14.1"
+        },
+        "lock_packages": [
+          "calflops",
+          "faster-coco-eval",
+          "loguru",
+          "matplotlib",
+          "pyarrow",
+          "pycocotools",
+          "pydantic",
+          "pyyaml",
+          "scipy",
+          "tensorboard",
+          "transformers"
+        ],
+        "seeding": "tbcore.seed.set_all; cudnn.deterministic=True; cudnn.benchmark=False",
+        "dfine_commit": "956d1709314c2c6a4df6f34de232054578a7449f",
+        "code_bundle_sha256": "44dab5d4f33aece97a069a8aa411cbbb771f9896ae15660a82baa38429b84547",
+        "init_weights_sha256": "48a6c8cc43eb57186843f752e2e8461ddd3326e0d3c575e71e6e960844683e89",
+        "deps_manifest_sha256": "194020b82c7ad2e69bbd2f7d1e23459319ae2afd18021ec4acb8ca3c4e1c827e"
+      },
+      "640": {
+        "gpu": "Tesla T4",
+        "torch": "2.11.0+cu130",
+        "cuda": "13.0",
+        "cudnn": 92700,
+        "pinned_packages": {
+          "calflops": "==0.3.2",
+          "faster-coco-eval": "==1.8.0",
+          "loguru": "==0.8.0",
+          "matplotlib": "==3.11.0",
+          "numpy": "==2.1.3",
+          "pyarrow": "==24.0.0",
+          "pycocotools": "==2.0.11",
+          "pydantic": "==2.13.3",
+          "pyyaml": "==6.0.3",
+          "scipy": "==1.17.1",
+          "tensorboard": "==2.20.0",
+          "torch": "==2.11.0+cu130",
+          "torchvision": "==0.26.0+cu130",
+          "transformers": "==5.14.1"
+        },
+        "lock_packages": [
+          "calflops",
+          "faster-coco-eval",
+          "loguru",
+          "matplotlib",
+          "pyarrow",
+          "pycocotools",
+          "pydantic",
+          "pyyaml",
+          "scipy",
+          "tensorboard",
+          "transformers"
+        ],
+        "seeding": "tbcore.seed.set_all; cudnn.deterministic=True; cudnn.benchmark=False",
+        "dfine_commit": "956d1709314c2c6a4df6f34de232054578a7449f",
+        "code_bundle_sha256": "44dab5d4f33aece97a069a8aa411cbbb771f9896ae15660a82baa38429b84547",
+        "init_weights_sha256": "48a6c8cc43eb57186843f752e2e8461ddd3326e0d3c575e71e6e960844683e89",
+        "deps_manifest_sha256": "194020b82c7ad2e69bbd2f7d1e23459319ae2afd18021ec4acb8ca3c4e1c827e"
+      }
+    },
+    "mismatches": [],
+    "freeze_other_differences": [],
+    "resumed_runs": [],
+    "override": null
+  }
+}
