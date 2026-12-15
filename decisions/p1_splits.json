@@ -5,11 +5,47 @@
   "criterion_preregistered": "Fixed seed 20260921, 5-category stratification, dev=10% of train, official val halved into calibration and internal test",
   "preregistered_at": "2026-09-21",
   "candidates": ["5-category stratified split"],
-  "value": {"seed": 20260921, "stratification": "5_category", "split_version": "v1"},
-  "evidence": ["data/splits/tbx11k_splits_v1.csv"],
+  "value": {
+    "seed": 20260921,
+    "stratification": "5_category",
+    "split_version": "v1",
+    "c01_path": "data/splits/tbx11k_splits_v1.csv",
+    "c01_sha256": "05b67b4d0464860603fd9eb6d19cb766bc859139c146eb4a49229353ac9c8d7c",
+    "c01_v0_sha256": "ef552611d966a1760fd557fc335cbfda515f9096b4e2b1be91e0c187030f0af5",
+    "rows": 8400,
+    "rows_by_split": {
+      "train": 5940,
+      "development": 642,
+      "calibration": 869,
+      "internal_test": 872,
+      "excluded_duplicate": 77
+    },
+    "frozen_rows_sha256": "611123a7fc02c24a6f0f9963fe3d3993439452f6a704619f92b9e16a63d0fbfc",
+    "changes_from_v0": {"n_changes": 77, "n_moved": 0, "n_excluded": 77, "changes_sha256": "c91d4ae744c2b7b79ec05839a7bc54b691f526f56f76e1cee4e37020b93def44"},
+    "release": {
+      "release_id": "tbx11k-r1",
+      "detector_index_sha256": "fb0443fb99e1944b38f63d207d35f367fb5443abda8a5851c749a16d42444cf5",
+      "p1_index_sha256": "265fb249469782fcdcfd1517e3402171c65a7207b6d63f04064c7ba56a65b868",
+      "verify_all_pass": true
+    },
+    "build": {
+      "built_utc": "2026-12-11T08:47:40Z",
+      "code_commit": "e885465422e29902636f9c45786db5b2629e143a",
+      "command": "scripts/p1_after_review.ps1 -NoCrop -AllowPendingTrainOnly",
+      "all_checks_pass": true
+    }
+  },
+  "evidence": [
+    "artifacts/p1/c01_v1_report.json",
+    "artifacts/p1/tbx11k-r1_verify.json",
+    "docs/p1_c01_v1_build.md",
+    "docs/team_decisions_2026-12-11.md"
+  ],
   "data_used": ["none"],
-  "reviewed_by": "",
+  "reviewed_by": "p3",
   "guide_ack": true,
-  "locked": false,
-  "git_sha": null
+  "locked": true,
+  "locked_at": "2026-12-15",
+  "git_sha": "c8ff008674789ee06187bd0a0f6a25c9b207c297",
+  "note": "C01 v1 keeps the v0 assignment (same seed and stratification; C01 v1 proposal P1, accepted by all four on 2026-12-05). The only changes from v0 are the 77 P1-07 exclusions recorded in D02; no image moved between splits. The split was built from labels and official split membership only, so data_used is none. The C01 CSV and its change list hold image IDs and stay on the P1 machine and in the handoff extract; their SHA-256 values are in the build report. The build report records git_worktree_dirty: true because the one-line $n fix to scripts/p1_after_review.ps1 was applied locally before the run; Atul committed the same fix as 497294e. The handoff extract's C01 (66506f59..., train and development rows only) is the cut that P2 and P3 trained on, not a different split. Reviewed and approved by P3 (Ritika) at c8ff008; approval relayed by Atul (P2), 2026-12-15."
 }

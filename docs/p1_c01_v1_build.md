@@ -1,7 +1,21 @@
 # C01 v1: how P1-07 review outcomes are applied
 
-**Owner:** P1 · **Date:** 2026-12-05 · **Status:** tool implemented and tested on synthetic data only.
-C01 v1 has **not** been built: the P1-07 review has not started, and every ledger row is `PENDING`.
+**Owner:** P1 · **Date:** 2026-12-05, build record added 2026-12-14 · **Status:** C01 v1 built on
+2026-12-11 by conservative exclusion (see "Build record" below). Sections 1–5 describe the tool as written on
+2026-12-05; section 4's "not done" list is out of date.
+
+## Build record (2026-12-11)
+
+- Built with `scripts/p1_after_review.ps1 -NoCrop -AllowPendingTrainOnly` at `e885465`, from the conservative
+  ledgers of the 2026-12-11 team decision (`scripts/p1_conservative_ledgers.py`): 77 pairs touching
+  development, calibration or internal_test set to `DUPLICATE` **without visual review**; 83 train-only pairs
+  left `PENDING` for v1.1.
+- C01 v1 SHA-256 `05b67b4d0464860603fd9eb6d19cb766bc859139c146eb4a49229353ac9c8d7c`: train 5940,
+  development 642, calibration 869, internal_test 872, excluded_duplicate 77; 0 moved; all checks pass;
+  `frozen_rows_sha256` `611123a7fc02c24a6f0f9963fe3d3993439452f6a704619f92b9e16a63d0fbfc`.
+- Build report (no image IDs): `artifacts/p1/c01_v1_report.json`. Release check: `artifacts/p1/tbx11k-r1_verify.json`.
+  The C01 CSV, the change list and the ledgers hold image IDs and stay on the P1 machine.
+- Recorded in D01 (`decisions/p1_splits.json`) and D02 (`decisions/p1_dedup_resolution.json`).
 
 This is the C01 v1 documentation required by P1-07 rev 4, R-6 clause 6: the handling rule is written down
 before C01 v1 is frozen. The tool is `p1_data.c01_v1`; its tests are in `tests/test_p1_c01_v1.py`.

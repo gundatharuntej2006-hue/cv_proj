@@ -1,0 +1,48 @@
+{
+  "contract": "C02",
+  "file": "data/splits/external_v1.csv",
+  "generated_at": "2026-12-14T19:39:48.580397+00:00",
+  "environment": {
+    "python": "3.11.9",
+    "platform": "Windows-10-10.0.26300-SP0",
+    "packages": {
+      "numpy": "2.4.6",
+      "pandas": "3.1.1",
+      "pillow": "13.0.0",
+      "pyarrow": "26.0.1",
+      "pydicom": "3.0.2"
+    },
+    "zlib_python_runtime": "1.3.1",
+    "zlib_pillow": "1.3.1.zlib-ng",
+    "git_head": "e62190e7c09d8182dfbd4975966b33503458bc22",
+    "git_worktree_dirty": false
+  },
+  "all_pass": true,
+  "n_rows": 800,
+  "counts": {
+    "montgomery": {
+      "total": 138,
+      "tb_label_0": 80,
+      "tb_label_1": 58
+    },
+    "shenzhen": {
+      "total": 662,
+      "tb_label_0": 326,
+      "tb_label_1": 336
+    }
+  },
+  "paper_counts_2014": {
+    "shenzhen": {
+      "total": 662,
+      "tb_label_0": 326,
+      "tb_label_1": 336
+    },
+    "montgomery": {
+      "total": 138,
+      "tb_label_0": 80,
+      "tb_label_1": 58
+    }
+  },
+  "sha256": "3f2c51dbe168a18ad4c764597a84b5aee641c8d7cd4b229b98d2e746d5be4aa1",
+  "publish": "created"
+}
