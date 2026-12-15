@@ -43,7 +43,7 @@ Apache-2.0 [decisions/p3_licences.json].
 
 Atul reported checking the 512 run hashes, all 35 epochs and agreement with the 640
 configuration except for input size. The following development results come from his
-Stage 2 handoff. The private run files were unavailable for independent reproduction.
+Stage 2 handoff. P3 reproduced the 640 final AP50 from the [Part B handoff](../docs/p3_stage2_review.md).
 The R7 references are `30cb80f` for Part C and `e885465` for Part B.
 
 | Final EMA comparison | Development AP50 | Paired 95% CI |
@@ -55,8 +55,7 @@ The R7 references are `30cb80f` for Part C and `e885465` for Part B.
 The [D16 rule](../decisions/p3_det_input_size.json) selects **512** by the higher final-epoch
 point estimate. The paired interval includes zero, so the comparison does not establish
 superiority. The difference is shown at the precision reported by Atul. Individual intervals,
-image and box counts await the comparison artifact. D16 and D17 remain unlocked pending
-P4 confirmation of the history boundary.
+image and box counts await the comparison artifact. P4 confirmed the registration boundary. Both locks await the private Part C run.
 
 AP50 is computed as in pycocotools. Our implementation matches pycocotools to within 1e-3 on three test
 fixtures [tests/p3_det/test_det_metrics.py]. It is evaluated in full-image 512 coordinates against the original

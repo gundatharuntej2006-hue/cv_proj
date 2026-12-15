@@ -154,6 +154,7 @@ def result(run_dir: Path, *, checkpoint: Path | None = None, lock: bool = False,
     if lock:
         if dry_run or sha_rule is None:
             raise Refused("cannot lock: criterion commit not found (or dry run)")
+        dec.cite_stage2_review(doc, meta)
         doc.update(locked=True, locked_at=today or date.today().isoformat(), git_sha=dec.head_sha(path))
     dec.save(path, doc)
     return doc

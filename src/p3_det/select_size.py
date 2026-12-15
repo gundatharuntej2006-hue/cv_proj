@@ -171,6 +171,7 @@ def compare(run512: Path, run640: Path, *, lock: bool = False, allow_uncommitted
                           "locked, guide-reviewed D21, not the exploratory defaults")
         if sha is None:
             raise Refused("cannot lock: criterion commit not found")
+        dec.cite_stage2_review(doc, r512["meta"], r640["meta"])
         doc.update(locked=True, locked_at=today or date.today().isoformat(), git_sha=dec.head_sha(path))
     dec.save(path, doc)
     return doc, code
