@@ -12,7 +12,9 @@ images (no annotated boxes) enter the rule; TB images are used only to report se
 from __future__ import annotations
 
 import argparse
+import csv
 import json
+import re
 import sys
 from datetime import date
 from pathlib import Path
@@ -21,7 +23,7 @@ import numpy as np
 
 from . import decisions as dec
 from .decisions import Refused
-from .lock_checkpoint import D17_PATH, load_gt
+from .lock_checkpoint import D17_PATH, load_gt, best_epoch, read_sha_file, sha256_file
 from .metrics import detections_from_c10, image_level_lesion_sensitivity, wilson_ci
 
 REPO = dec.REPO
@@ -69,6 +71,60 @@ def lowest_threshold(max_scores, max_share: float = MAX_SHARE) -> tuple[float, i
     return float(g[ok[0]]), int(counts[ok[0]])
 
 
+def _evaluate(run_dir: Path, det_doc: dict) -> dict:
+    gt = load_gt(run_dir)
+    ids = [row["image_id"] for row in det_doc["images"]]
+    if len(ids) != len(gt) or set(ids) != set(gt):
+        raise Refused("Expected exactly one detection row per development image")
+    if det_doc.get("coords") != "full512" or det_doc.get("min_score", FLOOR) > FLOOR:
+        raise Refused("Need full512 detections covering the threshold grid")
+    dets = detections_from_c10(det_doc)
+    for boxes in dets.values():
+        if not np.isfinite(boxes).all() or np.any((boxes[:, 4] < 0) | (boxes[:, 4] > 1)):
+            raise Refused("Invalid detection values")
+    non_tb = sorted(i for i, g in gt.items() if not g.is_tb)
+    maxima = [float(dets[i][:, 4].max()) if i in dets and len(dets[i]) else 0.0 for i in non_tb]
+    t, n_hit = lowest_threshold(maxima)
+    lo, hi = wilson_ci(n_hit, len(non_tb))
+    sens = image_level_lesion_sensitivity(dets, gt, t)
+    return {
+        "conf_threshold": t,
+        "rule": {"max_share_non_tb_with_box": MAX_SHARE, "comparison": "score >= t", "grid_step": STEP,
+                 "grid_floor": FLOOR},
+        "non_tb_share_with_box": {"value": round(n_hit / len(non_tb), 5), "ci_low": round(lo, 5),
+                                  "ci_high": round(hi, 5), "ci_method": "wilson", "n_non_tb_images": len(non_tb),
+                                  "n_with_box": n_hit},
+        "tb_image_level_lesion_sensitivity": {k: (round(v, 5) if isinstance(v, float) else v)
+                                              for k, v in sens.as_dict().items()},
+    }
+
+
+def _checkpoint_digest(run_dir: Path) -> str:
+    digest = read_sha_file(run_dir / "checkpoints_sha256.txt").get("ckpt_best.pt")
+    checkpoint = run_dir / "ckpt_best.pt"
+    if not re.fullmatch(r"[0-9a-f]{64}", digest or "") or (checkpoint.exists() and sha256_file(checkpoint) != digest):
+        raise Refused("Missing or mismatched checkpoint digest")
+    return digest
+
+
+def preview(run_dir: Path) -> dict:
+    """Evaluate a candidate run without reading or changing any decision."""
+    meta = json.loads((run_dir / "run_meta.json").read_text())
+    dec.refuse_preprocessing_ablation(meta)
+    with (run_dir / "train_log.csv").open(newline="") as stream:
+        rows = list(csv.DictReader(stream))
+    if [int(row["epoch"]) for row in rows] != list(range(meta["config"]["schedule"]["epochs"])):
+        raise Refused("Incomplete training log")
+    epoch, ap = best_epoch(rows)
+    det = json.loads((run_dir / "dev_detections_best.json").read_text())
+    if det["epoch"] != epoch or det.get("input_size", meta["input_size"]) != meta["input_size"]:
+        raise Refused("Detections do not match the best epoch or input size")
+    digest = _checkpoint_digest(run_dir)
+    return {"status": "preview", "epoch": epoch, "dev_ap50": ap, "input_size": meta["input_size"],
+            "checkpoint_sha256": digest, "verified_from_file": (run_dir / "ckpt_best.pt").is_file(),
+            **_evaluate(run_dir, det)}
+
+
 def result(run_dir: Path, *, lock: bool = False, dry_run: bool = False, path: Path = D18_PATH,
            d17_path: Path = D17_PATH, today: str | None = None, reviewed_by: str = "") -> dict:
     doc = dec.load_for_result(path, CRITERION)
@@ -90,22 +146,13 @@ def result(run_dir: Path, *, lock: bool = False, dry_run: bool = False, path: Pa
         if det_doc.get("epoch") != d17["value"]["epoch"]:
             raise Refused(f"detections are from epoch {det_doc.get('epoch')}, D17 chose {d17['value']['epoch']}")
 
-    gt = load_gt(run_dir)
-    dets = detections_from_c10(det_doc)
-    non_tb = sorted(i for i, g in gt.items() if not g.is_tb)
-    maxima = [float(dets[i][:, 4].max()) if i in dets and len(dets[i]) else 0.0 for i in non_tb]
-    t, n_hit = lowest_threshold(maxima)
-    lo, hi = wilson_ci(n_hit, len(non_tb))
-    sens = image_level_lesion_sensitivity(dets, gt, t)
+        if _checkpoint_digest(run_dir) != d17["value"]["checkpoint"]["sha256"]:
+            raise Refused("Checkpoint digest differs from locked D17")
+
+    metrics = _evaluate(run_dir, det_doc)
+    t = metrics["conf_threshold"]
     doc["value"] = {
-        "conf_threshold": t,
-        "rule": {"max_share_non_tb_with_box": MAX_SHARE, "comparison": "score >= t", "grid_step": STEP,
-                 "grid_floor": FLOOR},
-        "non_tb_share_with_box": {"value": round(n_hit / len(non_tb), 5), "ci_low": round(lo, 5),
-                                  "ci_high": round(hi, 5), "ci_method": "wilson", "n_non_tb_images": len(non_tb),
-                                  "n_with_box": n_hit},
-        "tb_image_level_lesion_sensitivity": {k: (round(v, 5) if isinstance(v, float) else v)
-                                              for k, v in sens.as_dict().items()},
+        **metrics,
         "detector": {"d17_epoch": det_doc.get("epoch"), "run_dir": run_dir.name,
                      "checkpoint_sha256": (d17.get("value") or {}).get("checkpoint", {}).get("sha256")},
         "criterion_commit": sha_rule,
@@ -148,16 +195,20 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("criterion")
+    sub.add_parser("preview", help="read-only candidate evaluation").add_argument("--run", required=True, type=Path)
     r = sub.add_parser("result")
     r.add_argument("--run", required=True, type=Path)
     r.add_argument("--lock", action="store_true")
     r.add_argument("--reviewed-by", default="", help="Name of the person who reviewed the evidence for this lock")
-    r.add_argument("--dry-run", action="store_true", help="skip commit/D17 checks; never locks")
+    r.add_argument("--dry-run", action="store_true", help="writes an unlocked result without D17 checks; use preview for read-only evaluation")
     g = sub.add_parser("ack-guide", help="record the guide's approval (only after it happened)")
     g.add_argument("--date", required=True)
     g.add_argument("--note", required=True)
     a = ap.parse_args(argv)
     try:
+        if a.cmd == "preview":
+            print(json.dumps(preview(a.run), indent=2, allow_nan=False))
+            return 0
         if a.cmd == "criterion":
             dec.write_criterion(D18_PATH, criterion_template())
             print(f"wrote {D18_PATH.relative_to(REPO)}; commit it BEFORE running `result`")
@@ -167,7 +218,7 @@ def main(argv=None) -> int:
             print("guide_ack recorded")
             return 0
         doc = result(a.run, lock=a.lock, dry_run=a.dry_run, reviewed_by=a.reviewed_by)
-    except Refused as e:
+    except (Refused, OSError, KeyError, ValueError) as e:
         print(f"REFUSED: {e}", file=sys.stderr)
         return 2
     v = doc["value"]

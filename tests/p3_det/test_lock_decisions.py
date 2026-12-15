@@ -311,3 +311,23 @@ def test_verify_order_works_in_a_deep_directory(tmp_path):
     _git(deep, "commit", "-q", "-m", "rule")
     ok, report = dec.verify_order(p)
     assert ok and dec.criterion_commit(p, d18.CRITERION), report
+
+
+def test_d18_read_only_preview(env, capsys):
+    run = env["run"]
+    assert d18.main(["preview", "--run", str(run)]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["conf_threshold"] == 0.501 and result["verified_from_file"]
+    assert not env["d18"].exists()
+    (run / "ckpt_best.pt").write_bytes(b"wrong")
+    with pytest.raises(dec.Refused, match="digest"):
+        d18.preview(run)
+
+
+def test_d18_incomplete_predictions(env):
+    p = env["run"] / "dev_detections_best.json"
+    data = json.loads(p.read_text())
+    data["images"].pop()
+    p.write_text(json.dumps(data))
+    with pytest.raises(dec.Refused, match="one detection row"):
+        d18.preview(env["run"])

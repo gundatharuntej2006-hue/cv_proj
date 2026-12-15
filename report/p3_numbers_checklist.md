@@ -1,7 +1,7 @@
 # P3 report sections: number checklist (for P4's review)
 
 Every number in report/p3_detector.md, p3_explainability.md, p3_operations.md and p3_limitations.md, with its
-source. "Design" = a fixed setting or rule. Status updated 2026-12-04.
+source. "Design" = a fixed setting or rule. Detector and regional checks updated 2026-12-15.
 
 ## Numbers present now
 
@@ -15,7 +15,7 @@ source. "Design" = a fixed setting or rule. Status updated 2026-12-04.
 | 36 latent, 7 combined | official validation split (internal test = half of it) | docs/methodology.md §1.1 table, §1.2 |
 | 512 × 512 | TBX11K image size | docs/methodology.md §7 |
 | seed 0 | training seed (both sizes) | src/p3_det/configs/dfine_512.yaml, dfine_640.yaml |
-| batch 16, 75 epochs, pause after 60 | Candidate common training schedule | [T4 feasibility and schedule](../docs/p3_dfine_feasibility.md) |
+| batch 16, 35 epochs | Stage 2 finals for both sizes | [Team schedule](../docs/team_decisions_2026-12-11.md) |
 | 8.60 GB (512), 11.75 GB (640) | Timed synthetic T4 peak reserved memory at batch 16 | [T4 feasibility](../docs/p3_dfine_feasibility.md) |
 | epoch 6, resume 7, finish 19 | Kaggle CPU recovery result | [Kaggle runbook](../docs/p3_kaggle_runbook.md) |
 | margin 0.10, CLAHE off | provisional preprocessing | src/p3_det/data/config.py |
@@ -33,7 +33,14 @@ source. "Design" = a fixed setting or rule. Status updated 2026-12-04.
 | 100 images + 3 warm-up | E6 protocol (design) | src/p3_ops/latency.py |
 | ≤ 500 ms | detector-only latency target | README.md P3-08 row |
 
-## Still TBD (results that do not exist yet)
+## Reported results awaiting formal records
+
+Atul's Stage 2 handoff reports final AP50 of 0.7331 (512) and 0.7249 (640), paired
+difference -0.008 (95% CI -0.086 to +0.065), and epoch 24 at 0.7568 for 512.
+See [detector report](p3_detector.md) for provenance and outstanding details.
+The [regional head check](p3_explainability.md) uses synthetic features only.
+
+## Evidence still required
 
 | Item | Waiting on |
 |---|---|
