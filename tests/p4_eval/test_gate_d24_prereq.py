@@ -152,6 +152,43 @@ def test_empty_data_used_is_refused(tmp_path):
         check_all_decisions(write_decisions(tmp_path, {"D03": d03}))
 
 
+@pytest.mark.parametrize("case", [
+    "full-image", "selected crop", "approved crop", "unlocked D24", "missing D24",
+    "mixed data use", "fabricated ranges", "missing reason", "wrong status",
+])
+def test_d03_unused_requires_explicit_record_and_locked_no_crop_d24(tmp_path, case):
+    d03 = record("D03")
+    d03.update(data_used=["none"], value={
+        "status": "not_used_in_v1", "ranges": None, "reason": "v1 uses full images",
+    })
+    d24 = record("D24")
+    baseline, crop = d24["value"]["approved_arms"]
+    if case != "selected crop":
+        d24["value"].update(baseline, approved_arms=[baseline, {**baseline, "clahe": True}])
+    if case == "approved crop":
+        d24["value"]["approved_arms"].append(crop)
+    if case == "unlocked D24":
+        d24["locked"] = False
+    if case == "mixed data use":
+        d03["data_used"].append("development")
+    if case == "fabricated ranges":
+        d03["value"]["ranges"] = {"area": [0.1, 0.9]}
+    if case == "missing reason":
+        del d03["value"]["reason"]
+    if case == "wrong status":
+        d03["value"]["status"] = "fitted"
+
+    dec_dir = write_decisions(tmp_path, {"D03": d03, "D24": None if case == "missing D24" else d24})
+    if case == "full-image":
+        assert check_all_decisions(dec_dir)["D03"].data_used == ["none"]
+    else:
+        message = "requires a locked D24 with only full-image arms" if case in (
+            "selected crop", "approved crop", "unlocked D24", "missing D24",
+        ) else "requires data_used"
+        with pytest.raises(GateValidationError, match=f"D03 no-crop record {message}"):
+            check_all_decisions(dec_dir)
+
+
 # --------------------------------------------------------------------------- D14 registry
 def test_d14_placeholder_hashes_are_invalid(tmp_path):
     d14 = record("D14")
