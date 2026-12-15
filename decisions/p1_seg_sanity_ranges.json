@@ -19,10 +19,10 @@
     "src/p3_det/configs/kaggle_plan.json"
   ],
   "data_used": ["none"],
-  "reviewed_by": "",
+  "reviewed_by": "p3",
   "guide_ack": false,
-  "locked": false,
-  "locked_at": null,
-  "git_sha": null,
-  "note": "No data was read for this record, so data_used is none. p4_eval.gate currently allows only development for D03 (ALLOWED_DATA_USED), so this record fails that one check until P4 adds none for D03; writing development here would claim a data use that did not happen. The old placeholder ranges (0.12-0.45, 2 components) and the evidence artifacts/p1/seg_review.csv were never produced from data and are removed."
+  "locked": true,
+  "locked_at": "2026-12-15",
+  "git_sha": "c8ff008674789ee06187bd0a0f6a25c9b207c297",
+  "note": "No data was read for this record, so data_used is none. p4_eval.gate currently allows only development for D03 (ALLOWED_DATA_USED), so this record fails that one check until P4 adds none for D03; writing development here would claim a data use that did not happen. The old placeholder ranges (0.12-0.45, 2 components) and the evidence artifacts/p1/seg_review.csv were never produced from data and are removed. Reviewed and approved by P3 (Ritika) at c8ff008; approval relayed by Atul (P2), 2026-12-15. P4's gate change 74a21d7 (Kunal) allows data_used none for D03 when status is not_used_in_v1 and D24 is locked with full-image arms only."
 }

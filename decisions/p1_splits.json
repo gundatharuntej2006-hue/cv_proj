@@ -42,10 +42,10 @@
     "docs/team_decisions_2026-12-11.md"
   ],
   "data_used": ["none"],
-  "reviewed_by": "",
+  "reviewed_by": "p3",
   "guide_ack": true,
-  "locked": false,
-  "locked_at": null,
-  "git_sha": null,
-  "note": "C01 v1 keeps the v0 assignment (same seed and stratification; C01 v1 proposal P1, accepted by all four on 2026-12-05). The only changes from v0 are the 77 P1-07 exclusions recorded in D02; no image moved between splits. The split was built from labels and official split membership only, so data_used is none. The C01 CSV and its change list hold image IDs and stay on the P1 machine and in the handoff extract; their SHA-256 values are in the build report. The build report records git_worktree_dirty: true because the one-line $n fix to scripts/p1_after_review.ps1 was applied locally before the run; Atul committed the same fix as 497294e. The handoff extract's C01 (66506f59..., train and development rows only) is the cut that P2 and P3 trained on, not a different split."
+  "locked": true,
+  "locked_at": "2026-12-15",
+  "git_sha": "c8ff008674789ee06187bd0a0f6a25c9b207c297",
+  "note": "C01 v1 keeps the v0 assignment (same seed and stratification; C01 v1 proposal P1, accepted by all four on 2026-12-05). The only changes from v0 are the 77 P1-07 exclusions recorded in D02; no image moved between splits. The split was built from labels and official split membership only, so data_used is none. The C01 CSV and its change list hold image IDs and stay on the P1 machine and in the handoff extract; their SHA-256 values are in the build report. The build report records git_worktree_dirty: true because the one-line $n fix to scripts/p1_after_review.ps1 was applied locally before the run; Atul committed the same fix as 497294e. The handoff extract's C01 (66506f59..., train and development rows only) is the cut that P2 and P3 trained on, not a different split. Reviewed and approved by P3 (Ritika) at c8ff008; approval relayed by Atul (P2), 2026-12-15."
 }

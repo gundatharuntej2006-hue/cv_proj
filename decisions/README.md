@@ -12,11 +12,11 @@ Generated from the JSON files by `scripts/p4_decisions_index.py`; `tests/test_p4
 <!-- BEGIN GENERATED: scripts/p4_decisions_index.py -->
 | ID | File | Owner | Title | data_used | locked | git_sha | reviewed_by |
 |---|---|---|---|---|---|---|---|
-| **D01** | `p1_splits.json` | P1 | Dataset Splits & Stratification | none | unlocked | none | pending |
-| **D02** | `p1_dedup_resolution.json` | P1 | Cross-Split Near-Duplicate Resolution | images_only_all_splits | unlocked | none | pending |
-| **D03** | `p1_seg_sanity_ranges.json` | P1 | Lung Segmentation Sanity Ranges | none | unlocked | none | pending |
-| **D04** | `p1_external_source.json` | P1 | External Cohort Data Sources | none | unlocked | none | pending |
-| **D05** | `p1_licences.json` | P1 | Data and Ingest Licences | none | unlocked | none | pending |
+| **D01** | `p1_splits.json` | P1 | Dataset Splits & Stratification | none | LOCKED | `c8ff00867478` | p3 |
+| **D02** | `p1_dedup_resolution.json` | P1 | Cross-Split Near-Duplicate Resolution | images_only_all_splits | LOCKED | `c8ff00867478` | p3 |
+| **D03** | `p1_seg_sanity_ranges.json` | P1 | Lung Segmentation Sanity Ranges | none | LOCKED | `c8ff00867478` | p3 |
+| **D04** | `p1_external_source.json` | P1 | External Cohort Data Sources | none | LOCKED | `c8ff00867478` | p3 |
+| **D05** | `p1_licences.json` | P1 | Data and Ingest Licences | none | LOCKED | `c8ff00867478` | p3 |
 | **D06** | `p2_dedup_tau.json` | P2 | Near-duplicate cosine threshold for the split freeze (handshake H1) | images_only_all_splits | unlocked | none | pending |
 | **D07** | `p2_quality_rules.json` | P2 | Image-quality rejection rules for the gate (R2 gate, quality half) | none | unlocked | none | pending |
 | **D08** | `p2_clahe.json` | P2 | CLAHE Preprocessing On/Off | train, development | LOCKED | `ddc34f85d748` | p3 |

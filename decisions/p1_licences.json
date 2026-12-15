@@ -33,10 +33,10 @@
     "docs/p1_datasets.md"
   ],
   "data_used": ["none"],
-  "reviewed_by": "",
+  "reviewed_by": "p3",
   "guide_ack": false,
-  "locked": false,
-  "locked_at": null,
-  "git_sha": null,
-  "note": "Supersedes docs/p1_d05_licences_DRAFT.json. The previous git_sha 5cf3dd93 was never a review and is cleared; the reviewer sets git_sha to the commit they approve. Deviation from the preregistered criterion, stated here: TBX11K could not be verified as CC BY 4.0 because its sources conflict, so the stricter CC BY-NC-SA reading is used. The PSPNet weights were downloaded on 2026-12-12, after the maintainer's reply but before this record (evidence 2026-12-14, section 3)."
+  "locked": true,
+  "locked_at": "2026-12-15",
+  "git_sha": "c8ff008674789ee06187bd0a0f6a25c9b207c297",
+  "note": "Supersedes docs/p1_d05_licences_DRAFT.json. The previous git_sha 5cf3dd93 was never a review and is cleared; the reviewer sets git_sha to the commit they approve. Deviation from the preregistered criterion, stated here: TBX11K could not be verified as CC BY 4.0 because its sources conflict, so the stricter CC BY-NC-SA reading is used. The PSPNet weights were downloaded on 2026-12-12, after the maintainer's reply but before this record (evidence 2026-12-14, section 3). Reviewed and approved by P3 (Ritika) at c8ff008; approval relayed by Atul (P2), 2026-12-15."
 }

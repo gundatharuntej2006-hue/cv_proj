@@ -34,10 +34,10 @@
     "scripts/p1_conservative_ledgers.py"
   ],
   "data_used": ["images_only_all_splits"],
-  "reviewed_by": "",
+  "reviewed_by": "p3",
   "guide_ack": false,
-  "locked": false,
-  "locked_at": null,
-  "git_sha": null,
-  "note": "Deviation from the preregistered criterion, stated here: the criterion says every candidate pair is reviewed. On 2026-12-11 all four agreed to build C01 v1 without waiting for the visual review, so no pair was visually reviewed. All 77 pairs touching development, calibration or internal_test were excluded by rule (scripts/p1_conservative_ledgers.py); their ledger rows keep visual_review_status NOT_STARTED and a comment saying they were not reviewed. The 77 is therefore an upper bound on true duplicates among them. The cost is a smaller evaluation set, and the report says so. A later batch review can measure how many exclusions were real duplicates, but it cannot bring excluded evaluation images back. data_used is images_only_all_splits because the candidate pairs come from the C17 image-embedding search over all splits (D06); no labels or outcomes were used. The ledgers and change list hold image IDs and stay on the P1 machine; their SHA-256 values are above and in the build report. The earlier value n_duplicates_removed: 14 predates C17 v1 and is replaced."
+  "locked": true,
+  "locked_at": "2026-12-15",
+  "git_sha": "c8ff008674789ee06187bd0a0f6a25c9b207c297",
+  "note": "Deviation from the preregistered criterion, stated here: the criterion says every candidate pair is reviewed. On 2026-12-11 all four agreed to build C01 v1 without waiting for the visual review, so no pair was visually reviewed. All 77 pairs touching development, calibration or internal_test were excluded by rule (scripts/p1_conservative_ledgers.py); their ledger rows keep visual_review_status NOT_STARTED and a comment saying they were not reviewed. The 77 is therefore an upper bound on true duplicates among them. The cost is a smaller evaluation set, and the report says so. A later batch review can measure how many exclusions were real duplicates, but it cannot bring excluded evaluation images back. data_used is images_only_all_splits because the candidate pairs come from the C17 image-embedding search over all splits (D06); no labels or outcomes were used. The ledgers and change list hold image IDs and stay on the P1 machine; their SHA-256 values are above and in the build report. The earlier value n_duplicates_removed: 14 predates C17 v1 and is replaced. Reviewed and approved by P3 (Ritika) at c8ff008; approval relayed by Atul (P2), 2026-12-15."
 }

@@ -30,10 +30,10 @@
     "docs/p1_datasets.md"
   ],
   "data_used": ["none"],
-  "reviewed_by": "",
+  "reviewed_by": "p3",
   "guide_ack": false,
-  "locked": false,
-  "locked_at": null,
-  "git_sha": null,
-  "note": "C02 was built from file names and PNG headers only (orig_h, orig_w); no pixels were decoded, so data_used is none. The C02 CSV and the download checksum list stay out of git (data/ is ignored); their SHA-256 values are above and in the validation report. P1's copies are fresh downloads from the public NLM bucket, separate from P2's earlier copies. The exposure statement is P2's report, not checked by P1 (docs/p1_datasets.md section 4); how the external results are framed is P4's call."
+  "locked": true,
+  "locked_at": "2026-12-15",
+  "git_sha": "c8ff008674789ee06187bd0a0f6a25c9b207c297",
+  "note": "C02 was built from file names and PNG headers only (orig_h, orig_w); no pixels were decoded, so data_used is none. The C02 CSV and the download checksum list stay out of git (data/ is ignored); their SHA-256 values are above and in the validation report. P1's copies are fresh downloads from the public NLM bucket, separate from P2's earlier copies. The exposure statement is P2's report, not checked by P1 (docs/p1_datasets.md section 4); how the external results are framed is P4's call. Reviewed and approved by P3 (Ritika) at c8ff008; approval relayed by Atul (P2), 2026-12-15."
 }
