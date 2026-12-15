@@ -45,7 +45,7 @@ C16_SCHEMA = "schemas/c16_decision.schema.json"
 ALLOWED_DATA_USED = {
     "D01": ["none"],
     "D02": ["images_only_all_splits"],
-    "D03": ["development"],
+    "D03": ["development", "none"],
     "D04": ["none"],
     "D05": ["none"],
     "D06": ["images_only_all_splits"],
@@ -158,6 +158,29 @@ def d24_d21_errors(d24: DecisionRecord, d21: DecisionRecord) -> List[str]:
     return [f"value.d21_settings.{k} is {settings.get(k)!r} but D21 value.{d21_key} is "
             f"{d21_value.get(d21_key)!r}"
             for k, d21_key in D24_D21_KEYS if settings.get(k) != d21_value.get(d21_key)]
+
+
+def d03_no_crop_errors(d03: DecisionRecord, d24: Optional[DecisionRecord]) -> List[str]:
+    """Allow an unused D03 only for a locked, entirely full-image D24 study."""
+    unused = d03.value.get("status") == "not_used_in_v1"
+    if "none" not in d03.data_used and not unused:
+        return []
+
+    errors = []
+    reason = d03.value.get("reason")
+    if (d03.data_used != ["none"] or not unused
+            or "ranges" not in d03.value or d03.value["ranges"] is not None
+            or not isinstance(reason, str) or not reason.strip()):
+        errors.append("D03 no-crop record requires data_used=['none'], status='not_used_in_v1', "
+                      "null ranges and a reason")
+
+    settings = d24.value if d24 is not None else {}
+    arms = settings.get("approved_arms")
+    if (d24 is None or not d24.locked or settings.get("view") != "full"
+            or not isinstance(arms, list) or not arms
+            or any(not isinstance(arm, dict) or arm.get("view") != "full" for arm in arms)):
+        errors.append("D03 no-crop record requires a locked D24 with only full-image arms")
+    return errors
 
 
 def _registry_entries(evidence_root: Path, rec: DecisionRecord) -> Dict[str, dict]:
@@ -290,6 +313,8 @@ def check_all_decisions(dec_dir: Optional[Path] = None) -> Dict[str, DecisionRec
         if rec is not None:
             decisions[d_id] = rec
 
+    if "D03" in decisions:
+        invalid += d03_no_crop_errors(decisions["D03"], decisions.get("D24"))
     if "D21" in decisions and "D24" in decisions:
         invalid += [f"D24 {msg}" for msg in d24_d21_errors(decisions["D24"], decisions["D21"])]
     if missing:
