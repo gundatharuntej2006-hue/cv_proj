@@ -14,7 +14,7 @@ Generated from the JSON files by `scripts/p4_decisions_index.py`; `tests/test_p4
 |---|---|---|---|---|---|---|---|
 | **D01** | `p1_splits.json` | P1 | Dataset Splits & Stratification | none | unlocked | none | pending |
 | **D02** | `p1_dedup_resolution.json` | P1 | Cross-Split Near-Duplicate Resolution | images_only_all_splits | unlocked | none | pending |
-| **D03** | `p1_seg_sanity_ranges.json` | P1 | Lung Segmentation Sanity Ranges | development | unlocked | none | pending |
+| **D03** | `p1_seg_sanity_ranges.json` | P1 | Lung Segmentation Sanity Ranges | none | unlocked | none | pending |
 | **D04** | `p1_external_source.json` | P1 | External Cohort Data Sources | none | unlocked | none | pending |
 | **D05** | `p1_licences.json` | P1 | Data and Ingest Licences | none | unlocked | none | pending |
 | **D06** | `p2_dedup_tau.json` | P2 | Near-duplicate cosine threshold for the split freeze (handshake H1) | images_only_all_splits | unlocked | none | pending |
