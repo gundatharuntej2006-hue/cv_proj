@@ -90,11 +90,11 @@
  "data_used": [
   "images_only_all_splits"
  ],
- "reviewed_by": "",
+ "reviewed_by": "p3",
  "guide_ack": false,
- "locked": false,
- "locked_at": null,
- "git_sha": null,
+ "locked": true,
+ "locked_at": "2026-12-15",
+ "git_sha": "e0c876598ed767e77fc7743e3540f7412a5274b7",
  "note": "tau = 0.95 (>=) is the value the pre-registered rule gives on both runs; it was not chosen from the output. Proposed evidence basis: C17 v1 on C01 v0. The 12,278-image sweep is kept as provisional history. P1-07 outcome (D02): no pair was visually reviewed. By the team's conservative-exclusion decision (docs/team_decisions_2026-12-11.md), all 77 of the 160 candidate pairs (72 cross-split + 88 within-split) that touch development, calibration or internal_test were excluded by rule in C01 v1, and the 83 train-only pairs are pending for C01 v1.1. See docs/p2_duplicate_finding.md for the byte-identical TBX11K copies.",
  "sequencing_note": "H1 in docs/work_plan.txt says P2 locks tau in D06 before computing C17. What happened: the pre-registered rule (preregistered_at 2026-10-05) and tau = 0.95 were committed in 236a229 (2026-11-01) and are unchanged in 8013b42; C17 v1 ran on 2026-11-19 and read tau from that record (sidecar: tau_source D06, d06_locked false). tau was therefore fixed in git before C17 was computed, but D06 was not formally locked, because the team kept D06 unlocked until P1-07 review and guide acknowledgement. The lock is a later, separate change; C17 v1 is not rerun for it."
 }

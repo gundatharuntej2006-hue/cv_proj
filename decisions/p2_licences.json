@@ -129,10 +129,10 @@
  "data_used": [
   "none"
  ],
- "reviewed_by": "",
+ "reviewed_by": "p3",
  "guide_ack": false,
- "locked": false,
- "locked_at": null,
- "git_sha": null,
+ "locked": true,
+ "locked_at": "2026-12-15",
+ "git_sha": "e0c876598ed767e77fc7743e3540f7412a5274b7",
  "note": "OOD register added 2026-10-06: tooling done, no source cleared yet. RAD-DINO is MIT-licensed, verified from the model card and the LICENSE file in the model repository, so there is no academic-use restriction on the backbone. The system is still presented as decision support only, for clinical reasons rather than licence reasons. PSPNet lung masks: Apache-2.0 per D05, kept by team decision; the unconfirmed training data is a limitation (value.lung_segmentation)."
 }
