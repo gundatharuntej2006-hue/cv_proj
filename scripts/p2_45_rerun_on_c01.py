@@ -101,7 +101,7 @@ def global_emb(emb_dir):
 
 
 def plan(splits, c01_sha, out, boot, skip_sweep, cache_root=ROOT, extra_caches=(), fusion_from=FUSION,
-         exposure=None, d13=True, margin=None):
+         exposure=None, d13=True, margin=None, imbalance="logit_adjusted"):
     """All paths are absolute: the steps run with cwd=ROOT, so a relative path would mean
     something different there than here. `exposure` is a dict of p2_47 inputs, or None to skip."""
     root = Path(cache_root).resolve()
@@ -128,7 +128,7 @@ def plan(splits, c01_sha, out, boot, skip_sweep, cache_root=ROOT, extra_caches=(
     fusion = ["--fusion-from", str(Path(fusion_from).resolve())] if fusion_from else ["--no-fusion"]
     steps.append(("bundle_v2", [PY, str(ROOT / "scripts/p2_37_build_bundle_v2.py"), "--splits", splits,
                                 "--c01-sha256", c01_sha, "--out", str(out / "bundle_v2_regional")]
-                  + cache_args + fusion))
+                  + cache_args + fusion + ["--imbalance", imbalance]))
     steps.append(("c08_development", [PY, str(ROOT / "scripts/p2_44_export_c08_v2.py"),
                                       "--bundle", str(out / "bundle_v2_regional"), "--splits", splits,
                                       "--c01-sha256", c01_sha, "--out", str(out / "c08_development.parquet"),
@@ -183,6 +183,8 @@ def main(argv=None):
     ap.add_argument("--exposure-events", default=str(EVENTS))
     ap.add_argument("--human-exposure", default=None, help="image_id,who,what CSV kept outside the repo")
     ap.add_argument("--exposure-fail-if", action="append", default=[], metavar="SPLIT")
+    ap.add_argument("--imbalance", choices=("logit_adjusted", "weighted_sampler"), default="logit_adjusted",
+                    help="class-imbalance method for the bundle head (D10); default: %(default)s")
     ap.add_argument("--dry-run", action="store_true", help="print the steps and exit")
     a = ap.parse_args(argv)
 
@@ -197,7 +199,7 @@ def main(argv=None):
         "provisional_sha256": a.provisional_sha256, "seal": a.seal, "seal_split": a.seal_split,
         "events": a.exposure_events, "human": a.human_exposure, "fail_if": a.exposure_fail_if}
     steps = plan(splits, c01_sha, out, a.boot, a.skip_sweep, a.cache_root, a.extra_cache,
-                 None if a.no_fusion else a.fusion_from, exposure, not a.skip_d13, a.d13_margin)
+                 None if a.no_fusion else a.fusion_from, exposure, not a.skip_d13, a.d13_margin, a.imbalance)
     if a.dry_run:
         for name, cmd in steps:
             print("%-16s %s" % (name, " ".join(cmd)))

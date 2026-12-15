@@ -97,6 +97,8 @@ def main(argv=None):
     fu.add_argument("--fusion-from", help="fusion.json (or a bundle dir) to copy into the new bundle")
     fu.add_argument("--no-fusion", action="store_true", help="write the bundle without a fusion block")
     ap.add_argument("--fusion-sha256", default=None, help="stop if --fusion-from's hash differs")
+    ap.add_argument("--imbalance", choices=("logit_adjusted", "weighted_sampler"), default="logit_adjusted",
+                    help="class-imbalance method passed to p2_32 train (D10); default: %(default)s")
     args = ap.parse_args(argv)
     out = Path(args.out)
     if out.resolve() == SERVED.resolve():
@@ -140,11 +142,16 @@ def main(argv=None):
 
     Ws, bs, devs = [], [], []
     for sd in SEEDS:
-        W, b, best = S.train(Xtr, ytr, Xdv, ydv, "max", sd)
+        W, b, best = S.train(Xtr, ytr, Xdv, ydv, "max", sd, imbalance=args.imbalance)
         Ws.append(W); bs.append(b); devs.append(best)
         print("  seed %2d dev AUC %.4f" % (sd, best))
     W = np.stack(Ws).astype(np.float32)          # [5,1,768]
     b = np.stack(bs).astype(np.float32)          # [5,1]
+    # A balanced sampler trains as if half the images were TB. Add back the train log prior odds
+    # (Saerens et al. 2002) so the logits keep the training prior; uses train counts only, and
+    # leaves every ranking metric (AUC, sensitivity at a threshold quantile) unchanged.
+    prior_shift = float(np.log(ytr.mean() / (1 - ytr.mean()))) if args.imbalance == "weighted_sampler" else 0.0
+    b = (b + prior_shift).astype(np.float32)
     p_dev = np.mean([S.score(Xdv, W[i], b[i], "max") for i in range(len(SEEDS))], 0)
     dev_auc = float(SEL.auc(ydv, p_dev))
     thr70 = float(np.quantile(p_dev[ydv == 0], 0.70))
@@ -173,6 +180,9 @@ def main(argv=None):
         "features": "512px lungs-masked -> 518 -> 37x37 patches -> 12x12 adaptive-avg regions, L2 per region",
         "training_rows": {"split": "train", "n": int(len(ytr)), "positives": int(ytr.sum()),
                           "categories": list(TB) + ["healthy"], "sick_non_tb_excluded": True},
+        "training_recipe": {"imbalance_method": args.imbalance, "max_epochs": 120,
+                            "early_stopping": "development AUC", "patience": 15,
+                            "prior_shift_added_to_bias": round(prior_shift, 6)},
         "dev_auc": round(dev_auc, 4), "dev_auc_per_seed": [round(x, 4) for x in devs],
         "thresholds": {"logit_at_spec_0.70": round(thr70, 4), "logit_at_spec_0.90": round(thr90, 4),
                        "fitted_on": "TBX11K development (%d) - never Vietnam, never calibration" % len(ydv)},

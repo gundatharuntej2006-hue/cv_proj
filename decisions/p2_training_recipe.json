@@ -5,11 +5,12 @@
   "criterion_preregistered": "Weighted sampler vs logit-adjusted loss evaluated by development AUC with early stopping",
   "preregistered_at": "2026-10-05",
   "candidates": ["weighted_sampler", "logit_adjusted_loss"],
-  "value": {"imbalance_method": "weighted_sampler", "max_epochs": 200, "early_stopping": "development AUC, patience 20"},
-  "evidence": ["artifacts/p2/cls/imbalance_eval.csv"],
+  "value": {"imbalance_method": "weighted_sampler", "max_epochs": 120, "early_stopping": "development AUC, patience 15", "prior_correction": "train log prior odds added to the bias"},
+  "evidence": ["artifacts/p2/cls/imbalance_eval.csv", "artifacts/p2/cls/imbalance_eval.csv.json", "scripts/p2_49_d10_imbalance_eval.py", "artifacts/p2/c01_v1_rerun_ws/bundle_v2_regional/bundle.json"],
   "data_used": ["train", "development"],
   "reviewed_by": "",
   "guide_ack": false,
   "locked": false,
-  "git_sha": null
+  "git_sha": null,
+  "note": "Both methods were trained on the same C01 v1 data as the served classifier (train TB + healthy, 3239 rows, 539 TB; development 642, 60 TB), same features, same five seeds, max 120 epochs, early stopping on development AUC with patience 15. Seed-mean development AUC: weighted sampler 0.94545, logit-adjusted loss 0.93823, so the weighted sampler is kept. The served classifier is rebuilt with it (artifacts/p2/c01_v1_rerun_ws, head 2a9fe30b..., D14). A balanced sampler trains as if half the images were TB, so the train log prior odds (log(539/2700)) are added to the bias after training (Saerens et al. 2002); this uses train counts only and changes no ranking metric. Calibration is worse than the logit-adjusted head (development NLL after D22 0.2236 vs 0.1988), reported as a limitation. The draft's 200 epochs with patience 20 was replaced by the 120/15 schedule the served classifier already used."
 }

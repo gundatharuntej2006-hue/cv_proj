@@ -25,7 +25,7 @@ Generated from the JSON files by `scripts/p4_decisions_index.py`; `tests/test_p4
 | **D11** | `p2_head.json` | P2 | Primary Classification Head Selection | train, development | LOCKED | `ddc34f85d748` | p3 |
 | **D12** | `p2_effnet_baseline.json` | P2 | EfficientNet-B3 Baseline Weights | train, development | LOCKED | `ddc34f85d748` | p3 |
 | **D13** | `p2_ood_gate.json` | P2 | kNN OOD gate: threshold rule (R2 gate, OOD half) | train, development | LOCKED | `ddc34f85d748` | p3 |
-| **D14** | `p2_model_registry.json` | P2 | Frozen Model Registry Weights | none | LOCKED | `ddc34f85d748` | p3 |
+| **D14** | `p2_model_registry.json` | P2 | Frozen Model Registry Weights | none | unlocked | none | pending |
 | **D15** | `p2_licences.json` | P2 | Model licences and pinned revisions (classification side) | none | unlocked | none | pending |
 | **D16** | `p3_det_input_size.json` | P3 | Detector input size (512 vs 640) | train, development | unlocked | none | pending |
 | **D17** | `p3_det_checkpoint.json` | P3 | Detector training length / checkpoint | train, development | unlocked | none | pending |
@@ -33,7 +33,7 @@ Generated from the JSON files by `scripts/p4_decisions_index.py`; `tests/test_p4
 | **D19** | `p3_gradcam_config.json` | P3 | Grad-CAM configuration (target layer, reshape rule, target class, crop->512 mapping) | development | unlocked | none | pending |
 | **D20** | `p3_licences.json` | P3 | Third-party licences: D-FINE, pytorch-grad-cam, RT-DETRv2 (extension) | none | unlocked | none | pending |
 | **D21** | `p4_analysis_plan.json` | P4 | Statistical Analysis Protocol and Governance Plan | none | LOCKED | `3fe5d3973e5e` | p4 |
-| **D22** | `p4_temperature.json` | P4 | Temperature Scaling Parameter | development | LOCKED | `ddc34f85d748` | p3 |
+| **D22** | `p4_temperature.json` | P4 | Temperature Scaling Parameter | development | unlocked | none | pending |
 | **D23** | `p4_triage_thresholds.json` | P4 | Triage Decision Thresholds | calibration | unlocked | none | pending |
 | **D24** | `p3_detector_preprocessing.json` | P3 | Detector preprocessing at 512 | train, development | LOCKED | `30cb80f88584` | p1 |
 <!-- END GENERATED -->
