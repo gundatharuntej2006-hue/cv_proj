@@ -1,0 +1,86 @@
+{
+  "512": {
+    "run_dir": "dfine_s_512_full_clahe0",
+    "input_size": 512,
+    "seed": 0,
+    "schedule_hash": "sha256:9dac43fb579e165a484fe22c09bca48ad0230d8269a032655b1d536b7c5b2ecd",
+    "repo_git_sha": "cd25af98873e998a0f624e36ceb238c4ce2f58a4",
+    "r7_approval_ref": "30cb80f885844d9262dc776a2d659aa45ed6059e",
+    "preprocessing": {
+      "margin": null,
+      "clahe": false,
+      "provisional": false
+    },
+    "train_data": {
+      "split": "train",
+      "input_size": 512,
+      "margin": null,
+      "clahe": false,
+      "provisional": false,
+      "augment": true,
+      "seed": 0,
+      "n": 5939,
+      "fallback_full": 0,
+      "negatives": 5400,
+      "positives": 539,
+      "skipped_label_withheld": 1
+    },
+    "manifest_sha256": "d639a6556b9c1c3f353612418017d7be8e4a57658933aefe7ea0b3a51d1b2144",
+    "verified_manifest_entries": 11,
+    "private_file_sha256": {
+      "best.json": "1eed363578d0b55bcd0869616cd37124e059efab50d8f5f363cd93b12f2fe6d6",
+      "checkpoints_sha256.txt": "31f84fcdc106ecad441c2e17ec169ee1bb0f4d85ddeb90693f27ddaa885d08a1",
+      "ckpt_best.pt": "1f40c31c5e31ea6b6f762032f8b64d5ba6dc69a128772e8d0798172986d5b8ba",
+      "dev_detections_best.json": "d4b55bbe5f3c90c0742632ab99839f2ccbef1cabe716a15823c39226d81d0745",
+      "dev_detections_last.json": "064bc026358041b066f7244772a6e9e0be74132de1d33f8a4e0069e754db3a1a",
+      "dev_ground_truth.json": "09079f3d2d33f34a3d1c0360174818a00602aa17dce9f28a45365bfd42d597d4",
+      "run_meta.json": "d63a39c7919928407201df7b3c35db8b4ef098f64e29f1532678c9a4fdec21bd",
+      "train_log.csv": "85a94ac43a2a67336bb3c4f9ab34922db74b99dd9d5e14b74a63dc506f6a9b90"
+    },
+    "initial_weights_sha256": "48a6c8cc43eb57186843f752e2e8461ddd3326e0d3c575e71e6e960844683e89",
+    "epoch_seconds_sum": 7465.2,
+    "peak_mem_gb": 7.709,
+    "epochs": 35,
+    "final_dev_ap50": 0.73307
+  },
+  "640": {
+    "run_dir": "dfine_s_640_full_clahe0",
+    "input_size": 640,
+    "seed": 0,
+    "schedule_hash": "sha256:9dac43fb579e165a484fe22c09bca48ad0230d8269a032655b1d536b7c5b2ecd",
+    "repo_git_sha": "cd25af98873e998a0f624e36ceb238c4ce2f58a4",
+    "r7_approval_ref": "e885465",
+    "preprocessing": {
+      "margin": null,
+      "clahe": false,
+      "provisional": false
+    },
+    "train_data": {
+      "split": "train",
+      "input_size": 640,
+      "margin": null,
+      "clahe": false,
+      "provisional": false,
+      "augment": true,
+      "seed": 0,
+      "n": 5939,
+      "fallback_full": 0,
+      "negatives": 5400,
+      "positives": 539,
+      "skipped_label_withheld": 1
+    },
+    "manifest_sha256": "a1609fbdfaa95e93bde2484f02a338c78dc2fe8985d8e188d09e67f1ce148215",
+    "verified_manifest_entries": 11,
+    "private_file_sha256": {
+      "dev_detections_last.json": "650db03164efa7cf71cdb08317570027fa6c665192035508fb85c92a2a778849",
+      "dev_ground_truth.json": "09079f3d2d33f34a3d1c0360174818a00602aa17dce9f28a45365bfd42d597d4",
+      "run_meta.json": "ae995bef034e1665d5703bf852a5e2aa5f363721acd4282e64c203b75dc4ee00",
+      "train_log.csv": "fa73d005bf1f67797a9a48c38168ab0cec89ca08cb4a7bcd2cee147eeb79eb66"
+    },
+    "initial_weights_sha256": "48a6c8cc43eb57186843f752e2e8461ddd3326e0d3c575e71e6e960844683e89",
+    "epoch_seconds_sum": 10011.8,
+    "peak_mem_gb": 11.255,
+    "epochs": 35,
+    "final_dev_ap50": 0.72492
+  }
+}

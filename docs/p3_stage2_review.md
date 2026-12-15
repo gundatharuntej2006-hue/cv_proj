@@ -28,3 +28,9 @@ Part B had all 35 log rows and all 11 manifest entries matched. Recomputed final
 0.72492268 on 642 development images. The SHA-256 of the Part B handoff manifest was
 `a1609fbdfaa95e93bde2484f02a338c78dc2fe8985d8e188d09e67f1ce148215`.
 Private checkpoints, detections and image-level annotations stay outside Git.
+
+Part C also passed all 11 manifest checks. The final 512 AP50 was 0.73307254.
+The best checkpoint file matched SHA-256
+`1f40c31c5e31ea6b6f762032f8b64d5ba6dc69a128772e8d0798172986d5b8ba`.
+The [aggregate handoff](../artifacts/p3/det/stage2_handoff.json) records the private
+file digests, R7 references, training counts and timing for reproducibility.

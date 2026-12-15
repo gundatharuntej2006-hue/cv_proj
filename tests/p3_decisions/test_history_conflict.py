@@ -98,9 +98,10 @@ def test_stage2_lock_cites_review_only_for_approved_commit(decision_id):
     assert doc["evidence"] == ["run"] and "reviewed_by" not in doc
     doc["value"]["criterion_commit"] = d.STAGE2_RULE
     runs = [{"input_size": size, "r7_approval_ref": ref, "repo_git_sha": d.STAGE2_RULE,
-             "config": {"schedule": {"epochs": 35}}} for size, ref in [(512, "30cb80f"), (640, "e885465")]]
+             "config": {"schedule": {"epochs": 35}}} for size, ref in [(512, "30cb80f885844d9262dc776a2d659aa45ed6059e"), (640, "e885465")]]
     with pytest.raises(d.Refused):
         d.cite_stage2_review(doc, runs[1])
     d.cite_stage2_review(doc, *runs[:2 if decision_id == "D16" else 1])
     assert doc["reviewed_by"] == "p4"
-    assert doc["evidence"] == ["run", "docs/team_decisions_2026-12-11.md", "docs/p3_stage2_review.md"]
+    assert doc["evidence"] == ["run", "docs/team_decisions_2026-12-11.md", "docs/p3_stage2_review.md",
+                              "artifacts/p3/det/stage2_handoff.json"]

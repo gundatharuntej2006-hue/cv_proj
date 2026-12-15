@@ -168,12 +168,20 @@ def cite_stage2_review(doc: dict, *runs: dict) -> None:
     """Attach the confirmed review only to locks under the exact approved registration."""
     if doc["value"].get("criterion_commit") == STAGE2_RULE and doc["decision_id"] in ("D16", "D17"):
         expected = {512: "30cb80f", 640: "e885465"} if doc["decision_id"] == "D16" else {512: "30cb80f"}
-        if ({m["input_size"]: m.get("r7_approval_ref") for m in runs} != expected
+        # Part C records the full Git ID and Part B the seven-character abbreviation.
+        full_refs = {512: "30cb80f885844d9262dc776a2d659aa45ed6059e",
+                     640: "e885465422e29902636f9c45786db5b2629e143a"}
+        if ({m["input_size"] for m in runs} != set(expected)
+                or any(m.get("r7_approval_ref") not in (expected[m["input_size"]], full_refs[m["input_size"]])
+                       for m in runs)
                 or any(m.get("repo_git_sha") != STAGE2_RULE or m["config"]["schedule"]["epochs"] != 35
                        for m in runs)):
             raise Refused("Stage 2 inputs differ from the reviewed code, R7 references or schedule")
         doc["reviewed_by"] = "p4"
-        doc["evidence"].extend(["docs/team_decisions_2026-12-11.md", "docs/p3_stage2_review.md"])
+        # Private run files are attested by digest in the published handoff summary.
+        doc["evidence"] = [ref for ref in doc["evidence"] if not ref.startswith("artifacts/p3/det/runs/")]
+        doc["evidence"].extend(["docs/team_decisions_2026-12-11.md", "docs/p3_stage2_review.md",
+                                "artifacts/p3/det/stage2_handoff.json"])
 
 
 def criterion_commit(path: Path, criterion: str) -> str | None:
