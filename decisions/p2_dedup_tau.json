@@ -65,12 +65,10 @@
  },
  "why_full_image_not_crop": "A lung crop discards the borders, collimation edges and burned-in markers that make two scans of the same patient distinguishable from one file stored twice, which is exactly the signal this search needs.",
  "evidence": [
-  "artifacts/p2/dedup/near_dup_candidates_v1.csv",
   "artifacts/p2/dedup/near_dup_candidates_v1.csv.json",
   "artifacts/p2/dedup/near_dup_candidates_v1.run.log",
-  "artifacts/p2/dedup/within_split_pairs_v1.csv",
   "artifacts/p2/dedup/near_dup_candidates_v1.verify.txt",
-  "artifacts/p2/dedup/provisional_near_dup_official_v0.csv"
+  "artifacts/p2/dedup/provisional_near_dup_official_v0.csv.json"
  ],
  "evidence_sha256": {
   "artifacts/p2/dedup/near_dup_candidates_v1.csv": "f5fa60b872e94fe1abf529d50911703d0644dd2bf2aab2a9214618f1a21476f6",
@@ -81,6 +79,14 @@
   "artifacts/p2/dedup/provisional_near_dup_official_v0.csv": "0a0d8c18a8aab16a62e8bb27f60397c3750ca023e2a421ee94db1faa72762120"
  },
  "evidence_sha256_note": "SHA-256 of each evidence file as stored in git. The five C17 v1 files are stored byte-for-byte (.gitattributes -text). provisional_near_dup_official_v0.csv is hashed as the committed LF blob; a Windows CRLF working copy hashes differently.",
+ "private_evidence": {
+  "files": [
+   "artifacts/p2/dedup/near_dup_candidates_v1.csv",
+   "artifacts/p2/dedup/within_split_pairs_v1.csv",
+   "artifacts/p2/dedup/provisional_near_dup_official_v0.csv"
+  ],
+  "why": "these list image IDs, so under R-7 they are not in the repository; P1 holds them and the hashes in evidence_sha256 pin them. The in-repo evidence above holds the counts and summaries."
+ },
  "data_used": [
   "images_only_all_splits"
  ],

@@ -47,11 +47,11 @@
  "data_used": [
   "development"
  ],
- "reviewed_by": "",
+ "reviewed_by": "p3",
  "guide_ack": false,
- "locked": false,
- "locked_at": null,
- "git_sha": null,
+ "locked": true,
+ "locked_at": "2026-12-15",
+ "git_sha": "91d3e9736ba15eafb9c2e33d1f373bb9537fbc52",
  "note": "Built and tested 2026-10-06 against synthetic degradations: black, white, under-exposed, over-exposed and 60%-cropped images are each rejected with the correct reason, mild degradations and clean images pass, and every threshold is verified to sit in a genuine gap between the clean and degraded distributions. Confirmed once on C01 v1 development (642 images, C04 v1 img512): 0 rejected (95% CI 0 to 0.59%), within the 1% limit; thresholds unchanged. The rules supersede the placeholder thresholds in the Week 1 R2 gate stub.",
  "candidates": [
   "per-statistic thresholds at the midpoint of the clean/degraded gap (synthetic sweep)",

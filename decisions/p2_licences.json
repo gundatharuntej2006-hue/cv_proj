@@ -115,9 +115,11 @@
    "action": "handed to P1 in Downloads/P2_handoff_for_C01/README_handoff.md"
   },
   "lung_segmentation": {
-   "model": "TorchXRayVision PSPNet lung segmentation (used by the served classifier to mask regions to the lungs, src/p2_cls/pipeline_v2.py)",
-   "licence": "OPEN QUESTION: the weights' licence is unresolved (team issue #205); the detector avoids these weights for the same reason",
-   "status": "team decision pending: keep and report as a limitation, or replace the masks"
+   "model": "TorchXRayVision PSPNet lung segmentation (used by the served classifier to mask regions to the lungs, src/p2_cls/pipeline_v2.py; not used by the detector, D24)",
+   "licence": "Apache-2.0: maintainer's written answer on TorchXRayVision issue #205 and the ChestX-Det-Dataset LICENSE, as recorded by P1 in D05 (weights SHA-256 019b167e...)",
+   "attribution": "cite TorchXRayVision (Cohen et al.) and ChestX-Det (Lian et al.)",
+   "open_point": "which data trained the checkpoint is unconfirmed (D05); reported as a limitation",
+   "status": "Team decision, all four members: keep the PSPNet masks (option A); not replaced"
   }
  },
  "evidence": [
@@ -132,5 +134,5 @@
  "locked": false,
  "locked_at": null,
  "git_sha": null,
- "note": "OOD register added 2026-10-06: tooling done, no source cleared yet. RAD-DINO is MIT-licensed, verified from the model card and the LICENSE file in the model repository, so there is no academic-use restriction on the backbone. The system is still presented as decision support only, for clinical reasons rather than licence reasons. PSPNet lung-mask licence recorded as open (value.lung_segmentation)."
+ "note": "OOD register added 2026-10-06: tooling done, no source cleared yet. RAD-DINO is MIT-licensed, verified from the model card and the LICENSE file in the model repository, so there is no academic-use restriction on the backbone. The system is still presented as decision support only, for clinical reasons rather than licence reasons. PSPNet lung masks: Apache-2.0 per D05, kept by team decision; the unconfirmed training data is a limitation (value.lung_segmentation)."
 }
