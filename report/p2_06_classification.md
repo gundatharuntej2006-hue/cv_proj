@@ -1,5 +1,7 @@
 # §6 Classification
 
+> **Final numbers:** §5 (`p2_05_final_system.md`) has the served model and every locked P2 decision on the frozen split C01 v1. The provisional-split figures in this section are kept as the research history; where they disagree with §5, §5 is current.
+
 *Owner: Person 2. Every number cites its artifact. All results are on the **provisional**
 split (Person 1's C01 pending) and the **development** split; `internal_test` has not been
 read — see §12 and `docs/p2_sealed_scoring.md`.*

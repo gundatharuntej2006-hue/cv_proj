@@ -1,5 +1,7 @@
 # Abstract, Introduction and Literature Review
 
+> **Final numbers:** §5 (`p2_05_final_system.md`) has the served model and every locked P2 decision on the frozen split C01 v1. The provisional-split figures in this section are kept as the research history; where they disagree with §5, §5 is current.
+
 *Owner: Person 2 (assigned §abstract, §introduction, §literature, §conclusion). Numbers are
 provisional pending the frozen split; every figure cites an artifact.*
 
