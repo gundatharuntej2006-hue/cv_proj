@@ -190,3 +190,29 @@ def test_locked_records_are_read(configured, decisions, tmp_path):
     result = TriagePipelineOrchestrator(**kwargs).process_file(path)
     assert (result.triage.t_lower, result.triage.t_upper) == (0.3, 0.7)
     assert result.classifier.temperature == 2.0 and result.triage.category_final == "REFER"
+
+
+DET_NAMES = [name for _, name in api.DETECTOR_RECORDS]
+
+
+@pytest.mark.parametrize("lock_d18", [False, True])
+def test_detector_is_wired_only_when_d16_to_d18_pass(configured, decisions, lock_d18):
+    from p3_det import api as r3_det
+    d = decisions.root / "decisions"
+    for name in DET_NAMES:
+        (d / name).write_text((get_decisions_dir() / name).read_text(encoding="utf-8"), encoding="utf-8")
+    lock_record(decisions.root, DET_NAMES[0])
+    lock_record(decisions.root, DET_NAMES[1])
+    if lock_d18:
+        record = json.loads((d / DET_NAMES[2]).read_text(encoding="utf-8"))
+        record["evidence"] = ["artifacts/p3/det/d18_fixture.json"]
+        (d / DET_NAMES[2]).write_text(json.dumps(record), encoding="utf-8")
+        lock_record(decisions.root, DET_NAMES[2], conf_threshold=0.011)
+    kwargs = api.configured_providers()
+    if not lock_d18:
+        assert "r3_det_module" not in kwargs and "r3_detector_input_provider" not in kwargs
+        return
+    assert kwargs["r3_det_module"] is r3_det
+    img = np.zeros((512, 512), np.uint8)
+    out, crop = kwargs["r3_detector_input_provider"](img)   # D24: full image, CLAHE off
+    assert out is img and crop == [0, 0, 512, 512]

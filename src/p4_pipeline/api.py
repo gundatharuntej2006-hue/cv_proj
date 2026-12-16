@@ -7,8 +7,11 @@ Providers come from the environment. With both variables set, ``run_case`` uses 
     TB_P2_GATE_BUNDLE_SHA256   expected SHA-256 of that bundle.json
     TB_P2_GATE_BANK_SHA256     expected SHA-256 of that bank.npz
 
-R1 is p1_data.api. No R3 detector or explanation is wired (D16-D18 are not locked), so cases
-carry no detector block. Temperature (D22) and triage thresholds (D23) are read from the decision
+R1 is p1_data.api. The R3 detector (p3_det.api) is wired only when D16, D17 and D18 all pass the
+sealed gate's record checks; until then cases carry no detector block. p3_det.api reads the D17
+checkpoint and run_meta.json from its own locations (TB_DET_CHECKPOINT, TB_DET_RUNS_DIR) and checks
+the checkpoint's SHA-256 against D17; if it cannot load, the case gets no detector block. No R3
+explanation is wired. Temperature (D22) and triage thresholds (D23) are read from the decision
 records and used only when the record passes the sealed gate's own checks (locked, reviewed,
 real git_sha, evidence on disk): until D22 passes no temperature scaling is applied (T = 1.0),
 and until both pass cases get no triage block (a score, no category).
@@ -41,6 +44,23 @@ def _locked_value(d_id: str, name: str) -> dict | None:
     return rec.value if rec is not None and not errors else None
 
 
+DETECTOR_RECORDS = (("D16", "p3_det_input_size.json"), ("D17", "p3_det_checkpoint.json"),
+                    ("D18", "p3_det_conf_threshold.json"))
+
+
+def _detector_providers() -> dict:
+    """R3 detector arguments when D16-D18 all pass the gate's checks, otherwise none."""
+    try:
+        if any(_locked_value(d_id, name) is None for d_id, name in DETECTOR_RECORDS):
+            return {}
+    except FileNotFoundError:
+        return {}
+    from p3_det import api as r3_det
+    from p3_det.integration_v2 import make_input_provider
+    # D24 is full image, CLAHE off, so the provider needs no segmenter bundle.
+    return {"r3_det_module": r3_det, "r3_detector_input_provider": make_input_provider(None)}
+
+
 def configured_providers() -> dict:
     """Orchestrator arguments from the environment; empty (fail closed) when not configured."""
     cls_bundle = os.environ.get("TB_P2_BUNDLE_V2")
@@ -63,6 +83,7 @@ def configured_providers() -> dict:
         "temperature": d22["temperature"] if d22 is not None else 1.0,
         "t_lower": d23["t_lower"] if thresholds else None,
         "t_upper": d23["t_upper"] if thresholds else None,
+        **_detector_providers(),
     }
 
 
