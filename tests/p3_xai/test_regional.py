@@ -158,7 +158,7 @@ def test_regional_export_writes_reportable_summary_with_locked_d21(tmp_path, mon
         return read_settings(decision)
     monkeypatch.setattr(stats, "approved_bootstrap_settings", settings)
     monkeypatch.setattr(export_c11, "approved_bootstrap_settings", settings)
-    with pytest.raises(RuntimeError, match="placeholder git_sha"):
+    with pytest.raises(RuntimeError, match="invalid git_sha"):
         regional.export_development(tmp_path, "v2", None, tmp_path / "c11")
     record["git_sha"] = "a" * 40
     decision.write_text(json.dumps(record), encoding="utf-8")

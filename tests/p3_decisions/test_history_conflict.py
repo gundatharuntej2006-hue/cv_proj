@@ -47,6 +47,32 @@ def test_stage2_registration_preserves_legacy_history_and_checks_the_new_rule(tm
     assert not d.verify_order(path)[0]
 
 
+def test_d18_boundary_is_exclusive_and_does_not_apply_to_d19(tmp_path, monkeypatch):
+    path = tmp_path / "decisions/p3_det_conf_threshold.json"
+    monkeypatch.setattr(d, "REPO", tmp_path)
+    old = d.Commit("old", "old", "scaffold", "old", True, True)
+    rule = d.Commit("b9585216a9d311e42915922be345d0655c845a39", "", "", "rule", False, False)
+    result = d.Commit("result", "", "", "rule", True, False)
+    active = [rule, result]
+    monkeypatch.setattr(d, "_rel_in_repo", lambda p: (tmp_path, p.relative_to(tmp_path).as_posix()))
+
+    def history(p, *, since=None):
+        if since is None:
+            return [old, *active]
+        assert p == path and since == "e7ba134e13f2e233d70f758a5e6288045f38499f"
+        return active
+
+    monkeypatch.setattr(d, "history", history)
+    valid, report = d.verify_order(path)
+    assert valid and report.count("[legacy]") == 1
+    assert d.criterion_commit(path, "rule") == rule.sha
+    assert not d.verify_order(path.with_name("p3_gradcam_config.json"))[0]
+    for invalid in ([], [result], [old, rule], [rule, old],
+                    [rule, d.Commit("later", "", "", None, False, False)]):
+        active[:] = invalid
+        assert not d.verify_order(path)[0]
+
+
 def test_final_training_and_preflight_require_a_detector_protocol(tmp_path, monkeypatch, capsys):
     from p3_det.train import run as training
     from p3_ops import preflight
@@ -57,7 +83,7 @@ def test_final_training_and_preflight_require_a_detector_protocol(tmp_path, monk
                 "reviewed_by": "p4", "locked_at": "2026-11-19", "evidence": ["result.csv"]}
     path = decision_dir / "p2_clahe.json"
     path.write_text(json.dumps(decision))
-    assert "placeholder git_sha" in d.reviewed_lock_problem(path)
+    assert "invalid git_sha" in d.reviewed_lock_problem(path)
     path.write_text(json.dumps({**decision, "git_sha": "a" * 40}))
     assert d.reviewed_lock_problem(path) is None
     (decision_dir / "p2_crop_margin.json").write_text(

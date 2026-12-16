@@ -29,7 +29,7 @@ def test_runtime_refuses_placeholder_d18_and_requires_matching_guide_ack(tmp_pat
               "reviewed_by": "p4", "guide_ack": True, "git_sha": "c0ffee1",
               "evidence": ["development.json"], "locked_at": "2026-12-03"}
     path.write_text(json.dumps(record), encoding="utf-8")
-    with pytest.raises(RuntimeError, match="placeholder git_sha"):
+    with pytest.raises(RuntimeError, match="invalid git_sha"):
         _read(path, allow_unlocked=False)
     record["git_sha"] = "a" * 40
     path.write_text(json.dumps(record), encoding="utf-8")

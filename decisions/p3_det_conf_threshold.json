@@ -7,8 +7,47 @@
   "candidates": [
     "0.010..1.000 step 0.001"
   ],
-  "value": {},
-  "evidence": [],
+  "limitation": "At 0.011, the detector returned 45, 172 and 97 boxes on three of six public non-TBX11K X-rays. No retuning was performed.",
+  "value": {
+    "conf_threshold": 0.011,
+    "rule": {
+      "max_share_non_tb_with_box": 0.05,
+      "comparison": "score >= t",
+      "grid_step": 0.001,
+      "grid_floor": 0.01
+    },
+    "non_tb_share_with_box": {
+      "value": 0.04811,
+      "ci_low": 0.03349,
+      "ci_high": 0.06865,
+      "ci_method": "wilson",
+      "n_non_tb_images": 582,
+      "n_with_box": 28
+    },
+    "tb_image_level_lesion_sensitivity": {
+      "name": "image_level_lesion_sensitivity",
+      "value": 1.0,
+      "ci_low": 0.93983,
+      "ci_high": 1.0,
+      "n_images": 642,
+      "n_tb_images": 60,
+      "n_non_tb_images": 582,
+      "n_boxes": 99,
+      "ci_method": "wilson",
+      "note": "60/60 TB images hit at conf >= 0.011"
+    },
+    "detector": {
+      "d17_epoch": 24,
+      "run_dir": "dfine_s_512_full_clahe0",
+      "checkpoint_sha256": "1f40c31c5e31ea6b6f762032f8b64d5ba6dc69a128772e8d0798172986d5b8ba"
+    },
+    "criterion_commit": "b9585216a9d311e42915922be345d0655c845a39"
+  },
+  "evidence": [
+    "decisions/p3_det_checkpoint.json",
+    "artifacts/p3/det/stage2_handoff.json",
+    "docs/p3_decision_history_conflict.md"
+  ],
   "data_used": [
     "development"
   ],

@@ -160,6 +160,14 @@ def result(run_dir: Path, *, lock: bool = False, dry_run: bool = False, path: Pa
     }
     doc["evidence"] = [dec.repo_rel(run_dir / "dev_detections_best.json"),
                        dec.repo_rel(run_dir / "dev_ground_truth.json"), dec.repo_rel(d17_path)]
+    if sha_rule == dec.D18_RULE and not dry_run:
+        handoff = "artifacts/p3/det/stage2_handoff.json"
+        hashes = json.loads((REPO / handoff).read_text())["512"]["private_file_sha256"]
+        for name in ("run_meta.json", "dev_detections_best.json", "dev_ground_truth.json",
+                     "checkpoints_sha256.txt", "ckpt_best.pt"):
+            if not (run_dir / name).is_file() or sha256_file(run_dir / name) != hashes[name]:
+                raise Refused(f"{name} differs from the verified Stage 2 handoff")
+        doc["evidence"] = [dec.repo_rel(d17_path), handoff, "docs/p3_decision_history_conflict.md"]
     if lock:
         if dry_run or sha_rule is None:
             raise Refused("cannot lock: rule commit not found (or dry run)")

@@ -15,10 +15,10 @@ and verified_from_file is false. Compare the output with the [Stage 2 handoff](.
 The preview prints aggregate results only and leaves decisions untouched. The existing
 result --dry-run command writes an unlocked decision and still checks registration history.
 
-The formal result requires locked D17. The D18 history check also sees the old scaffold
-at 675e052. The criterion is unchanged from b958521 through cd25af9. P4 must confirm the
-D18 boundary before recording. After review, obtain guide acknowledgement of the measured
-threshold and identify the actual reviewer before locking.
+P4 confirmed the [D18 boundary](p3_decision_history_conflict.md#d18-history-review).
+The formal result checks locked D17 and the published 512 px file hashes.
+Record the guide's actual acknowledgement of 0.011 with `ack-guide` before
+locking with the same run and the named reviewer.
 
 ## D19 head and development checks
 
