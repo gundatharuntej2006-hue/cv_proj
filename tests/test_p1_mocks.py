@@ -59,6 +59,7 @@ def test_committed_mocks_equal_a_fresh_generation(fresh):
 def test_no_extra_files_under_mock_data(fresh):
     _out, written = fresh
     on_disk = {p.relative_to(MOCK).as_posix() for p in (MOCK / "data").rglob("*") if p.is_file()}
+    on_disk.discard("data/splits/ood_heldout_v1.csv")   # P2's C03 mock (scripts/p2_02_make_mocks.py)
     assert on_disk == set(written)
 
 
