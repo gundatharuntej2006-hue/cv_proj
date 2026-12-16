@@ -183,3 +183,20 @@ def test_regional_export_writes_reportable_summary_with_locked_d21(tmp_path, mon
     assert summary["bootstrap"] == {"B": 30, "seed": 42, "source": "D21"}
     assert summary["c11_sha256"] == hashlib.sha256(table.read_bytes()).hexdigest()
     assert summary["models"]["v2"]["pointing_accuracy"]["value"] == 1
+
+
+def test_head_check_requires_verified_bundle(tmp_path):
+    rng = np.random.default_rng(2)
+    seeds = [17, 29, 43, 61, 79]
+    np.savez(tmp_path / "head.npz", seeds=seeds, W=rng.normal(size=(5, 1, 768)), b=np.zeros((5, 1)))
+    digest = hashlib.sha256((tmp_path / "head.npz").read_bytes()).hexdigest()
+    model = dict(model_id="radino_regional_g12_max_bin", grid=12, aggregator="max",
+                 weight_sha256=digest, seeds=seeds)
+    (tmp_path / "bundle.json").write_text(json.dumps({"model": model}))
+    (tmp_path / "fusion.json").write_text("{}")
+    hashes = {name: hashlib.sha256((tmp_path / name).read_bytes()).hexdigest()
+              for name in regional.PARITY_BUNDLE_FILES}
+    assert regional.check_head(tmp_path, hashes)["finite_nonzero_gradients"]
+    (tmp_path / "head.npz").write_bytes(b"changed")
+    with pytest.raises(ValueError, match="SHA-256"):
+        regional.check_head(tmp_path, hashes)

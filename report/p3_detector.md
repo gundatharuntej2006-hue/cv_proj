@@ -16,66 +16,58 @@ Apache-2.0 [decisions/p3_licences.json].
 
 - **Single class.** All radiologist boxes form one class, `tb_lesion`. The active / latent / combined labels are
   kept only for the stratified analysis (methodology section 7).
-- **Training data.** The training split has about 540 TB images, all with radiologist boxes, out of about 5,940
-  training images [docs/methodology.md, section 1.2]. Non-TB images are included as negatives with no boxes.
-  TB images without boxes ("uncertain TB") are excluded, because they contain disease but have no box to learn
-  from [src/p3_det/data/dataset.py]. Exact counts after deduplication: TBD: waiting on
-  decisions/p1_splits.json (D01) and the run's `train_data` record in run_meta.json.
-- **Input.** D24 will determine whether the detector uses the full frame or a lung crop, and whether CLAHE
-  is applied [docs/p3_detector_preprocessing_protocol.md]. The selected view is resized to the model input
-  size. Training clips boxes to that view. Development AP50 uses all original full-image annotations.
+- **Training data.** Both runs used 5,939 images, including 539 positives and 5,400
+  negatives. One label-withheld row was skipped. The [handoff summary](../artifacts/p3/det/stage2_handoff.json)
+  records the counts for each run.
+- **Input.** [D24](../decisions/p3_detector_preprocessing.json) selected the full image with
+  CLAHE off. Both sizes use the same preprocessing. Development AP50 uses all original boxes
+  in the 512 by 512 image coordinate system.
 - **Augmentation.** Mild scale and shift plus brightness and contrast only. Augmentation never removes a box. No
   flips, because a mirrored chest X-ray is anatomically implausible [src/p3_det/data/augment.py].
 - **Pretrained start.** D-FINE-S starts from the official COCO-only checkpoint, loaded where parameter shapes
   match. The COCO class head does not fit one class and is re-initialised [src/p3_det/configs/dfine_512.yaml].
-  The SHA-256 of the starting weights is recorded in each run's run_meta.json: TBD: waiting on
-  artifacts/p3/det/runs/*/run_meta.json.
+  Both runs used the same [COCO starting weights](../artifacts/p3/det/stage2_handoff.json),
+  SHA-256 `48a6c8cc43eb57186843f752e2e8461ddd3326e0d3c575e71e6e960844683e89`.
 - **Training plan.** Both D-FINE-S input sizes use the same AMP schedule, training seed 0,
-  and batch size 16. The candidate schedule is 75 epochs per size, with a checkpoint pause
-  after 60 completed epochs and a fresh session to finish. The Kaggle jobs need approved real
-  data access and checkpoint storage. [Training schedule](../docs/p3_dfine_feasibility.md#54-candidate-training-schedule-for-p3-06)
+  and batch size 16. Stage 1 used 75 epochs. For Stage 2 the team shortened both schedules
+  to 35 epochs before training, keeping the other settings fixed
+  ([schedule change](../docs/team_decisions_2026-12-11.md), [team agreement](https://github.com/gundatharuntej2006-hue/cv_proj/commit/8486d34)).
 - **Feasibility evidence.** On synthetic inputs, the timed T4 epoch peaked at 8.60 GB for
   the 512 config and 11.75 GB for the 640 config. The separate Kaggle CPU recovery test
-  recovered the epoch 6 checkpoint from Drive and finished at epoch 19. Real training
-  duration, observed memory and run provenance await the detector runs.
-  [T4 evidence](../docs/p3_dfine_feasibility.md) · [Recovery log](../docs/p3_kaggle_runbook.md)
-- **Preprocessing.** The D24 development comparison and the detector results are pending. Both D16 sizes
-  must use the same approved D24 setting and verified C01 v1 release.
+  recovered the epoch 6 checkpoint from Drive and finished at epoch 19.
+- **Measured training costs.** Summed epoch times were 7,465.2 seconds at 512 and
+  10,011.8 seconds at 640. Peak memory was 7.709 GB and 11.255 GB respectively.
+  [Stage 2 logs and hashes](../artifacts/p3/det/stage2_handoff.json)
 
-## Input size: 512 vs 640 (D16)
+## Input size selection (D16)
 
-TBX11K images are 512 × 512 [docs/methodology.md, section 7], so 640 cannot add detail; it only enlarges small lesions relative to the feature
-maps (methodology section 7). The proposed D16 re-registration keeps the following rule
-[docs/p3_detector_preprocessing_protocol.md]:
-- compare development AP at IoU 0.50 at each run's final epoch, using the EMA weights (the moving-average
-  weights D-FINE keeps alongside training);
-- the higher value wins, and an exact tie keeps 512 [decisions/p3_det_input_size.json, criterion].
+P3 reproduced [Atul's comparison](../docs/p3_stage2_review.md) using the final EMA
+weights of both 35-epoch runs. The two runs shared the same schedule and development
+ground truth, with 642 images (60 TB and 582 non-TB) and 99 boxes.
+Part C used R7 reference `30cb80f` and Part B used `e885465`.
 
-| Input size | Development AP50 | 95% CI | n images (TB / non-TB) | n boxes | Source |
-|---|---|---|---|---|---|
-| 512 | TBD | TBD | TBD | TBD | TBD: waiting on decisions/p3_det_input_size.json (D16) |
-| 640 | TBD | TBD | TBD | TBD | TBD: waiting on decisions/p3_det_input_size.json (D16) |
-| 640 − 512 (paired) | TBD | TBD | TBD | | TBD: waiting on artifacts/p3/det/select_size/d16_comparison.json |
+| Final EMA comparison | Development AP50 | 95% CI |
+|---|---:|---:|
+| 512 | 0.73307 | 0.63938 to 0.82576 |
+| 640 | 0.72492 | 0.62304 to 0.82417 |
+| 640 minus 512, paired | -0.00815 | -0.08647 to +0.06532 |
 
-Chosen input size: TBD: waiting on decisions/p3_det_input_size.json (D16).
+[D16](../decisions/p3_det_input_size.json) locked **512 px** by the higher final-epoch
+point estimate. The [paired interval](../artifacts/p3/det/select_size/d16_comparison.json)
+includes zero, so the comparison does not establish superiority.
 
 AP50 is computed as in pycocotools. Our implementation matches pycocotools to within 1e-3 on three test
 fixtures [tests/p3_det/test_det_metrics.py]. It is evaluated in full-image 512 coordinates against the original
 boxes (D21). CIs are percentile bootstrap over images, stratified TB / non-TB [src/p3_det/metrics/stats.py].
 
-The proposed D24 paired study uses 42 as the **base seed**. Under the D21 addendum,
-`p3_detector_preprocessing_v1` derives seed `380664076` from
-`D21:v1|42|p3_detector_preprocessing_v1` and passes the derived seed to NumPy PCG64.
-All candidates use the same canonical resampling CSV. The comparison records its SHA-256,
-and the reviewed study remains pending until D21 is approved.
-[D24 preprocessing protocol](../docs/p3_detector_preprocessing_protocol.md#selection-rule-agreed-with-p4)
-
 ## Checkpoint and confidence threshold (D17, D18)
 
 - **Checkpoint (D17).** The epoch with the highest development AP50; the earliest wins on ties. The checkpoint is
   identified by its SHA-256 [decisions/p3_det_checkpoint.json, criterion].
-  - Chosen epoch, development AP50 with its CI, and checkpoint SHA-256: TBD: waiting on
-    decisions/p3_det_checkpoint.json (D17).
+  - [D17](../decisions/p3_det_checkpoint.json) locked **epoch 24** (zero-based, 25 completed
+    epochs) with development AP50 **0.75678** (95% CI 0.65996 to 0.84629).
+    P3 verified `ckpt_best.pt` against the [checkpoint evidence](../artifacts/p3/det/lock/d17_evidence.json).
+    This maximum was used only for checkpoint selection.
 - **Confidence threshold (D18), pre-registered rule:** "the lowest confidence threshold such that at most 5% of
   development non-TB images have any detection box above it" [decisions/p3_det_conf_threshold.json]. It is searched on a 0.001 grid with `score >= t`
   [decisions/p3_det_conf_threshold.json, criterion]. The guide's acknowledgement is required before locking.

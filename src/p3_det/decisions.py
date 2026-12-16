@@ -25,7 +25,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 PREPROCESSING_ABLATION = "detector_preprocessing_ablation"
-STAGE2_HISTORY_BOUNDARY = "a6fb35862aa82031b6b343f0e6f6d6ad67ab3773"  # D24 lock
+STAGE2_HISTORY_BOUNDARY = "9f05682ff20c50c5bede0d60adf69e85fc3e863d"  # exclusive, D16/D17 only
+STAGE2_RULE = "cd25af98873e998a0f624e36ceb238c4ce2f58a4"
 STAGE2_LEGACY_RULES = {
     "decisions/p3_det_input_size.json": "dbccc8d46010fbaa5cda5a3cda714708309dc1f3",
     "decisions/p3_det_checkpoint.json": "e7ba134e13f2e233d70f758a5e6288045f38499f",
@@ -150,7 +151,7 @@ def history(path: Path, *, since: str | None = None) -> list[Commit]:
 
 
 def _registration_history(path: Path, commits: list[Commit]) -> list[Commit]:
-    # P4 withdrew the legacy scaffold claims. D16/D17 start after the D24 lock.
+    # P4 withdrew the legacy scaffold claims. P4 approved the 35-epoch rule for D16/D17.
     if commits:
         try:
             _, rel = _rel_in_repo(path)
@@ -158,8 +159,29 @@ def _registration_history(path: Path, commits: list[Commit]) -> list[Commit]:
             return commits
         legacy_rule = STAGE2_LEGACY_RULES.get(rel)
         if any(c.sha == legacy_rule for c in commits):
-            return history(path, since=STAGE2_HISTORY_BOUNDARY)
+            active = history(path, since=STAGE2_HISTORY_BOUNDARY)
+            return active if active and active[0].sha == STAGE2_RULE else []
     return commits
+
+
+def cite_stage2_review(doc: dict, *runs: dict) -> None:
+    """Attach the confirmed review only to locks under the exact approved registration."""
+    if doc["value"].get("criterion_commit") == STAGE2_RULE and doc["decision_id"] in ("D16", "D17"):
+        expected = {512: "30cb80f", 640: "e885465"} if doc["decision_id"] == "D16" else {512: "30cb80f"}
+        # Part C records the full Git ID and Part B the seven-character abbreviation.
+        full_refs = {512: "30cb80f885844d9262dc776a2d659aa45ed6059e",
+                     640: "e885465422e29902636f9c45786db5b2629e143a"}
+        if ({m["input_size"] for m in runs} != set(expected)
+                or any(m.get("r7_approval_ref") not in (expected[m["input_size"]], full_refs[m["input_size"]])
+                       for m in runs)
+                or any(m.get("repo_git_sha") != STAGE2_RULE or m["config"]["schedule"]["epochs"] != 35
+                       for m in runs)):
+            raise Refused("Stage 2 inputs differ from the reviewed code, R7 references or schedule")
+        doc["reviewed_by"] = "p4"
+        # Private run files are attested by digest in the published handoff summary.
+        doc["evidence"] = [ref for ref in doc["evidence"] if not ref.startswith("artifacts/p3/det/runs/")]
+        doc["evidence"].extend(["docs/team_decisions_2026-12-11.md", "docs/p3_stage2_review.md",
+                                "artifacts/p3/det/stage2_handoff.json"])
 
 
 def criterion_commit(path: Path, criterion: str) -> str | None:
@@ -184,7 +206,9 @@ def verify_order(path: Path) -> tuple[bool, str]:
     first_result = next((i for i, c in enumerate(h) if c.has_result), None)
     criteria = {c.criterion for c in h if c.criterion}
     if not h:
-        verdict = "FAIL: no revised rule committed after the D24 lock"
+        verdict = "FAIL: expected the registered Stage 2 rule immediately after the approved boundary"
+    elif h[0].sha == STAGE2_RULE and any(not c.criterion for c in h):
+        verdict = "FAIL: missing Stage 2 criterion in active history"
     elif first_rule is None:
         verdict = "FAIL: no commit with the rule alone (rule and result were committed together)"
     elif len(criteria) > 1:

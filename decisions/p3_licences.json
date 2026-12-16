@@ -46,7 +46,7 @@
       "pypi": "grad-cam==1.5.7",
       "licence_file": "grad_cam-1.5.7.tar.gz:grad_cam-1.5.7/LICENSE",
       "licence_sha256": "daaa1016faf5179309e91ba6b7656e0c3c36cdd1695ca1c91f215e668abc7403",
-      "notes": "Copyright (c) 2021 Jacob Gildenblat. Text is identical to LICENSE on GitHub master @ 704393448a7b0c620ee2c2b9597723f1d7f17b3d (that copy has LF line endings, sha256 abbeae4bffb27ab9918e6b16207fe84de38577ac74c61a4a6f91dd20e9a6b7a3). PKG-INFO classifier: MIT License."
+      "notes": "Copyright (c) 2021 Jacob Gildenblat. The archived LICENSE at 704393448a7b0c620ee2c2b9597723f1d7f17b3d has the recorded SHA-256 with LF endings. PKG-INFO classifier: MIT License."
     },
     "rtdetrv2": {
       "accepted": true,

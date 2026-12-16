@@ -4,6 +4,18 @@
 overlap with incomplete annotations. It is **not** proof that an explanation is clinically correct (methodology
 section 10).*
 
+## Reviewed C01 v1 regional head
+
+The [P2 promotion](https://github.com/gundatharuntej2006-hue/cv_proj/commit/8bd46fb)
+provides `radino_regional_g12_max_bin`. We checked all three [bundle digests](../docs/evidence/p3_d19_c01_hashes.json)
+against the promotion record using the committed LF digest for bundle.json.
+On deterministic synthetic patch tokens, the P3 ensemble logit matched the P2 score
+exactly on CPU. The maximum absolute difference across the five seed scores was
+5.96e-7. Gradients reached the patch tokens and were finite and nonzero.
+This isolates the scoring head. Real image preprocessing, encoder parity and heatmap
+quality still need development checks. The bundle retains its provisional flag.
+[Reproduction steps](../docs/p3_dec15_checks.md)
+
 ## Adapting Grad-CAM to a Vision Transformer
 
 The workflow below describes the original CLS classifier protocol. The proposed regional D19

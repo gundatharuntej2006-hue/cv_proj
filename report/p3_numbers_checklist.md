@@ -1,7 +1,7 @@
 # P3 report sections: number checklist (for P4's review)
 
 Every number in report/p3_detector.md, p3_explainability.md, p3_operations.md and p3_limitations.md, with its
-source. "Design" = a fixed setting or rule. Status updated 2026-12-04.
+source. "Design" = a fixed setting or rule. Detector and regional checks updated 2026-12-15.
 
 ## Numbers present now
 
@@ -15,7 +15,7 @@ source. "Design" = a fixed setting or rule. Status updated 2026-12-04.
 | 36 latent, 7 combined | official validation split (internal test = half of it) | docs/methodology.md §1.1 table, §1.2 |
 | 512 × 512 | TBX11K image size | docs/methodology.md §7 |
 | seed 0 | training seed (both sizes) | src/p3_det/configs/dfine_512.yaml, dfine_640.yaml |
-| batch 16, 75 epochs, pause after 60 | Candidate common training schedule | [T4 feasibility and schedule](../docs/p3_dfine_feasibility.md) |
+| batch 16, 35 epochs | Stage 2 finals for both sizes | [Team schedule](../docs/team_decisions_2026-12-11.md) |
 | 8.60 GB (512), 11.75 GB (640) | Timed synthetic T4 peak reserved memory at batch 16 | [T4 feasibility](../docs/p3_dfine_feasibility.md) |
 | epoch 6, resume 7, finish 19 | Kaggle CPU recovery result | [Kaggle runbook](../docs/p3_kaggle_runbook.md) |
 | margin 0.10, CLAHE off | provisional preprocessing | src/p3_det/data/config.py |
@@ -33,16 +33,17 @@ source. "Design" = a fixed setting or rule. Status updated 2026-12-04.
 | 100 images + 3 warm-up | E6 protocol (design) | src/p3_ops/latency.py |
 | ≤ 500 ms | detector-only latency target | README.md P3-08 row |
 
-## Still TBD (results that do not exist yet)
+## Stage 2 results
+
+The [detector report](p3_detector.md) cites the locked [D16](../decisions/p3_det_input_size.json)
+and [D17](../decisions/p3_det_checkpoint.json) results and the
+[training summary](../artifacts/p3/det/stage2_handoff.json).
+The [regional head check](p3_explainability.md) uses synthetic features only.
+
+## Evidence still required
 
 | Item | Waiting on |
 |---|---|
-| Real detector training time and observed peak memory per size | Metrics and logs from the completed detector jobs |
-| Exact training counts after deduplication | decisions/p1_splits.json (D01); runs' run_meta.json |
-| COCO start-weights SHA-256 | artifacts/p3/det/runs/*/run_meta.json |
-| Actual training completion and selected checkpoint epoch | Reviewed config, training logs and decisions/p3_det_checkpoint.json (D17) |
-| AP50 512 / 640 + CIs + n, chosen size, paired difference | decisions/p3_det_input_size.json (D16); artifacts/p3/det/select_size/d16_comparison.json |
-| Chosen epoch, its AP50 + CI, checkpoint SHA | decisions/p3_det_checkpoint.json (D17) |
 | Threshold, non-TB share (Wilson CI), TB sensitivity at threshold | decisions/p3_det_conf_threshold.json (D18, with guide_ack) |
 | Internal-test AP50, image-level sensitivity, FROC @ 1/2/4 FP (+ CIs, n) | artifacts/p4/tables/t12_4_detection.csv (P4, after P3-13) |
 | Subtype-stratified results | artifacts/p4/tables/t12_4_detection_subtype.csv (P4) |

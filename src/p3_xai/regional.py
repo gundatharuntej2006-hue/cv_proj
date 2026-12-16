@@ -206,6 +206,56 @@ def export_development(bundle_path: Path, model_id: str, paths, out_root: Path) 
     return table
 
 
+def check_head(bundle_path: Path, expected_hashes: dict) -> dict:
+    """Compare the reviewed P2 head with P3 on deterministic synthetic patch tokens."""
+    from types import SimpleNamespace
+    from p2_cls.pipeline_v2 import head, load_bundle_v2
+
+    hashes = {name: hashlib.sha256((bundle_path / name).read_bytes()).hexdigest()
+              for name in PARITY_BUNDLE_FILES}
+    if hashes != expected_hashes:
+        raise ValueError("Bundle files differ from the P2 handoff SHA-256 hashes")
+    bundle = load_bundle_v2(bundle_path)
+    model = bundle["meta"]["model"]
+    if (model["model_id"] != "radino_regional_g12_max_bin" or model["grid"] != 12
+            or model["aggregator"] != "max" or model["weight_sha256"] != hashes["head.npz"]):
+        raise ValueError("Unexpected regional model or head digest")
+    with np.load(bundle_path / "head.npz") as z:
+        if z["seeds"].tolist() != model["seeds"] or z["W"].shape != (5, 1, 768):
+            raise ValueError("Unexpected head dimensions or seed order")
+
+    class PatchFixture(nn.Module):
+        config = SimpleNamespace(image_size=518, patch_size=14)
+
+        def __init__(self):
+            super().__init__()
+            self.tokens = nn.Parameter(torch.randn(1, 1370, 768, generator=torch.Generator().manual_seed(42)))
+
+        def forward(self, pixel_values):
+            return SimpleNamespace(last_hidden_state=self.tokens)
+
+    fixture = PatchFixture()
+    adapter = RegionalClassifier(fixture, None, bundle["W"], bundle["b"])
+    x = torch.zeros(1)
+    # Capture exactly the inputs to the linear head to isolate scoring from feature extraction.
+    features = []
+    handle = adapter.head.register_forward_pre_hook(lambda _, args: features.append(args[0].detach().numpy()[0]))
+    logits = adapter.seed_region_logits(x)
+    handle.remove()
+    reference, _, seeds = head(features[0], bundle)
+    score = adapter(x)
+    actual = logits.detach().amax(dim=2).numpy()[0]
+    np.testing.assert_allclose(actual, seeds, rtol=1e-5, atol=1e-5)
+    np.testing.assert_allclose(score.item(), reference, rtol=1e-5, atol=1e-5)
+    score.backward()
+    grad = fixture.tokens.grad
+    if grad is None or not torch.isfinite(grad).all() or not grad.count_nonzero():
+        raise ValueError("Missing, zero or nonfinite patch gradients")
+    return {"check": "synthetic_head_only", "model_id": model["model_id"], "seeds": model["seeds"],
+            "max_seed_error": float(np.max(np.abs(actual - seeds))), "score_error": abs(score.item() - reference),
+            "finite_nonzero_gradients": True, "bundle_sha256": hashes}
+
+
 def development_parity(bundle_path: Path, *, paths=None, limit: int | None = None,
                        expected_hashes: dict | None = None) -> dict:
     """Audit the differentiable target on the C01 development split only."""
@@ -289,11 +339,18 @@ def main(argv=None) -> int:
     parser.add_argument("--bundle-hashes", type=Path,
                         help="P2 handoff JSON mapping bundle.json, head.npz and fusion.json to SHA-256 hashes")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check-head", action="store_true", help="Check head and gradients without C01 images")
     mode.add_argument("--randomisation", action="store_true", help="Run the 20-case D19 development check")
     mode.add_argument("--vram", action="store_true", help="Measure one warmed-up regional Grad-CAM on CUDA")
     mode.add_argument("--export-c11", type=Path, metavar="OUTPUT_ROOT", help="Export with approved regional D19")
     parser.add_argument("--model-id", help="Approved D19 model ID for C11 export")
     args = parser.parse_args(argv)
+    if args.check_head:
+        if not args.bundle_hashes:
+            parser.error("--check-head requires --bundle-hashes")
+        hashes = json.loads(args.bundle_hashes.read_text(encoding="utf-8"))
+        print(json.dumps(check_head(args.bundle, hashes), indent=2, allow_nan=False))
+        return 0
     if args.bundle_hashes and (args.randomisation or args.vram or args.export_c11):
         parser.error("--bundle-hashes applies to score/seed parity")
     paths = DataPaths.default(root=args.data_root, require_release=True)

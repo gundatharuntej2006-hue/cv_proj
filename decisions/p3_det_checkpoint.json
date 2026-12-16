@@ -7,16 +7,51 @@
   "candidates": [
     "every epoch of the D16-chosen run"
   ],
-  "value": {},
-  "evidence": [],
+  "value": {
+    "epoch": 24,
+    "training_length_epochs": 25,
+    "schedule_epochs": 35,
+    "input_size": 512,
+    "run_dir": "dfine_s_512_full_clahe0",
+    "seed": 0,
+    "schedule_hash": "sha256:9dac43fb579e165a484fe22c09bca48ad0230d8269a032655b1d536b7c5b2ecd",
+    "preprocessing": {
+      "margin": null,
+      "clahe": false,
+      "provisional": false
+    },
+    "dev_ap50": {
+      "value": 0.75678,
+      "ci_low": 0.65996,
+      "ci_high": 0.84629,
+      "n_images": 642,
+      "n_tb_images": 60,
+      "n_non_tb_images": 582,
+      "n_boxes": 99
+    },
+    "checkpoint": {
+      "file": "ckpt_best.pt",
+      "sha256": "1f40c31c5e31ea6b6f762032f8b64d5ba6dc69a128772e8d0798172986d5b8ba",
+      "verified_from_file": true,
+      "location": "Approved private checkpoint storage",
+      "inference_weights": "extra['ema']['module'] (EMA)"
+    },
+    "criterion_commit": "cd25af98873e998a0f624e36ceb238c4ce2f58a4"
+  },
+  "evidence": [
+    "artifacts/p3/det/lock/d17_evidence.json",
+    "docs/team_decisions_2026-12-11.md",
+    "docs/p3_stage2_review.md",
+    "artifacts/p3/det/stage2_handoff.json"
+  ],
   "data_used": [
     "train",
     "development"
   ],
-  "reviewed_by": "",
+  "reviewed_by": "p4",
   "guide_ack": false,
-  "locked": false,
-  "locked_at": null,
-  "git_sha": null,
-  "note": "Stage 2 re-registration against D24 lock a6fb35862aa82031b6b343f0e6f6d6ad67ab3773. The previous D08/D09 rule is superseded under the P4 decision history disposition. The criterion was registered before eligible final runs. D21 supplies the confidence interval settings. Stage 2 results and outcome review are pending."
+  "locked": true,
+  "locked_at": "2026-12-15",
+  "git_sha": "1b69571548ea5b3bd84a2a8b45e608193b537584",
+  "note": "Stage 2 re-registration against D24 lock a6fb35862aa82031b6b343f0e6f6d6ad67ab3773. The previous D08/D09 rule is superseded under the P4 decision history disposition. The criterion was registered before eligible final runs. D21 supplies the confidence interval settings. Kunal (P4) confirmed cd25af9 as the 35-epoch rule after exclusive boundary 9f05682. See the pre-run team agreement (8486d34) and Atul's verified handoff in docs/p3_stage2_review.md. Part C used R7 ref 30cb80f and Part B used e885465."
 }

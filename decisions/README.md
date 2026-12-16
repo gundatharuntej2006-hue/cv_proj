@@ -1,7 +1,7 @@
 # Decisions Registry (D01–D24)
 
 **Steward:** Person 4 (`@tb-p4`)  
-**Governance:** Every decision is formally recorded in a versioned JSON file (Schema C16) and must be reviewed with real evidence before locking or evaluating sealed test sets. The legacy locked flags and `c0ffee1` hashes on D01–D05, D08–D12 and D14 were never proof of review; those records are unlocked for re-review, and the gate fails closed until each is reviewed and locked.
+**Governance:** Every decision is formally recorded in a versioned JSON file (Schema C16) and must be reviewed with real evidence before locking or evaluating sealed test sets. The legacy locked flags and `c0ffee1` hashes on this branch are not proof of review; the gate currently fails closed.
 
 ---
 
@@ -27,8 +27,8 @@ Generated from the JSON files by `scripts/p4_decisions_index.py`; `tests/test_p4
 | **D13** | `p2_ood_gate.json` | P2 | kNN OOD gate: threshold rule (R2 gate, OOD half) | train, development | LOCKED | `ddc34f85d748` | p3 |
 | **D14** | `p2_model_registry.json` | P2 | Frozen Model Registry Weights | none | LOCKED | `91d3e9736ba1` | p3 |
 | **D15** | `p2_licences.json` | P2 | Model licences and pinned revisions (classification side) | none | LOCKED | `e0c876598ed7` | p3 |
-| **D16** | `p3_det_input_size.json` | P3 | Detector input size (512 vs 640) | train, development | unlocked | none | pending |
-| **D17** | `p3_det_checkpoint.json` | P3 | Detector training length / checkpoint | train, development | unlocked | none | pending |
+| **D16** | `p3_det_input_size.json` | P3 | Detector input size (512 vs 640) | train, development | LOCKED | `1b69571548ea` | p4 |
+| **D17** | `p3_det_checkpoint.json` | P3 | Detector training length / checkpoint | train, development | LOCKED | `1b69571548ea` | p4 |
 | **D18** | `p3_det_conf_threshold.json` | P3 | Detector confidence threshold | development | unlocked | none | pending |
 | **D19** | `p3_gradcam_config.json` | P3 | Grad-CAM configuration (target layer, reshape rule, target class, crop->512 mapping) | development | unlocked | none | pending |
 | **D20** | `p3_licences.json` | P3 | Third-party licences: D-FINE, pytorch-grad-cam, RT-DETRv2 (extension) | none | unlocked | none | pending |

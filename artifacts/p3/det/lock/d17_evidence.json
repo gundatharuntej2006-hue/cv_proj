@@ -1,0 +1,171 @@
+{
+  "run_dir": "dfine_s_512_full_clahe0",
+  "input_size": 512,
+  "epoch": 24,
+  "ap50_by_epoch": [
+    {
+      "epoch": 0,
+      "dev_ap50": 0.12507
+    },
+    {
+      "epoch": 1,
+      "dev_ap50": 0.54304
+    },
+    {
+      "epoch": 2,
+      "dev_ap50": 0.56717
+    },
+    {
+      "epoch": 3,
+      "dev_ap50": 0.55892
+    },
+    {
+      "epoch": 4,
+      "dev_ap50": 0.66516
+    },
+    {
+      "epoch": 5,
+      "dev_ap50": 0.6345
+    },
+    {
+      "epoch": 6,
+      "dev_ap50": 0.63101
+    },
+    {
+      "epoch": 7,
+      "dev_ap50": 0.67166
+    },
+    {
+      "epoch": 8,
+      "dev_ap50": 0.64031
+    },
+    {
+      "epoch": 9,
+      "dev_ap50": 0.66997
+    },
+    {
+      "epoch": 10,
+      "dev_ap50": 0.69409
+    },
+    {
+      "epoch": 11,
+      "dev_ap50": 0.70208
+    },
+    {
+      "epoch": 12,
+      "dev_ap50": 0.64967
+    },
+    {
+      "epoch": 13,
+      "dev_ap50": 0.69477
+    },
+    {
+      "epoch": 14,
+      "dev_ap50": 0.74594
+    },
+    {
+      "epoch": 15,
+      "dev_ap50": 0.70272
+    },
+    {
+      "epoch": 16,
+      "dev_ap50": 0.69351
+    },
+    {
+      "epoch": 17,
+      "dev_ap50": 0.6981
+    },
+    {
+      "epoch": 18,
+      "dev_ap50": 0.73077
+    },
+    {
+      "epoch": 19,
+      "dev_ap50": 0.74667
+    },
+    {
+      "epoch": 20,
+      "dev_ap50": 0.75503
+    },
+    {
+      "epoch": 21,
+      "dev_ap50": 0.75427
+    },
+    {
+      "epoch": 22,
+      "dev_ap50": 0.75518
+    },
+    {
+      "epoch": 23,
+      "dev_ap50": 0.74717
+    },
+    {
+      "epoch": 24,
+      "dev_ap50": 0.75678
+    },
+    {
+      "epoch": 25,
+      "dev_ap50": 0.75061
+    },
+    {
+      "epoch": 26,
+      "dev_ap50": 0.7475
+    },
+    {
+      "epoch": 27,
+      "dev_ap50": 0.73535
+    },
+    {
+      "epoch": 28,
+      "dev_ap50": 0.74286
+    },
+    {
+      "epoch": 29,
+      "dev_ap50": 0.72985
+    },
+    {
+      "epoch": 30,
+      "dev_ap50": 0.73352
+    },
+    {
+      "epoch": 31,
+      "dev_ap50": 0.73075
+    },
+    {
+      "epoch": 32,
+      "dev_ap50": 0.73001
+    },
+    {
+      "epoch": 33,
+      "dev_ap50": 0.73375
+    },
+    {
+      "epoch": 34,
+      "dev_ap50": 0.73307
+    }
+  ],
+  "dev_ap50_at_epoch": {
+    "name": "ap50",
+    "value": 0.75678,
+    "ci_low": 0.65996,
+    "ci_high": 0.84629,
+    "n_images": 642,
+    "n_tb_images": 60,
+    "n_non_tb_images": 582,
+    "n_boxes": 99,
+    "ci_method": "bootstrap_percentile",
+    "note": ""
+  },
+  "checkpoint": {
+    "file": "ckpt_best.pt",
+    "sha256": "1f40c31c5e31ea6b6f762032f8b64d5ba6dc69a128772e8d0798172986d5b8ba",
+    "verified_from_file": true,
+    "location": "Approved private checkpoint storage",
+    "inference_weights": "extra['ema']['module'] (EMA)"
+  },
+  "bootstrap": {
+    "B": 2000,
+    "seed": 42,
+    "source": "D21"
+  }
+}

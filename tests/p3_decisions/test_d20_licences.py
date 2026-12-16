@@ -60,3 +60,12 @@ def test_dfine_licence_hash_matches_checkout(d20):
     licence_bytes = lic.read_bytes().replace(b"\r\n", b"\n")
     assert hashlib.sha256(licence_bytes).hexdigest() == d20["value"]["dfine"]["licence_sha256"]
     assert "Apache License" in lic.read_text() and "Version 2.0" in lic.read_text()
+
+
+def test_d20_offline_evidence(d20):
+    for name in d20["evidence"]:
+        assert (REPO / name).is_file() and (REPO / name).stat().st_size, name
+    for key, stem in (("dfine", "dfine"), ("pytorch_grad_cam", "pytorch_grad_cam"), ("rtdetrv2", "rt_detr")):
+        licence, = [REPO / name for name in d20["evidence"] if Path(name).name.startswith(stem + "_LICENSE_")]
+        raw = licence.read_bytes().replace(b"\r\n", b"\n")
+        assert hashlib.sha256(raw).hexdigest() == d20["value"][key]["licence_sha256"]
