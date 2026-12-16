@@ -96,20 +96,17 @@ def test_A2():
     text = ci.read_text()
     steps = [s for j in doc["jobs"].values() for s in j["steps"]]
     pyver = {s.get("with", {}).get("python-version") for s in steps if "setup-python" in str(s.get("uses"))}
-    validators = [s for s in steps if "tbcore" in str(s.get("name", "")).lower() and "run" in s]
+    validators = [s for s in steps if "python -m p3_ops.ci_validate" in s.get("run", "")]
     problems = []
     if pyver != {"3.11"}:
         problems.append(f"python versions {pyver}")
     if "pytest tests" not in text:
         problems.append("no pytest step")
-    if "ownership_check.py --base" not in text or "--all-tracked" not in text:
+    if not all(command in text for command in ("pytest tests/test_ownership.py",
+                                                "ownership_check.py --all-tracked")):
         problems.append("ownership check / data guard missing")
-    if not validators or any(str(s.get("if")).lower() == "false" for s in validators):
-        problems.append("tbcore validator step is a disabled placeholder (if: false), so validators never run")
-    elif "SKIPPED: waiting on P4 tbcore" not in text or "GITHUB_STEP_SUMMARY" not in text \
-            or "if [ -d src/tbcore ]" not in text or "p3_ops.ci_validate" not in text:
-        problems.append("tbcore step must print an explicit SKIPPED notice to the job summary and become a hard "
-                        "step (p3_ops.ci_validate) once src/tbcore/ exists")
+    if not any("if" not in step and not step.get("continue-on-error", False) for step in validators):
+        problems.append("CI must run p3_ops.ci_validate as a required step")
     if "requirements/p3.txt" not in text or "download.pytorch.org/whl/cpu" not in text:
         problems.append("CI must install CPU torch and requirements/p3.txt, otherwise most P3 tests are "
                         "importorskip-ed (silently skipped) in CI")
