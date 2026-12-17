@@ -169,6 +169,20 @@ def locked_thresholds(views: list[CaseView]) -> tuple[float, float] | None:
     return next((v.thresholds for v in views if v.thresholds is not None), None)
 
 
+def _detector(result: CaseResult) -> tuple[list[str], list[dict[str, object]], int | None]:
+    """Detector line, boxes and lesion count as returned by R3, or nothing if no detector block.
+
+    Read the same way whether or not there is a triage block: the detector runs before triage, so its
+    boxes are shown in score-only mode too (D22/D23 not locked).
+    """
+    d = result.detector
+    if d is None:
+        return [], [], None
+    line = f"Detector {d.model_id}: {d.n_lesions} lesion(s) at confidence >= {d.conf_threshold:.3f}"
+    boxes = [{"xyxy": list(b.xyxy), "score": round(float(b.score), 3)} for b in d.boxes]
+    return [line], boxes, d.n_lesions
+
+
 def summarise(result: CaseResult) -> CaseView:
     """Build the dashboard view of one case. Never raises on a well-formed CaseResult."""
     base = dict(case_id=result.case_id, status=result.status.value, provenance=_provenance(result),
@@ -206,7 +220,9 @@ def summarise(result: CaseResult) -> CaseView:
             c = result.classifier
             details.insert(0, f"TB score (model output, not calibrated): {c.p_tb_raw * 100:.1f}% "
                               f"(model {c.model_id})")
-        return CaseView(level="info", headline=SCORE_ONLY_HEADLINE, details=details,
+        det_lines, boxes, n_lesions = _detector(result)
+        return CaseView(level="info", headline=SCORE_ONLY_HEADLINE, details=details + det_lines, boxes=boxes,
+                        n_lesions=n_lesions,
                         score=result.classifier.p_tb_raw if result.classifier is not None else None, **base)
     known = triage.category_final in VERDICTS
     level, headline = VERDICTS.get(triage.category_final,
@@ -222,11 +238,8 @@ def summarise(result: CaseResult) -> CaseView:
                        f"to {triage.category_final}")
     if result.segmentation is not None and result.segmentation.fallback_full:
         details.append("Lung crop fell back to the full image")
-    boxes = []
-    if result.detector is not None:
-        details.append(f"Detector {result.detector.model_id}: {result.detector.n_lesions} lesion(s) "
-                       f"at confidence >= {result.detector.conf_threshold:.2f}")
-        boxes = [{"xyxy": list(b.xyxy), "score": round(float(b.score), 3)} for b in result.detector.boxes]
+    det_lines, boxes, n_lesions = _detector(result)
+    details += det_lines
     overlay = result.explainability.overlay_path if result.explainability is not None else None
     heatmap = result.explainability.heatmap_path if result.explainability is not None else None
     return CaseView(level=level, headline=headline, details=details, boxes=boxes, overlay_path=overlay,
@@ -234,7 +247,7 @@ def summarise(result: CaseResult) -> CaseView:
                     category=triage.category_final if known else None,
                     probability=result.classifier.p_tb_cal if result.classifier is not None else None,
                     thresholds=(triage.t_lower, triage.t_upper),
-                    n_lesions=result.detector.n_lesions if result.detector is not None else None, **base)
+                    n_lesions=n_lesions, **base)
 
 
 def result_label(v: CaseView) -> str:

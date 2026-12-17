@@ -391,6 +391,22 @@ def test_score_only_case_shows_the_uncalibrated_score_but_no_category():
     assert "tb-ring" not in card and "tb-meter" not in card and "%" not in card
 
 
+def test_score_only_case_still_shows_the_detector_boxes():
+    # R3 detector is on (D18 locked at 0.011) while D22/D23 are not: boxes come back with no triage block
+    from p1_app import dashboard
+    det = DetectorBlock(model_id="det", conf_threshold=0.011, n_lesions=2,
+                        boxes=[DetectedBox(xyxy=[1, 2, 30, 40], score=0.0412),
+                               DetectedBox(xyxy=[5, 6, 70, 80], score=0.9)])
+    v = summarise(case(classifier=ClassifierBlock(model_id="cls", p_tb_raw=0.704, p_tb_cal=0.95), detector=det))
+    assert v.category is None and v.score == 0.704 and v.headline == view.SCORE_ONLY_HEADLINE
+    assert v.n_lesions == 2
+    assert v.boxes == [{"xyxy": [1, 2, 30, 40], "score": 0.041}, {"xyxy": [5, 6, 70, 80], "score": 0.9}]
+    assert "Detector det: 2 lesion(s) at confidence >= 0.011" in v.details
+    assert view.worklist([("a.png", v)])[0]["Lesions"] == 2
+    assert '<div class="k">Lesions detected</div><div class="v">2</div>' in dashboard.figures_card(v)
+    assert summarise(score_only()).n_lesions is None and summarise(score_only()).boxes == []
+
+
 def test_no_score_without_a_classifier_block_and_none_for_triaged_cases():
     assert summarise(case()).score is None            # ANALYSED but nothing returned
     assert summarise(analysed("TB")).score is None    # calibrated probability, so no raw score shown
