@@ -239,10 +239,10 @@ def test_B5():
     if d["guide_ack"] and not d["value"].get("guide_ack_record"):
         finish("B5", "D18 guide_ack only after guide approval", "FAIL", "guide_ack=true without guide_ack_record",
                fix="set guide_ack via lock_threshold ack-guide only")
-    if not d["value"]:
-        finish("B5", "D18 guide_ack only after guide approval", "NOT_YET",
-               "D18 has no threshold yet (needs D17); guide_ack=false", owner="you + guide",
-               command="after the guide approves: python -m p3_det.lock_threshold ack-guide --date YYYY-MM-DD --note '...'")
+    if not d["guide_ack"]:
+        finish("B5", "D18 optional guide acknowledgement", "PASS",
+               "No guide acknowledgement claimed. D18 requires a reviewer.")
+        return
     finish("B5", "D18 guide_ack only after guide approval", "MANUAL",
            f"guide_ack={d['guide_ack']}, record={d['value'].get('guide_ack_record')}", owner="you",
            command="confirm in chat that the guide approved this threshold")

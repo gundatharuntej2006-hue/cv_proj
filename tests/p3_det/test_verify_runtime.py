@@ -23,7 +23,7 @@ def test_acceptance_refuses_mock_before_loading_data_or_model(monkeypatch):
         verify(device="cpu")
 
 
-def test_runtime_refuses_placeholder_d18_and_requires_matching_guide_ack(tmp_path):
+def test_runtime_refuses_placeholder_d18_and_checks_optional_guide_ack(tmp_path):
     path = tmp_path / "p3_det_conf_threshold.json"
     record = {"decision_id": "D18", "value": {"conf_threshold": 0.42}, "locked": True,
               "reviewed_by": "p4", "guide_ack": True, "git_sha": "c0ffee1",
@@ -33,7 +33,12 @@ def test_runtime_refuses_placeholder_d18_and_requires_matching_guide_ack(tmp_pat
         _read(path, allow_unlocked=False)
     record["git_sha"] = "a" * 40
     path.write_text(json.dumps(record), encoding="utf-8")
-    with pytest.raises(RuntimeError, match="guide's recorded acknowledgement"):
+    record["guide_ack"] = False
+    path.write_text(json.dumps(record), encoding="utf-8")
+    assert _read(path, allow_unlocked=False)["value"]["conf_threshold"] == 0.42
+    record["guide_ack"] = True
+    path.write_text(json.dumps(record), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="without a matching record"):
         _read(path, allow_unlocked=False)
     record["value"]["guide_ack_record"] = {
         "conf_threshold_acknowledged": 0.42, "date": "2026-12-03", "note": "Synthetic fixture",

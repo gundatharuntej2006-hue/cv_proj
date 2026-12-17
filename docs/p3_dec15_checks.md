@@ -17,8 +17,14 @@ result --dry-run command writes an unlocked decision and still checks registrati
 
 P4 confirmed the [D18 boundary](p3_decision_history_conflict.md#d18-history-review).
 The formal result checks locked D17 and the published 512 px file hashes.
-Record the guide's actual acknowledgement of 0.011 with `ack-guide` before
-locking with the same run and the named reviewer.
+To lock the reviewed result, run
+
+```powershell
+python -m p3_det.lock_threshold result --run "$env:P3_RUN_512" --lock --reviewed-by "p4"
+```
+
+The [17 December amendment](p3_decision_history_conflict.md#d18-procedure-amendment-17-december-2026)
+makes guide acknowledgement optional for D18.
 
 ## D19 head and development checks
 

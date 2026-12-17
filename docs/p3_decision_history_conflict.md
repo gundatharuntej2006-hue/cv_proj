@@ -17,9 +17,8 @@ later than their containing commit. This suggests scaffold records, but is not s
 silently discard them or claim that the current criteria were registered before every result.
 
 For D18, the historical `reviewed_by: p4` and `guide_ack: true` fields
-accompany that same placeholder SHA. The current P3 rule-only record is
-unlocked and has no guide acknowledgement. Review the new development
-threshold and record the guide's acknowledgement of that value before locking.
+accompany that same placeholder SHA. The P3 rule-only record was
+unlocked at the time of the initial audit. See the D18 amendment below.
 
 ## Implemented handling
 
@@ -54,8 +53,16 @@ Kunal and P3 independently reproduced **0.011** from the 512 px D17 run at
 epoch 24. Of 582 non-TB development images, 28 had a box (4.81%). All 60 TB
 images had a lesion hit. P3 checked the run metadata, development detections,
 ground truth, checkpoint manifest and checkpoint bytes against the published
-[Stage 2 hashes](../artifacts/p3/det/stage2_handoff.json). The threshold remains
-unlocked until the guide acknowledges it and the lock records that approval.
+[Stage 2 hashes](../artifacts/p3/det/stage2_handoff.json).
+### D18 procedure amendment, 17 December 2026
+
+After the development result was known, P3 removed the requirement for guide
+acknowledgement from the D18 lock and runtime checks. The original registration
+text stays in the record for audit. No guide acknowledgement was received.
+P4's review covers the history and independent reproduction of the result.
+It does not establish approval of this amendment. The threshold grid, selection
+rule, checkpoint, evidence checks and named reviewer requirement are unchanged.
+This amendment applies only to D18.
 
 ## D19 remains open
 

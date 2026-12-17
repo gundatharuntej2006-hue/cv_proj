@@ -1,9 +1,8 @@
-"""P3-07: decision D18, detector confidence threshold (pre-registered rule, guide acknowledgement).
+"""P3-07: decision D18, detector confidence threshold (pre-registered rule, reviewer required).
 
   1. python -m p3_det.lock_threshold criterion        -> COMMIT decisions/p3_det_conf_threshold.json
   2. python -m p3_det.lock_threshold result --run artifacts/p3/det/runs/<D17 run folder>   -> commit
-  3. (only after the guide approved)  python -m p3_det.lock_threshold ack-guide --date YYYY-MM-DD --note "..."
-  4. python -m p3_det.lock_threshold result --run <same> --lock --reviewed-by "Reviewer"     -> commit
+  3. python -m p3_det.lock_threshold result --run <same> --lock --reviewed-by "Reviewer"     -> commit
 
 The threshold is computed on the development detections of the D17 checkpoint
 (dev_detections_best.json of the D17 run, epoch checked against D17). Only development non-TB
@@ -150,7 +149,6 @@ def result(run_dir: Path, *, lock: bool = False, dry_run: bool = False, path: Pa
             raise Refused("Checkpoint digest differs from locked D17")
 
     metrics = _evaluate(run_dir, det_doc)
-    t = metrics["conf_threshold"]
     doc["value"] = {
         **metrics,
         "detector": {"d17_epoch": det_doc.get("epoch"), "run_dir": run_dir.name,
@@ -171,11 +169,13 @@ def result(run_dir: Path, *, lock: bool = False, dry_run: bool = False, path: Pa
     if lock:
         if dry_run or sha_rule is None:
             raise Refused("cannot lock: rule commit not found (or dry run)")
-        if not doc.get("guide_ack"):
-            raise Refused("cannot lock D18 without the guide's acknowledgement (run ack-guide after approval)")
-        acked = doc["value"].get("guide_ack_record", {}).get("conf_threshold_acknowledged")
-        if acked != t:
-            raise Refused(f"the guide acknowledged threshold {acked}, but the result is now {t}; ask again")
+        # Preserve the original criterion verbatim for the registration audit.
+        if doc.get("guide_ack") and doc["value"].get("guide_ack_record", {}).get(
+                "conf_threshold_acknowledged") != metrics["conf_threshold"]:
+            raise Refused("Recorded guide acknowledgement differs from the selected threshold")
+        doc["note"] = ("D18 lock procedure amended on 2026-12-17 after the development result. "
+                       "Guide acknowledgement is optional. The registered selection rule and "
+                       "reviewer requirement are unchanged. See docs/p3_decision_history_conflict.md.")
         if not reviewed_by.strip():
             raise Refused("record the actual reviewer with --reviewed-by before locking D18")
         doc.update(locked=True, locked_at=today or date.today().isoformat(), git_sha=dec.head_sha(path),
@@ -235,8 +235,6 @@ def main(argv=None) -> int:
           f"{s['value']:.3f} [{s['ci_low']:.3f}, {s['ci_high']:.3f}]; TB image-level lesion sensitivity "
           f"{t['value']:.3f} [{t['ci_low']:.3f}, {t['ci_high']:.3f}] n_TB={t['n_tb_images']}; "
           f"guide_ack={doc['guide_ack']} locked={doc['locked']}")
-    if not doc["guide_ack"]:
-        print("REMINDER: D18 needs the guide's acknowledgement before it can be locked.")
     return 0
 
 

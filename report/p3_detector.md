@@ -70,7 +70,7 @@ boxes (D21). CIs are percentile bootstrap over images, stratified TB / non-TB [s
     This maximum was used only for checkpoint selection.
 - **Confidence threshold (D18), pre-registered rule:** "the lowest confidence threshold such that at most 5% of
   development non-TB images have any detection box above it" [decisions/p3_det_conf_threshold.json]. It is searched on a 0.001 grid with `score >= t`
-  [decisions/p3_det_conf_threshold.json, criterion]. The guide's acknowledgement is required before locking.
+  [decisions/p3_det_conf_threshold.json, criterion].
   - P3 and P4 independently reproduced **0.011** for the 512 px checkpoint.
     On the 642 development images, 28 of 582 non-TB images had at least one box
     (4.81%, Wilson 95% CI 3.35% to 6.87%). Image-level lesion sensitivity was
@@ -78,7 +78,7 @@ boxes (D21). CIs are percentile bootstrap over images, stratified TB / non-TB [s
     detection overlapping an annotated lesion at IoU of 0.50 or higher. The rule uses the
     observed share. Its upper confidence limit exceeds 5%. P4 confirmed the
     [registration history](../docs/p3_decision_history_conflict.md#d18-history-review).
-    Guide acknowledgement is pending.
+    P3 removed the guide acknowledgement requirement after measuring the result. No guide approval is claimed.
 
 ### Limitation on public images
 

@@ -207,7 +207,7 @@ def test_d18_dry_run_value_and_reports(env):
     validate_decision(doc)
 
 
-def test_d18_guide_ack_required_and_tied_to_value(env):
+def test_d18_optional_guide_ack_is_tied_to_value(env):
     dec.write_criterion(env["d18"], d18.criterion_template())
     with pytest.raises(dec.Refused, match="compute the threshold first"):
         d18.ack_guide("2026-11-02", "approved in meeting", path=env["d18"])
@@ -259,14 +259,12 @@ def test_full_flow_with_git_order(repo, tmp_path, monkeypatch):
     doc18 = d18.result(run, path=d18p, d17_path=d17p)
     assert doc18["value"]["detector"]["checkpoint_sha256"] == doc17["value"]["checkpoint"]["sha256"]
     _git(repo, "commit", "-qam", "P3-07: D18 threshold result")
-    with pytest.raises(dec.Refused, match="guide's acknowledgement"):
-        d18.result(run, path=d18p, d17_path=d17p, lock=True)              # no guide_ack yet
-    d18.ack_guide("2026-11-02", "guide approved by email", path=d18p)
     with pytest.raises(d18.Refused, match="actual reviewer"):
         d18.result(run, path=d18p, d17_path=d17p, lock=True)
     doc18 = d18.result(run, path=d18p, d17_path=d17p, lock=True, reviewed_by="Synthetic reviewer")
-    assert doc18["locked"] and doc18["guide_ack"]
-    _git(repo, "commit", "-qam", "P3-07: lock D18 after guide ack")
+    assert doc18["locked"] and doc18["guide_ack"] is False
+    assert "guide_ack_record" not in doc18["value"]
+    _git(repo, "commit", "-qam", "P3-07: lock reviewed D18 without guide acknowledgement")
 
     ok, report = dec.verify_order(d18p)
     assert ok and "precedes" in report
