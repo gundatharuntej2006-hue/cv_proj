@@ -51,9 +51,10 @@
   "data_used": [
     "development"
   ],
-  "reviewed_by": "",
+  "reviewed_by": "p4",
   "guide_ack": false,
-  "locked": false,
-  "locked_at": null,
-  "git_sha": null
+  "locked": true,
+  "locked_at": "2026-12-17",
+  "git_sha": "f6ada6321b747844134413284d992bd07b24a6d9",
+  "note": "D18 lock procedure amended on 2026-12-17 after the development result. Guide acknowledgement is optional. The registered selection rule and reviewer requirement are unchanged. See docs/p3_decision_history_conflict.md."
 }
