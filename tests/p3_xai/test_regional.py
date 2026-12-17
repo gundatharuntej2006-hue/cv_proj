@@ -1,6 +1,7 @@
 import hashlib
 import json
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -10,6 +11,16 @@ from torch import nn
 
 from p3_xai import regional
 from p3_xai.regional import RegionalClassifier
+
+
+def test_regional_parity_hashes_match_d14_and_promoted_bundle():
+    root = Path(__file__).resolve().parents[2]
+    bundle = root / "artifacts/p2/bundle_v2_regional"
+    registry = json.loads((root / "decisions/p2_model_registry.json").read_text(encoding="utf-8"))
+    expected = json.loads((root / "docs/evidence/p3_d19_c01_hashes.json").read_text(encoding="utf-8"))
+    assert expected["head.npz"] == registry["value"]["radino_regional_g12_max_bin"]
+    assert expected == {name: hashlib.sha256((bundle / name).read_bytes()).hexdigest()
+                        for name in regional.PARITY_BUNDLE_FILES}
 
 
 class Backbone(nn.Module):

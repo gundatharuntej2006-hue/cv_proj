@@ -40,7 +40,7 @@ and dashboard review are pending. [Integration checks](../tests/p3_ops/test_pipe
 
 ## Latency (experiment E6)
 
-**Targets.** Under 2 s per image on a GPU and under 10 s per image CPU-only [README.md, project summary].
+**Targets.** Under 2 s per image on a GPU and under 10 s per image CPU-only [src/p3_ops/latency.py, TARGET_MS].
 
 **Protocol** [src/p3_ops/latency.py; docs/p3_latency_e6.md]:
 - P4's configured full pipeline (`run_batch`) on 100 readable images from the verified C01 development
@@ -61,4 +61,4 @@ Per-stage medians and p95 (standardise, gate, segment, classify, detect, explain
 artifacts/p3/latency/e6_gpu.md and artifacts/p3/latency/e6_cpu.md. Peak memory of the CPU run against the 8 GB
 budget: TBD: waiting on artifacts/p3/latency/e6_cpu.md.
 
-Detector alone on the laptop GPU (target ≤ 500 ms per image): TBD: waiting on the `make p3-latency-detect` output.
+Detector alone on the laptop GPU (target ≤ 500 ms per image) [src/p3_ops/laptop_checks.py, LATENCY_LIMIT_MS]: TBD: waiting on the `make p3-latency-detect` output.

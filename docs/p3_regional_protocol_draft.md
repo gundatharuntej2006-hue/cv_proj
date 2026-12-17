@@ -9,20 +9,18 @@ logit operating points. The original Grad-CAM protocol cannot be claimed unchang
 ## Proposed reproducible target
 
 - Use the served v2 bundle `artifacts/p2/bundle_v2_regional/` and model
-  `radino_regional_g12_max_bin`. P2 identified commit `8013b42` for provisional
-  compatibility work. The final bundle needs C01 v1, a refreeze with new
-  checksums, and P2 review.
+  `radino_regional_g12_max_bin` from [D14](../decisions/p2_model_registry.json).
+  Verify the [three hashes](evidence/p3_d19_c01_hashes.json) before use.
+  The weighted-sampler head replaces the earlier logit-adjusted head.
+  Obtain P4 review of the D19 history boundary and commit the regional rule
+  before collecting results. The D18 boundary applies only to D18.
 - Prepare the same full512 lungs-only image as `pipeline_v2.lungs_only`; do not apply the
-  detector's crop or CLAHE to classifier input. The detector follows its separate D24 protocol
-  once the team approves it.
+  detector preprocessing. D24 applies to the detector only.
 - Reproduce the served region pooling, per-region normalisation and feature precision.
 - Explain the **mean of each seed's maximum region logit**. This generally differs from the
   maximum of the seed-mean displayed region map. Report any per-seed argmax disagreement.
-  In the provisional serving code, `head()` averages the per-seed maxima, while the display
-  selects the peak of the seed-mean region map. Check both against the refrozen bundle before
-  interpreting the displayed region. [Provisional serving source](https://github.com/gundatharuntej2006-hue/cv_proj/blob/cb26091/src/p2_cls/pipeline_v2.py)
-  Atul confirmed that the refrozen `bundle.json` will describe the region
-  attribution per seed and the ensemble's possible disagreement across seeds.
+  Compare each seed's selected cell with the displayed peak from the
+  [serving implementation](../src/p2_cls/pipeline_v2.py).
 - Use the image logit before optional clinical fusion as the differentiable target.
 - Select and document the inspected transformer target layer, token layout and full512 mapping.
   `p3_xai.regional` supplies a differentiable adapter, not validation of that choice.

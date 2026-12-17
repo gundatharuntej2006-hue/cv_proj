@@ -22,12 +22,13 @@ locking with the same run and the named reviewer.
 
 ## D19 head and development checks
 
-Use the P2 bundle and serving code at integration commit 8bd46fb.
-Set P2_BUNDLE to its artifacts/p2/bundle_v2_regional directory. The older bundle in
-the ritika checkout will fail the digest check. The checked hashes are from promotion.json,
-using bundle_json_sha256_as_committed for bundle.json.
+Updated 17 December against main `b05c6f2`. Use the D14 weighted-sampler head
+`2a9fe30b`. The previous check used the superseded logit-adjusted head.
+The hashes come from promotion.json, using bundle_json_sha256_as_committed
+for the LF checkout of bundle.json.
 
 ```powershell
+$env:P2_BUNDLE = "artifacts/p2/bundle_v2_regional"
 python -m p3_xai.regional --check-head --bundle "$env:P2_BUNDLE" --bundle-hashes docs/evidence/p3_d19_c01_hashes.json
 python -m p3_xai.regional --bundle "$env:P2_BUNDLE" --bundle-hashes docs/evidence/p3_d19_c01_hashes.json --data-root "$env:C01_ROOT"
 ```
