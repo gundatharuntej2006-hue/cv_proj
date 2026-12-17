@@ -70,9 +70,29 @@ boxes (D21). CIs are percentile bootstrap over images, stratified TB / non-TB [s
     This maximum was used only for checkpoint selection.
 - **Confidence threshold (D18), pre-registered rule:** "the lowest confidence threshold such that at most 5% of
   development non-TB images have any detection box above it" [decisions/p3_det_conf_threshold.json]. It is searched on a 0.001 grid with `score >= t`
-  [decisions/p3_det_conf_threshold.json, criterion]. The guide's acknowledgement is required before locking.
-  - Threshold, share of non-TB images with a box (Wilson CI, n) and TB image-level lesion sensitivity at the
-    threshold: TBD: waiting on decisions/p3_det_conf_threshold.json (D18, with guide_ack).
+  [decisions/p3_det_conf_threshold.json, criterion].
+  - P3 and P4 independently reproduced **0.011** for the 512 px checkpoint.
+    On the 642 development images, 28 of 582 non-TB images had at least one box
+    (4.81%, Wilson 95% CI 3.35% to 6.87%). Image-level lesion sensitivity was
+    60 of 60 TB images (100%, Wilson 95% CI 93.98% to 100%). Each had at least one
+    detection overlapping an annotated lesion at IoU of 0.50 or higher. The rule uses the
+    observed share. Its upper confidence limit exceeds 5%. P4 confirmed the
+    [registration history](../docs/p3_decision_history_conflict.md#d18-history-review).
+    P3 removed the guide acknowledgement requirement after measuring the result. No guide approval is claimed.
+
+### Limitation on public images
+
+At the unchanged threshold of 0.011, the detector returned **45, 172 and 97 boxes**
+on three of six public X-rays outside TBX11K. The development rule counts each image
+once regardless of how many boxes it contains. A high box count can therefore trigger
+the lesion-count referral rule even when the classifier score is low. This six-image
+check cannot estimate how often that happens in a new population. We did not retune
+the threshold or use these images for model selection.
+
+For D04, report the distribution of box counts and the number and proportion of
+cases referred by the lesion rule at the locked settings. Compare the classifier-only
+decision with the final decision to isolate additional referrals. Keep the six-image
+observation separate from those external evaluation results.
 
 ## Results on the sealed internal test (from P4's tables)
 

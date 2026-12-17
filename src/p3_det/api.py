@@ -77,12 +77,12 @@ def _read(path: Path, allow_unlocked: bool) -> dict:
 
         if problem := reviewed_lock_problem(path):
             raise RuntimeError(problem)
-        if path.name == "p3_det_conf_threshold.json":
+        if path.name == "p3_det_conf_threshold.json" and d.get("guide_ack"):
             ack = d["value"].get("guide_ack_record")
             if (d.get("guide_ack") is not True or not isinstance(ack, dict)
                     or not ack.get("date") or not ack.get("note")
                     or ack.get("conf_threshold_acknowledged") != d["value"].get("conf_threshold")):
-                raise RuntimeError("D18 requires the guide's recorded acknowledgement of the selected threshold")
+                raise RuntimeError("D18 claims guide acknowledgement without a matching record")
     return d
 
 

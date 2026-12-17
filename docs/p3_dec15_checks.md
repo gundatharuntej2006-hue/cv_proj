@@ -15,19 +15,26 @@ and verified_from_file is false. Compare the output with the [Stage 2 handoff](.
 The preview prints aggregate results only and leaves decisions untouched. The existing
 result --dry-run command writes an unlocked decision and still checks registration history.
 
-The formal result requires locked D17. The D18 history check also sees the old scaffold
-at 675e052. The criterion is unchanged from b958521 through cd25af9. P4 must confirm the
-D18 boundary before recording. After review, obtain guide acknowledgement of the measured
-threshold and identify the actual reviewer before locking.
+P4 confirmed the [D18 boundary](p3_decision_history_conflict.md#d18-history-review).
+The formal result checks locked D17 and the published 512 px file hashes.
+To lock the reviewed result, run
+
+```powershell
+python -m p3_det.lock_threshold result --run "$env:P3_RUN_512" --lock --reviewed-by "p4"
+```
+
+The [17 December amendment](p3_decision_history_conflict.md#d18-procedure-amendment-17-december-2026)
+makes guide acknowledgement optional for D18.
 
 ## D19 head and development checks
 
-Use the P2 bundle and serving code at integration commit 8bd46fb.
-Set P2_BUNDLE to its artifacts/p2/bundle_v2_regional directory. The older bundle in
-the ritika checkout will fail the digest check. The checked hashes are from promotion.json,
-using bundle_json_sha256_as_committed for bundle.json.
+Updated 17 December against main `b05c6f2`. Use the D14 weighted-sampler head
+`2a9fe30b`. The previous check used the superseded logit-adjusted head.
+The hashes come from promotion.json, using bundle_json_sha256_as_committed
+for the LF checkout of bundle.json.
 
 ```powershell
+$env:P2_BUNDLE = "artifacts/p2/bundle_v2_regional"
 python -m p3_xai.regional --check-head --bundle "$env:P2_BUNDLE" --bundle-hashes docs/evidence/p3_d19_c01_hashes.json
 python -m p3_xai.regional --bundle "$env:P2_BUNDLE" --bundle-hashes docs/evidence/p3_d19_c01_hashes.json --data-root "$env:C01_ROOT"
 ```

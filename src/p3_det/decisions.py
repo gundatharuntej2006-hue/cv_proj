@@ -27,6 +27,8 @@ REPO = Path(__file__).resolve().parents[2]
 PREPROCESSING_ABLATION = "detector_preprocessing_ablation"
 STAGE2_HISTORY_BOUNDARY = "9f05682ff20c50c5bede0d60adf69e85fc3e863d"  # exclusive, D16/D17 only
 STAGE2_RULE = "cd25af98873e998a0f624e36ceb238c4ce2f58a4"
+D18_HISTORY_BOUNDARY = "e7ba134e13f2e233d70f758a5e6288045f38499f"  # exclusive
+D18_RULE = "b9585216a9d311e42915922be345d0655c845a39"
 STAGE2_LEGACY_RULES = {
     "decisions/p3_det_input_size.json": "dbccc8d46010fbaa5cda5a3cda714708309dc1f3",
     "decisions/p3_det_checkpoint.json": "e7ba134e13f2e233d70f758a5e6288045f38499f",
@@ -53,7 +55,7 @@ def reviewed_lock_problem(path: Path) -> str | None:
         return f"{path.name}: an approved value and lock are required"
     sha = record.get("git_sha")
     if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha):
-        return f"{path.name}: missing or placeholder git_sha"
+        return f"{path.name}: missing or invalid git_sha"
     if not record.get("reviewed_by") or not record.get("locked_at") or not record.get("evidence"):
         return f"{path.name}: reviewer, lock timestamp and evidence references are required"
     return None
@@ -154,9 +156,15 @@ def _registration_history(path: Path, commits: list[Commit]) -> list[Commit]:
     # P4 withdrew the legacy scaffold claims. P4 approved the 35-epoch rule for D16/D17.
     if commits:
         try:
-            _, rel = _rel_in_repo(path)
+            top, rel = _rel_in_repo(path)
         except (OSError, subprocess.CalledProcessError, ValueError):
             return commits
+        if rel == "decisions/p3_det_conf_threshold.json" and top == REPO:
+            # P4 confirmed this boundary for D18 only. Retain the scaffold in the audit.
+            active = history(path, since=D18_HISTORY_BOUNDARY)
+            if not active or active[0].sha != D18_RULE or active[0].has_result or active[0].locked:
+                return []
+            return active
         legacy_rule = STAGE2_LEGACY_RULES.get(rel)
         if any(c.sha == legacy_rule for c in commits):
             active = history(path, since=STAGE2_HISTORY_BOUNDARY)
@@ -206,9 +214,9 @@ def verify_order(path: Path) -> tuple[bool, str]:
     first_result = next((i for i, c in enumerate(h) if c.has_result), None)
     criteria = {c.criterion for c in h if c.criterion}
     if not h:
-        verdict = "FAIL: expected the registered Stage 2 rule immediately after the approved boundary"
-    elif h[0].sha == STAGE2_RULE and any(not c.criterion for c in h):
-        verdict = "FAIL: missing Stage 2 criterion in active history"
+        verdict = "FAIL: expected the registered rule immediately after the approved boundary"
+    elif h[0].sha in (STAGE2_RULE, D18_RULE) and any(not c.criterion for c in h):
+        verdict = "FAIL: missing criterion in active history"
     elif first_rule is None:
         verdict = "FAIL: no commit with the rule alone (rule and result were committed together)"
     elif len(criteria) > 1:

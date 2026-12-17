@@ -18,7 +18,7 @@ class GradCAMExplainer:
         else:
             import torch
             if not isinstance(classifier, torch.nn.Module):
-                raise RuntimeError("A real differentiable classifier is required; no placeholder heatmap")
+                raise RuntimeError("Cannot generate a heatmap without a differentiable classifier")
             heatmap = GradCamExplainer(classifier)(img, [0, 0, 512, 512])
         cid = hashlib.sha256(str(image_id).encode()).hexdigest()[:12]
         path = api.runs_root() / "legacy" / f"c_{cid}_cam.npy"

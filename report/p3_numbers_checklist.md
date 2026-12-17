@@ -44,7 +44,7 @@ The [regional head check](p3_explainability.md) uses synthetic features only.
 
 | Item | Waiting on |
 |---|---|
-| Threshold, non-TB share (Wilson CI), TB sensitivity at threshold | decisions/p3_det_conf_threshold.json (D18, with guide_ack) |
+| Threshold, non-TB share (Wilson CI), TB sensitivity at threshold | decisions/p3_det_conf_threshold.json (D18, reviewed lock) |
 | Internal-test AP50, image-level sensitivity, FROC @ 1/2/4 FP (+ CIs, n) | artifacts/p4/tables/t12_4_detection.csv (P4, after P3-13) |
 | Subtype-stratified results | artifacts/p4/tables/t12_4_detection_subtype.csv (P4) |
 | Contingency triggered or not | decisions/p3_det_input_size.json value.contingency |
