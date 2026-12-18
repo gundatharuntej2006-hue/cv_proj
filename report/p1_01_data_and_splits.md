@@ -71,8 +71,11 @@ it for the scorer to spend (`docs/p1_external_readiness.md`).
 
 ## 2.3 Near-duplicate control (D02)
 
-P2's image-embedding search (C17 v1, cosine ≥ 0.98, D06) found **160** candidate pairs: **72** across
-splits and **88** within a split (D02, `decisions/p1_dedup_resolution.json`).
+P2's image-embedding search (C17 v1, cosine ≥ τ = 0.95, D06) found **160** candidate pairs: **72** across
+splits and **88** within a split (D02, `decisions/p1_dedup_resolution.json`). D06 preregistered τ = 0.98
+with a rule to lower it to 0.95 if the band [0.95, 0.98) added 150 or fewer cross-split pairs; it added 4
+(68 → 72), so τ was locked at 0.95 (`decisions/p2_dedup_tau.json` `sweep_result`). The 0.98 in D02's
+preregistered criterion predates that lock; the 72 cross-split pairs are the 0.95 count.
 
 The preregistered rule was to review every pair visually and remove the duplicate from the later split
 (train → development → calibration → internal test). **Deviation, stated:** on 2026-12-11 all four members
