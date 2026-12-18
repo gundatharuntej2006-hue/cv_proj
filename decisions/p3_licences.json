@@ -71,14 +71,18 @@
     "decisions/p1_licences.json",
     "docs/team_decisions_2026-12-11.md",
     "docs/p3_stage2_review.md",
-    "docs/p3_stage1_review_2026-12-12.md"
+    "docs/p3_stage1_review_2026-12-12.md",
+    "artifacts/p3/det/stage2_handoff.json",
+    "docs/p3_v2_handoff.md",
+    "decisions/README.md"
   ],
   "data_used": [
     "none"
   ],
   "reviewed_by": "p4",
   "guide_ack": false,
-  "locked": false,
-  "locked_at": null,
-  "git_sha": null
+  "locked": true,
+  "locked_at": "2026-12-18",
+  "git_sha": "1a346e0acfba4866a743a700b9c363526a973faa",
+  "note": "P3 owner lock under the ritika decision procedure at 1a346e0. P2 verified the code licences. P4 reviewed the evidence at 67ec435, including the COCO-only checkpoint and dataset scope. No guide acknowledgement or P4 approval of the later procedure change is claimed. D05 and R-7 restrictions remain in force."
 }

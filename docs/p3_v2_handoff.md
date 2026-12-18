@@ -15,7 +15,10 @@
   D05 restrictions and [private R-7 scope](team_decisions_2026-12-11.md).
   The [current decision rules](../decisions/README.md) supersede the separate
   acknowledgement step in the December 12 review. P4's review is recorded.
-  D20 remains unlocked until the owner records the lock.
+  P3 locked D20 on `ritika` on 18 December under the procedure at `1a346e0`.
+  Kunal's review covers the evidence. His [earlier handoff](https://github.com/gundatharuntej2006-hue/cv_proj/blob/74b68bd/docs/p4_handover_kunal.md)
+  still lists the separate acknowledgement as pending. Reconcile the procedure
+  during integration before relying on this lock for the sealed run.
 - D19 validation and E6 both need Tharun's verified manifest and release index
   by pendrive. Check `data/processed/v1/manifest.parquet` and
   `data/releases/tbx11k-r1-handoff.json` against the [D24 digests](../decisions/p3_detector_preprocessing.json)
