@@ -1,5 +1,7 @@
 # P3 preparation for P1-07 and optional extensions
 
+> Historical planning notes. The [current decision procedure](../decisions/README.md) supersedes earlier guide sign-off instructions.
+
 ## Batch-01 viewing gate
 
 Tharun confirmed all seven P1-07 rev 4 items are agreed. Ritika's

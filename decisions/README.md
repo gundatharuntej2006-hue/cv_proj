@@ -5,6 +5,15 @@
 
 ---
 
+## Decision procedure updated 18 December 2026
+
+The owner records a team reviewer, evidence and provenance before locking.
+Guide acknowledgement is optional for every decision. This update supersedes
+earlier instructions, including the December 12 D20 checklist. The optional
+`guide_ack` field preserves historical statements. Missing or false values
+do not block a lock, validation, reporting or evaluation. Existing reviews,
+licence restrictions, development checks and sealed-data safeguards still apply.
+
 ## Decision Index
 
 Generated from the JSON files by `scripts/p4_decisions_index.py`; `tests/test_p4_decisions_index.py` fails if it drifts. `LOCKED` only repeats the JSON flag: a placeholder `git_sha` or missing evidence still fails the gate.

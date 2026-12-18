@@ -13,8 +13,9 @@
   independently verified all three hashes and matched the training checkpoint
   to its recorded digest. His review includes the upstream COCO-only terms,
   D05 restrictions and [private R-7 scope](team_decisions_2026-12-11.md).
-  The [December review](p3_stage1_review_2026-12-12.md#d20-evidence-for-review)
-  still requires separate documented guide acknowledgement before lock.
+  The [current decision rules](../decisions/README.md) supersede the separate
+  acknowledgement step in the December 12 review. P4's review is recorded.
+  D20 remains unlocked until the owner records the lock.
 - D19 validation and E6 both need Tharun's verified manifest and release index
   by pendrive. Check `data/processed/v1/manifest.parquet` and
   `data/releases/tbx11k-r1-handoff.json` against the [D24 digests](../decisions/p3_detector_preprocessing.json)

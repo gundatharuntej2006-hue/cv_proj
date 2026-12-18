@@ -213,7 +213,7 @@ under the assumptions of the procedure, not a guarantee for every hospital. Whet
 is maintained on external data is measured. The procedure is implemented directly in NumPy.
 9.2 Upper Threshold: Precision-Constrained
 The upper threshold is not conformal. On the calibration split, it is the lowest value at which the
-precision of cases above it reaches a target agreed with the guide, for example 80%. If the upper
+precision of cases above it reaches the target pre-registered in D21, for example 80%. If the upper
 threshold would fall below the lower threshold, it is set equal to the lower threshold. If no value
 reaches the precision target, the TB category is left empty and every screen-positive case is
 labelled REFER.

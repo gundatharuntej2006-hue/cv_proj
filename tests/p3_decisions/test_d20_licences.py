@@ -27,6 +27,22 @@ def test_valid_against_c16_schema(d20):
     jsonschema.validate(d20, schema, format_checker=jsonschema.FormatChecker())
 
 
+def test_guide_field_optional_but_reviewer_required(d20):
+    jsonschema = pytest.importorskip("jsonschema")
+    from p4_eval.gate import decision_record_errors
+
+    data = {k: v for k, v in d20.items() if k != "guide_ack"}
+    for path in ("contracts/decision.schema.json", "contracts/schemas/c16_decision.schema.json"):
+        schema = json.loads((REPO / path).read_text(encoding="utf-8"))
+        jsonschema.validate(data, schema)
+        with pytest.raises(jsonschema.ValidationError):
+            jsonschema.validate({**data, "guide_ack": "false"}, schema)
+    probe = dict(data, locked=True, locked_at="2026-12-18", git_sha="a" * 40, reviewed_by="p4")
+    assert not decision_record_errors("D20", D20.name, probe, REPO)[1]
+    probe["reviewed_by"] = ""
+    assert any("no reviewer" in error for error in decision_record_errors("D20", D20.name, probe, REPO)[1])
+
+
 def test_d20_fields(d20):
     assert d20["decision_id"] == "D20" and d20["owner"] == "p3"
     assert d20["data_used"] == ["none"]

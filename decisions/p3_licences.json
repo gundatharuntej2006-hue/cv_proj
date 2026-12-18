@@ -26,7 +26,7 @@
         "training_source": "COCO, as listed in the pinned upstream README",
         "licence": "Apache-2.0",
         "licence_evidence": "https://github.com/Peterande/D-FINE/issues/357",
-        "terms_status": "P4 verified the training bundle SHA-256 against this COCO-only checkpoint and reviewed the upstream Apache-2.0 confirmation at 67ec435. Separate guide acknowledgement pending.",
+        "terms_status": "P4 verified the training bundle SHA-256 against this COCO-only checkpoint and reviewed the upstream Apache-2.0 confirmation at 67ec435. P4 review complete.",
         "objects365_weights": "Outside the proposed initialization"
       },
       "dataset_terms": {
