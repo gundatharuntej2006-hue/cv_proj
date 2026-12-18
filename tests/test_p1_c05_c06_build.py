@@ -96,7 +96,10 @@ def test_c05_refuses_tampered_mask(built, tmp_path):
     root, _raw = built
     copy = tmp_path / "copy"
     shutil.copytree(root, copy)
-    mask = next((copy / "data/processed/v0/tbx11k/masks").glob("*.png"))
+    # tb1 is in train, which C05 reads; glob order is filesystem-dependent and could
+    # pick a mask outside the checked splits (e.g. internal_test), so the test was flaky.
+    mask = copy / "data/processed/v0/tbx11k/masks/tb1.png"
+    assert mask.is_file()
     mask.write_bytes(mask.read_bytes() + b"x")
     assert lung_roi.main(_roi_args(copy)) == 3
 
