@@ -56,14 +56,18 @@ py -3 -m p3_det.compare_preprocessing --baseline <baseline run> --candidate <ful
 
 ## 5. Sealed-run readiness and execution
 
-The read-only gate check on 2026-12-11 passes D21 and lists blockers in D01–D20 and D22–D24.
+The read-only gate check on the assembled report branch found three open decisions: D19, D20 and D23.
 
 | Owner | Outstanding before internal-test scoring |
 |---|---|
 | P4 | Review the C01 v1 exposure reconciliation, including the recorded `unsure` declarations, and freeze the exclusions with the reviewed private manifest, exact counts, and full hashes. Use the verified denominator in place of the reported split size. |
-| P4 with P2 | Review D13 after the C01 v1 rerun. Fit D22 from C08 development scores, then D23 from the separately approved calibration export. Review the resulting evidence before locking D22/D23. Review the final model seal against D14, D22, D23 and the approved C01 digest. |
-| P1, P2 and P3 | Supply the approved C01 v1 and missing owner evidence, replace placeholder provenance, and finish the unlocked decisions. D14 needs the final registry and full model hashes. D24 needs B1/C1 and the comparison record, followed by the final detector decisions. D20 needs reviewable local evidence references under the current gate checks. |
-| Team | Resolve how D03 is recorded for a no-crop final if the PSPNet licence stays open. The current gate requires D03 even for that run. The table analysis IDs are a separate publication decision. |
+| P4 with P1 and P2 | Review the real D23 aggregate metrics and operating curve. Confirm that the calibration score file reported as `ea896863…` came from the D14 head `2a9fe30b…` and that the fit used locked D22 at `T = 0.8231`. The reported classifier-only candidates are 0.1929 and 0.7996 from 869 calibration images (97 TB). Review the final model seal against D14, D22, D23 and the approved C01 digest. |
+| P3 | Commit the D19 amendment, collect and review the development validation evidence, and complete D19 and D20 sign-off. |
+| Team | Confirm the D21 analysis IDs before publishing the tables. |
+
+P4 approved the D19 amendment for development validation and the full-frame V2 orchestrator changes at `67ec435`. Use that commit as the exclusive history boundary for D19. The first D19 decision commit after it records the amended criterion with an empty result and an unlocked status. The approved limits are 0.02 absolute logit error per case, mean absolute Spearman below 0.5 for head randomisation, and at most 5.5 GB peak reserved memory on the RTX 4050. Report seed-region mismatches and track constant trained maps for review. [D19 amendment and orchestrator](https://github.com/gundatharuntej2006-hue/cv_proj/commit/67ec4351688e38a98ed5fc49742ba406704b6e07)
+
+P4 approved the D20 licence evidence at `67ec435` after verifying all three code licence hashes and the bundled COCO checkpoint. Cite the approved private R-7 runs and keep D05's conservative TBX11K treatment in the lock record. The December 12 acknowledgement is still pending. [D20 evidence](https://github.com/gundatharuntej2006-hue/cv_proj/blob/67ec435/decisions/p3_licences.json) · [December 12 review](https://github.com/gundatharuntej2006-hue/cv_proj/blob/67ec435/docs/p3_stage1_review_2026-12-12.md)
 
 1. Run `py -3 -m p4_eval.gate check` and confirm `[GATE PASS]`.
 2. Once P2 has the final approved bundle, P2 seals it with `py -3 scripts/p2_14_score_sealed.py seal --seal-id <id> --c01-sha256 <published C01 SHA-256>`. P4 runs `py -3 scripts/p2_14_score_sealed.py review-seal --seal-id <id> --c01-sha256 <reviewed C01 SHA-256>`. The review uses the seal and locked decision records.

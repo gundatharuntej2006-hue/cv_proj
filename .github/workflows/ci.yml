@@ -11,6 +11,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check pull request source branch ownership
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_SOURCE_BRANCH: ${{ github.head_ref }}
+        run: |
+          python .github/scripts/ownership_check.py --base "$PR_BASE_SHA" --head "$PR_HEAD_SHA" --branch "$PR_SOURCE_BRANCH"
 
       - name: Set up Python
         uses: actions/setup-python@v5
