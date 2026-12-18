@@ -1,10 +1,9 @@
 """P3-09: D19 model-randomisation sanity check (Adebayo et al. 2018) on development images.
 
-    python -m p3_xai.sanity                        # P2's classifier_module(), 20 development images
-    python -m p3_xai.sanity --write-d19 [--lock]   # also fill decisions/p3_gradcam_config.json
+    python -m p3_xai.sanity --out-dir PRIVATE_DIR  # P2's classifier_module(), 20 development images
+    Use the reviewed regional procedure for D19. The legacy writer is disabled for V2.
 
-For each of 20 development images (seeded: 10 TB + 10 non-TB, readable, crop at the D09 margin, C04
-variant per D08) the Grad-CAM heatmap of the trained classifier is compared with the heatmap of a
+For each of 20 development images (seeded: 10 TB + 10 non-TB, readable, full frame for V2) the Grad-CAM heatmap of the trained classifier is compared with the heatmap of a
 copy whose head (and, reported too, head + last block) is re-initialised. Spearman correlation is
 computed over the pixels INSIDE the crop (outside both maps are zero by construction, which would
 inflate it). Pass (D19, committed 7a812a7): mean |Spearman| (head re-initialised) < 0.5; the maximum
@@ -12,7 +11,7 @@ inflate it). Pass (D19, committed 7a812a7): mean |Spearman| (head re-initialised
 would pass an inverted heatmap, which still depends on the weights. A constant randomised map gives an
 undefined correlation; it is counted as 0 (no dependence left) and reported separately.
 
-Results: artifacts/p3/xai/sanity/randomisation_<model_id>.json (+ D19 value with --write-d19).
+Results go under the requested private output folder. V2 cannot write the legacy D19.
 A run on P2's stub or a stand-in is saved under artifacts/p3/xai/sanity/stub_not_evidence/ with
 "evidence_status": "stub, not evidence"; it can never be written into D19.
 """
@@ -22,7 +21,6 @@ import argparse
 import csv
 import json
 import math
-import sys
 from datetime import date
 from pathlib import Path
 
@@ -117,7 +115,8 @@ def evaluate(per_image: list[dict], scopes=("head", "head+last_block")) -> dict:
                       # signed mean reported for transparency only; it is NOT the rule (an inverted map passes it)
                       "mean_signed": round(float(np.mean([0.0 if math.isnan(v) else v for v in vals])), 4),
                       "n_images": len(vals), "n_undefined_as_0": n_nan}
-    return {"passed": summary["head"]["mean_abs"] < PASS_BELOW, "summary": summary, "per_image": per_image}
+    mean_abs = np.mean([0.0 if math.isnan(r["spearman_head"]) else abs(r["spearman_head"]) for r in per_image])
+    return {"passed": bool(mean_abs < PASS_BELOW), "summary": summary, "per_image": per_image}
 
 
 def _model_id(module) -> str:
@@ -131,6 +130,8 @@ def _is_stub(module) -> bool:
 
 def write_d19(results: dict, module, results_path: Path, *, lock: bool = False, dry_run: bool = False,
               path: Path = D19_PATH, vram_file: Path = VRAM_FILE, today: str | None = None) -> dict:
+    if hasattr(module, "reshape_transform"):
+        raise dec.Refused("Legacy CLS criterion cannot approve a regional provider")
     if _is_stub(module) and not dry_run:
         raise dec.Refused(f"classifier is P2's stub / a stand-in: its sanity result is '{NOT_EVIDENCE_LABEL}' and is never "
                           "written into D19")
@@ -192,22 +193,22 @@ def summary_text(results: dict) -> str:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--out-dir", required=True, type=Path)
     ap.add_argument("--write-d19", action="store_true")
     ap.add_argument("--lock", action="store_true")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args(argv)
     from . import api
+    if a.write_d19 or a.lock:
+        ap.error("The original CLS decision writer cannot approve regional D19")
+    import torch
+    if not torch.cuda.is_available():
+        ap.error("V2 development randomisation requires CUDA")
     module = api.explainer().module
-    items = sample_images(DataPaths.default(), seed=a.seed)
+    items = sample_images(DataPaths.default(require_release=True), seed=a.seed, full_frame=True)
     results = run(module, items, seed=a.seed)
-    out = save_results(results, module)
+    out = save_results(results, module, a.out_dir)
     print(summary_text(results) + f"; saved {out}")
-    if a.write_d19:
-        try:
-            write_d19(results, module, out, lock=a.lock, dry_run=a.dry_run)
-        except dec.Refused as e:
-            print(f"REFUSED: {e}", file=sys.stderr)
-            return 2
     return 0 if results["passed"] else 1
 
 

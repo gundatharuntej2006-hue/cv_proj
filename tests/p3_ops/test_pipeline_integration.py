@@ -32,13 +32,16 @@ def test_pipeline_uses_full_image_scores_and_real_heatmap(tmp_path, monkeypatch,
     r1 = SimpleNamespace(standardise=lambda p: SimpleNamespace(img512=image, status="ok"),
                          lung_roi=lambda img: SimpleNamespace(crop_box=[10, 20, 400, 450]))
     det = SimpleNamespace(detect=detect, detector_info=lambda: {"model_id": "real", "conf_threshold": 0.5})
-    xai = SimpleNamespace(explain=lambda img, crop: heatmap, render_overlay=overlay)
+    r2_providers["r2_cls_module"].REQUIRES_FULL_FRAME = True
+    xai = SimpleNamespace(explain=Mock(return_value=heatmap), render_overlay=overlay)
     orch = TriagePipelineOrchestrator(
         r1_module=r1, r3_det_module=det, r3_xai_module=xai, **r2_providers,
     )
     result = orch.process_file(path)
     assert result.detector.n_lesions == 1
     assert seen["overlay"]
+    assert r2_providers["r2_cls_module"].classify.call_args.args[0].shape == (512, 512)
+    assert xai.explain.call_args.args[1] == [0, 0, 512, 512]
     assert Path(result.explainability.heatmap_path).is_file()
     assert np.array_equal(np.load(result.explainability.heatmap_path), heatmap)
 

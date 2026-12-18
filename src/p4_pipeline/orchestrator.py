@@ -260,7 +260,8 @@ class TriagePipelineOrchestrator:
         )
         timing.segment = int((time.perf_counter() - t0) * 1000)
 
-        # Extract cropped region for analysis
+        # V2 masks the original frame internally. Legacy providers keep the ROI.
+        full_frame = getattr(self.r2_cls, "REQUIRES_FULL_FRAME", False) is True
         x0, y0, x1, y1 = crop_box
         analysis_img = img512[y0:y1, x0:x1] if img512 is not None else np.zeros((512, 512), dtype=np.uint8)
 
@@ -274,7 +275,7 @@ class TriagePipelineOrchestrator:
                 p_raw = 0.71
                 three_class = ThreeClassProbs(healthy=0.12, sick_non_tb=0.27, tb=0.61)
             else:
-                classifier = self.r2_cls.classify(analysis_img)
+                classifier = self.r2_cls.classify(img512 if full_frame else analysis_img)
                 if not mock and getattr(classifier, "is_stub", False):
                     raise ValueError("Stub R2 classifier results require mock mode")
                 model_id = classifier.model_id
@@ -373,7 +374,7 @@ class TriagePipelineOrchestrator:
 
         try:
             if self.r3_xai is not None and hasattr(self.r3_xai, "explain"):
-                heatmap = self.r3_xai.explain(img512, crop_box)
+                heatmap = self.r3_xai.explain(img512, [0, 0, 512, 512] if full_frame else crop_box)
                 from p3_xai.api import runs_root
                 run_id = os.environ.get("TB_RUN_ID", "adhoc")
                 if not run_id.replace("_", "").replace("-", "").isalnum():

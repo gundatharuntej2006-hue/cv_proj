@@ -106,7 +106,7 @@ def test_approved_loader_requires_exact_bundle_and_review(tmp_path, monkeypatch)
     fake_p2 = SimpleNamespace(load_bundle_v2=lambda path: path)
     monkeypatch.setitem(sys.modules, "p2_cls.pipeline_v2", fake_p2)
     mock = SimpleNamespace(module=SimpleNamespace(model_id="v2"), spec=SimpleNamespace(target_layer_name="last.norm1"))
-    monkeypatch.setattr(regional, "RegionalExplainer", lambda path: mock)
+    monkeypatch.setattr(regional, "ServedExplainer", lambda path: mock)
     assert regional.load_approved(bundle, "v2", decision_path=decision).approval["bundle_sha256"] == digests
 
     (bundle / "head.npz").write_bytes(b"changed")
@@ -134,7 +134,7 @@ def test_development_audit_reads_only_unmodified_full_frame_development_images(t
     monkeypatch.setitem(sys.modules, "p2_cls.pipeline_v2", SimpleNamespace(load_bundle_v2=lambda path: path))
     row = {"absolute_error": 0.1, "seed_argmax_matches": False, "seed_argmax_disagreement": True,
            "max_seed_peak_absolute_error": 0.2}
-    monkeypatch.setattr(regional, "RegionalExplainer", lambda bundle: SimpleNamespace(
+    monkeypatch.setattr(regional, "ServedExplainer", lambda bundle: SimpleNamespace(
         module=SimpleNamespace(model_id="v2"),
         score_parity=lambda image: {**row, "served_logit": float(image[0, 0])},
     ))

@@ -246,12 +246,10 @@ def package(paths: DataPaths, c12: Path, c10: Path, bundle: Path, out_dir: Path)
     if ids - by_id.keys():
         raise ValueError("Development C10 must cover all 40 selected cases")
     threshold = detections["conf_threshold"]
-    from p2_cls.pipeline_v2 import load_bundle_v2
-    from .regional import RegionalExplainer, TARGET
 
-    explainer = RegionalExplainer(load_bundle_v2(bundle))
-    if explainer.module.head.out_features != 5:
-        raise ValueError("Guide review requires the five-seed regional classifier")
+    from .regional import ServedExplainer, TARGET
+
+    explainer = ServedExplainer(bundle)
     if {row.get("model_id") for row in eligible_rows} != {explainer.module.model_id}:
         raise ValueError("Development C12 model ID must match the reviewed regional bundle")
     selection_path = write_selection(selection, out_dir)
@@ -380,10 +378,10 @@ def main(argv=None) -> int:
         return 0
     sel = read_selection(OUT_DIR / "selection.csv")
     if a.regional_bundle:
-        from p2_cls.pipeline_v2 import load_bundle_v2
-        from .regional import RegionalExplainer
 
-        explainer = RegionalExplainer(load_bundle_v2(a.regional_bundle))
+        from .regional import ServedExplainer
+
+        explainer = ServedExplainer(a.regional_bundle)
         sheet = render(sel, paths=paths, heatmap_fn=lambda image, crop: explainer(image), full_frame=True)
     else:
         sheet = render(sel, paths=paths)

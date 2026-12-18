@@ -6,6 +6,38 @@ The original work plan specifies a cropped CLS-based classifier with calibrated 
 P2's later service uses lungs-only full-frame features, a 12x12 regional head and development
 logit operating points. The original Grad-CAM protocol cannot be claimed unchanged.
 
+## D19 amendment for review, 18 December 2026
+
+The D19 record still describes the original CLS model. Preserve that history.
+Kunal should confirm which commit begins the amended rule and how B4 will check it.
+Record the reviewer and the agreed rule in Git before collecting formal results.
+Atul previously tried one public image. Treat this as a disclosed feasibility check.
+No approval, development outcome or guide acknowledgement is implied here.
+
+1. Use the provider from Atul's commit `2a4f25a`. Explain output 1 of
+   `[0, logit]` before calibration or fusion. Each of five seeds selects its
+   maximum over 144 regions. Average the five maxima.
+2. Use the last RAD-DINO block output. Its patch tokens directly supply the regional
+   head. The CLS-only justification for norm1 no longer applies. Remove prefix
+   tokens by count, retaining the last 37 by 37 patches for 518 px input and 14 px patches.
+3. Give P2 the full 512 by 512 grayscale frame, CLAHE off. P2 masks the lungs once.
+   Apply Grad-CAM with ReLU, bilinear resize to 512 by 512 and min-max scaling
+   over the full frame. Save float16 values. A constant map yields zeros.
+4. Compare the float32 provider with served GPU scores over readable development
+   images. Proposed absolute logit tolerance is 0.02 per case, following P2's
+   integration test. Report the maximum difference and seed-region disagreements.
+   Resolve failed comparisons before interpretation. Review this tolerance in advance.
+5. Keep the original seed 0 stratified 10 TB and 10 non-TB development sample.
+   Reinitialise all five weight and bias buffers with a fresh PyTorch linear layer
+   (768 inputs, 5 outputs, default initialization, seed 0). Repeat with the same
+   weights and last-block reset as a secondary check. Compare full-frame pixels.
+   Require unrounded mean absolute Spearman correlation below 0.5 for head-only.
+   Report signed, absolute, maximum and undefined values. Undefined counts as zero
+   under the existing rule. Investigate any constant trained map before sign-off.
+6. Require peak reserved memory at most 5.5 GB on the RTX 4050 after one warm-up.
+   Keep per-case outputs private. Link aggregate evidence and the reviewed model
+   digest in D19. Verify the review, history and guide requirements before lock.
+
 ## Proposed reproducible target
 
 - Use the served v2 bundle `artifacts/p2/bundle_v2_regional/` and model
@@ -16,7 +48,7 @@ logit operating points. The original Grad-CAM protocol cannot be claimed unchang
   before collecting results. The D18 boundary applies only to D18.
 - Prepare the same full512 lungs-only image as `pipeline_v2.lungs_only`; do not apply the
   detector preprocessing. D24 applies to the detector only.
-- Reproduce the served region pooling, per-region normalisation and feature precision.
+- Reproduce pooling and normalisation. Quantify differences from GPU float16 serving.
 - Explain the **mean of each seed's maximum region logit**. This generally differs from the
   maximum of the seed-mean displayed region map. Report any per-seed argmax disagreement.
   Compare each seed's selected cell with the displayed peak from the

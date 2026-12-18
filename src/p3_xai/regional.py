@@ -136,7 +136,54 @@ def explain(image512, bundle):
     return RegionalExplainer(bundle)(image512)
 
 
-def load_approved(bundle_path: Path, model_id: str, *, decision_path: Path | None = None) -> RegionalExplainer:
+class ServedExplainer:
+    """Use the same P2 V2 provider as the application, including its own lung mask."""
+
+    def __init__(self, bundle_path):
+        from p2_cls.api_v2 import classifier_module
+        from .gradcam import GradCamExplainer
+
+        self.module = classifier_module(bundle_path).to("cuda" if torch.cuda.is_available() else "cpu").eval()
+        if self.module.W.shape != (5, 1, 768) or self.module.tb_index != 1:
+            raise ValueError("Expected the five-seed V2 classifier with TB output 1")
+        self.cam = GradCamExplainer(self.module)
+        self.spec = self.cam.spec
+        self.bundle_path = bundle_path
+
+    def __call__(self, image512):
+        return self.cam(image512, FULL_CROP)
+
+    @torch.no_grad()
+    def score_parity(self, image512):
+        from p2_cls import api_v2, pipeline_v2
+
+        bundle = api_v2.load(self.bundle_path)
+        masked, _ = pipeline_v2.lungs_only(image512, bundle)
+        features = pipeline_v2.regional_features(masked, bundle)
+        served, displayed, peaks = pipeline_v2.head(features, bundle)
+        reference = np.stack([features @ w[0] + b[0] for w, b in zip(bundle["W"], bundle["b"])])
+        x = self.module.preprocess(image512).to(self.cam.device)
+        outputs = []
+        hook = self.module.backbone.register_forward_hook(
+            lambda _, args, output: outputs.append(output.last_hidden_state))
+        try:
+            score = self.module(x)[0, self.module.tb_index].item()
+        finally:
+            hook.remove()
+        scores = api_v2.regional_scores(outputs[0], self.module.W, self.module.b, self.module.grid)
+        actual = scores[0].cpu().numpy()
+        if reference.shape != actual.shape or not all(
+                np.isfinite(a).all() for a in (reference, actual, served, score, peaks, displayed)):
+            raise ValueError("Invalid regional parity outputs")
+        wanted, got = reference.argmax(1).tolist(), actual.argmax(1).tolist()
+        return {"served_logit": float(served), "target_logit": score, "absolute_error": abs(float(served) - score),
+                "served_seed_argmax_regions": wanted, "seed_argmax_regions": got,
+                "seed_argmax_matches": wanted == got, "seed_argmax_disagreement": len(set(wanted)) > 1,
+                "max_seed_peak_absolute_error": float(np.max(np.abs(actual.max(1) - peaks))),
+                "displayed_argmax_region": int(np.argmax(displayed))}
+
+
+def load_approved(bundle_path: Path, model_id: str, *, decision_path: Path | None = None) -> ServedExplainer:
     """Require a reviewed regional D19 and the exact bundle before sealed inference."""
     from p3_det import decisions
 
@@ -157,9 +204,7 @@ def load_approved(bundle_path: Path, model_id: str, *, decision_path: Path | Non
     if value.get("bundle_sha256") != digests:
         raise PermissionError("Regional bundle checksums differ from the reviewed D19")
 
-    from p2_cls.pipeline_v2 import load_bundle_v2
-
-    explainer = RegionalExplainer(load_bundle_v2(bundle_path))
+    explainer = ServedExplainer(bundle_path)
     if explainer.module.model_id != model_id or explainer.spec.target_layer_name != value.get("target_layer"):
         raise PermissionError("Loaded regional model or target layer differs from the reviewed D19")
     explainer.approval = {"decision_id": "D19", "evidence_git_sha": record["git_sha"], "bundle_sha256": digests,
@@ -169,13 +214,12 @@ def load_approved(bundle_path: Path, model_id: str, *, decision_path: Path | Non
 
 def development_randomisation(bundle_path: Path, paths) -> dict:
     """Generate review evidence with the served full-frame mask and classifier."""
-    from p2_cls.pipeline_v2 import load_bundle_v2
     from .sanity import run, sample_images
 
-    explainer = RegionalExplainer(load_bundle_v2(bundle_path))
-    if explainer.module.head.out_features != 5:
-        raise ValueError("D19 review expects the five-seed regional classifier")
-    result = run(explainer.module, sample_images(paths, full_frame=True), prepare=explainer._mask)
+    if not torch.cuda.is_available():
+        raise RuntimeError("Regional randomisation requires CUDA")
+    explainer = ServedExplainer(bundle_path)
+    result = run(explainer.module, sample_images(paths, full_frame=True))
     for row in result["per_image"]:
         for key, value in row.items():
             if isinstance(value, float) and not np.isfinite(value):
@@ -260,7 +304,6 @@ def development_parity(bundle_path: Path, *, paths=None, limit: int | None = Non
                        expected_hashes: dict | None = None) -> dict:
     """Audit the differentiable target on the C01 development split only."""
     from PIL import Image
-    from p2_cls.pipeline_v2 import load_bundle_v2
     from p3_det.data.config import DataPaths
     from p3_det.export_c10 import split_images
 
@@ -276,7 +319,7 @@ def development_parity(bundle_path: Path, *, paths=None, limit: int | None = Non
     items, skipped = split_images(paths, "development", "tbx11k", None, False)
     if not items:
         raise ValueError("No readable C01 development images")
-    explainer = RegionalExplainer(load_bundle_v2(bundle_path))
+    explainer = ServedExplainer(bundle_path)
     rows = []
     for image_id, path, _ in items[:limit]:
         with Image.open(path) as image:
@@ -300,15 +343,14 @@ def development_vram(bundle_path: Path, paths) -> dict:
 
     if not torch.cuda.is_available():
         raise RuntimeError("Regional VRAM measurement requires CUDA")
-    from p2_cls.pipeline_v2 import load_bundle_v2
 
     items, _ = split_images(paths, "development", "tbx11k", None, False)
     if not items:
         raise ValueError("No readable C01 development images")
     _, path, _ = min(items, key=lambda item: item[0])
-    explainer = RegionalExplainer(load_bundle_v2(bundle_path))
+    explainer = ServedExplainer(bundle_path)
     device = explainer.cam.device
-    if device.type != "cuda" or explainer.module.head.out_features != 5:
+    if device.type != "cuda" or "4050" not in torch.cuda.get_device_name(device):
         raise ValueError("VRAM measurement requires the five-seed regional classifier on CUDA")
     with Image.open(path) as image:
         frame = np.asarray(image.convert("L"), dtype=np.uint8)
@@ -369,7 +411,7 @@ def main(argv=None) -> int:
             parser.error("--bundle-hashes must contain a JSON object keyed by bundle file name")
         result = development_parity(args.bundle, paths=paths, limit=args.limit, expected_hashes=hashes)
     print(json.dumps(result, indent=2, allow_nan=False))
-    return int(args.vram and not result["passed"])
+    return int((args.vram or args.randomisation) and not result["passed"])
 
 
 if __name__ == "__main__":
