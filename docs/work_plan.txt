@@ -48,7 +48,7 @@ BAI506 Mini Project, BMSIT&M 2026-27 · Team of 4 · 12 working weeks + 1 in res
 | CLAHE | Always on | Tested on/off once |
 | Lung-crop ablation | E3 shortcut ablation | "Does lung cropping help?" (methodology Section 14) |
 
-These proposal-only requirements are **retained** and each has an owner (see Section 9): DICOM anonymisation, corrupt-file robustness, threshold slider with the WHO default marked, prediction logging, per-patient PDF, latency E6, 1366×768 usability, scope-honesty text, Codabench log, Kaggle checkpoint-to-Drive, external-dataset fallback, and the Grad-CAM review with the guide.
+These proposal-only requirements are **retained** and each has an owner (see Section 9): DICOM anonymisation, corrupt-file robustness, threshold slider with the WHO default marked, prediction logging, per-patient PDF, latency E6, 1366×768 usability, scope-honesty text, Codabench log, Kaggle checkpoint-to-Drive, external-dataset fallback, and the Grad-CAM review.
 
 ---
 
@@ -378,10 +378,10 @@ Example: `{"ts":"2026-11-30T10:02:11","run_id":"r0012","case_id":"c_7f3a9e21","s
 | candidates / value | list / object | |
 | evidence | str[] | artifact paths |
 | data_used | str[] | ⊆ {none, train, development, calibration}; D02 and D06 may use `images_only_all_splits` |
-| reviewed_by / guide_ack | str / bool | the consumer reviewer; guide acknowledgement where required |
+| reviewed_by | str | the team reviewer who checked the decision evidence |
 | locked / locked_at / git_sha | bool / date / str | |
 
-Example: `{"decision_id":"D08","owner":"p2","title":"CLAHE on/off","criterion_preregistered":"TB sensitivity at 70% specificity on development; ROC-AUC breaks ties","preregistered_at":"2026-10-05","candidates":["off","on"],"value":{"clahe":false},"evidence":["artifacts/p2/select/clahe_margin_dev.csv"],"data_used":["train","development"],"reviewed_by":"p4","guide_ack":false,"locked":true,"locked_at":"2026-10-24","git_sha":"c0ffee1"}`
+Example: `{"decision_id":"D08","owner":"p2","title":"CLAHE on/off","criterion_preregistered":"TB sensitivity at 70% specificity on development; ROC-AUC breaks ties","preregistered_at":"2026-10-05","candidates":["off","on"],"value":{"clahe":false},"evidence":["artifacts/p2/select/clahe_margin_dev.csv"],"data_used":["train","development"],"reviewed_by":"p4","locked":true,"locked_at":"2026-10-24","git_sha":"c0ffee1"}`
 
 **C17 — Near-duplicate candidates** · `artifacts/p2/dedup/near_dup_candidates_v1.csv` · Producer **P2** (P2-04) · Consumer P1
 
@@ -445,7 +445,7 @@ Each locked decision is one JSON file (schema C16), owned by the person who make
 | D03 | `decisions/p1_seg_sanity_ranges.json` | P1 | W3 | Area and lung-box size in [1st, 99th] percentile of development; 2 components; box not truncated | development |
 | D04 | `decisions/p1_external_source.json` | P1 | W6 | NLM Shenzhen + Montgomery, or a named fallback | none |
 | D05 | `decisions/p1_licences.json` | P1 | W1 | TBX11K CC BY 4.0, Shenzhen/Montgomery terms, TorchXRayVision Apache-2.0 | none |
-| D06 | `decisions/p2_dedup_tau.json` | P2 | W1 | Cosine similarity ≥ τ on L2-normalised RAD-DINO full_clahe0 embeddings (proposed τ = 0.95; guide ack pending; DRAFT, unlocked) | images_only_all_splits |
+| D06 | `decisions/p2_dedup_tau.json` | P2 | W1 | Cosine similarity ≥ τ on L2-normalised RAD-DINO full_clahe0 embeddings (proposed τ = 0.95; DRAFT, unlocked) | images_only_all_splits |
 | D07 | `decisions/p2_quality_rules.json` | P2 | W3 | Blank / exposure / crop rules from synthetic degradations; ≤ 1% development rejected | development |
 | D08 | `decisions/p2_clahe.json` | P2 | W5 | Sensitivity at 70% specificity (development); AUC breaks ties | train, development |
 | D09 | `decisions/p2_crop_margin.json` | P2 | W5 | Same criterion over margins {0, 0.05, 0.10, 0.15} | train, development |
@@ -457,10 +457,10 @@ Each locked decision is one JSON file (schema C16), owned by the person who make
 | D15 | `decisions/p2_licences.json` | P2 | W1 (+W5 OOD) | RAD-DINO **MIT** licence with the pinned revision (verified from the model card and the LICENSE file, 29-09-2026), timm weights, OOD sources incl. CheXpert | none |
 | D16 | `decisions/p3_det_input_size.json` | P3 | W6 | 512 vs 640 by development AP@0.50 | train, development |
 | D17 | `decisions/p3_det_checkpoint.json` | P3 | W7 | Training length by development AP@0.50; weights SHA | train, development |
-| D18 | `decisions/p3_det_conf_threshold.json` | P3 | W7 | Proposed: lowest threshold with ≤ 5% of development non-TB images having any box (guide ack) | development |
+| D18 | `decisions/p3_det_conf_threshold.json` | P3 | W7 | Proposed: lowest threshold with ≤ 5% of development non-TB images having any box | development |
 | D19 | `decisions/p3_gradcam_config.json` | P3 | W7 | Target layer = last RAD-DINO block, reshape rule, target class, crop→512 mapping | development |
 | D20 | `decisions/p3_licences.json` | P3 | W2 | D-FINE Apache-2.0, pytorch-grad-cam MIT, RT-DETRv2 (extension) | none |
-| D21 | `decisions/p4_analysis_plan.json` | P4 | W2 | α = 0.10; precision target (guide-agreed, e.g. 80%); Wilson and bootstrap (B = 2,000, stratified, fixed seed); ECE bins; handling of gate-rejected and fallback cases; ROC-selected comparator definition; detection evaluated in 512 coordinates against all original boxes; **primary backbone fixed a priori as RAD-DINO** (a higher development score for EfficientNet-B3 does not change the primary model; the difference is reported in Section 14); **challenge submission mapping** (Section 4.6); **detector contingency rule** (Section 8) | none |
+| D21 | `decisions/p4_analysis_plan.json` | P4 | W2 | α = 0.10; precision target (pre-registered, e.g. 80%); Wilson and bootstrap (B = 2,000, stratified, fixed seed); ECE bins; handling of gate-rejected and fallback cases; ROC-selected comparator definition; detection evaluated in 512 coordinates against all original boxes; **primary backbone fixed a priori as RAD-DINO** (a higher development score for EfficientNet-B3 does not change the primary model; the difference is reported in Section 14); **challenge submission mapping** (Section 4.6); **detector contingency rule** (Section 8) | none |
 | D22 | `decisions/p4_temperature.json` | P4 | W7 | Minimise NLL on development after D08–D13 | development |
 | D23 | `decisions/p4_triage_thresholds.json` | P4 | W7 | Conformal lower (Section 9.1) and precision upper (Section 9.2) on calibration | calibration |
 
@@ -642,12 +642,12 @@ The loads are shaped differently on purpose: P1 is front-loaded (data), P3 peaks
 | P3-04 | Detector dataset adapter: crop on the fly from C04 + C05, COCO from C06, resize to input size, box-safe augmentation | C04, C05, C06 | `src/p3_det/data` | P1-10 (mock earlier) | 2 | W3–4 | Boxes stay in bounds after augmentation (test); resize round-trip < 1 px; 50 samples visually checked |
 | P3-05 | Detection metrics: AP@IoU 0.50 (single class), image-level lesion sensitivity, FROC at 1/2/4 FP/image, subtype stratification (active / latent / active+latent); computed in 512 coordinates against all original boxes (D21) | C06, C10 | `src/p3_det/metrics` (imported by P4) | P4-03 | 3 | W3–4 | AP50 equals pycocotools on 3 fixtures within 1e-3; FROC exact on a hand-computed fixture |
 | P3-06 | D-FINE, single TB-lesion class, at 512 and 640 on T4; provisional preprocessing, then re-run on locked D08/D09 (**H4**). Only about 540 training images carry boxes, so non-TB images are included as negatives (C06) and COCO-pretrained weights are used | C06, C05 | checkpoints, **D16** | P3-04, P3-05, P2-08, P3-02 | 4 | W5–7 | Both sizes use the same schedule and seed; development AP50 with bootstrap CI for each; D16 `data_used=[train, development]`. **Contingency:** if the better size still scores development AP50 < 0.05, P3 raises the Section 8 detector contingency in W7 rather than tuning further |
-| P3-07 | Training length / checkpoint and confidence threshold on development (pre-registered rule) | development detections | **D17**, **D18** | P3-06 | 2 | W7 | D18 rule committed before the threshold is computed (git log); guide ack recorded |
+| P3-07 | Training length / checkpoint and confidence threshold on development (pre-registered rule) | development detections | **D17**, **D18** | P3-06 | 2 | W7 | D18 rule committed before the threshold is computed (git log) and reviewed by a team member |
 | P3-08 | Detection export and runtime API R3 `detect` (laptop inference, boxes mapped back to 512 coordinates, lesion count above D18) | checkpoint, D16–D18 | **C10** (development/calibration), **R3** | P3-07 | 2 | W7–8 | ≤ 500 ms/image on RTX 4050; R3 output equals C10 on 50 development images; C10 validates |
 | P3-09 | Grad-CAM for ViT on the last RAD-DINO block: reshape transform (drop CLS/register tokens → patch grid), TB target, crop → 512 mapping (**H8**) | R2 `classifier_module` | R3 `explain`, **D19** | P2-02, P2-13 | 3 | W5–7 | Heatmap float16[512,512], zero outside the crop; model-randomisation sanity test (Spearman < 0.5 on 20 development images); ≤ 5.5 GB VRAM |
 | P3-10 | Localisation agreement: pointing accuracy and energy-in-box; development scoring for the primary and full-image models (Section 14 crop row) | C11 heatmaps, C06 | **C11** (development) | P3-09 | 2 | W7–8 | Synthetic tests (peak in box → hit; uniform map → energy = box-area share); development table with n |
 | P3-11 | Overlay renderer: heatmap + boxes + scores, captioned "attention evidence, not a finding" | R3 outputs | R3 `render_overlay` | P3-08, P3-09 | 1 | W8 | Caption present (test); legible in the 1366×768 viewer |
-| P3-12 | **Grad-CAM review session with the guide**: 20 correct + 20 incorrect development cases | C12 (development), overlays | `docs/p3_gradcam_review.md` | P4-11, P3-11 | 1 | W8 | Minutes with case IDs and the guide's comments, signed off |
+| P3-12 | **Grad-CAM review session**: 20 correct + 20 incorrect development cases | C12 (development), overlays | `docs/p3_gradcam_review.md` | P4-11, P3-11 | 1 | W8 | Private minutes with case IDs, reviewer comments and actions |
 | P3-13 | Sealed runs (**H10–H11**): detections, heatmaps and localisation scores on internal test and challenge test for registry models | gate tokens | C10, C11 (sealed) | P4-09 | 1 | W9 | Refused without a token (test); outputs validate; audited |
 | P3-14 | **Prediction logger** (append-only JSONL, no PHI) + R3 `log_case` | C14 | **C15** | P4-02 | 1 | W9 | One line per case with model_version, split_version, decisions_hash, git SHA; grep test finds no identifiers |
 | P3-15 | **Per-patient PDF** (ReportLab): image, overlay, `p_tb_cal`, category, link-rule flag, lesions, **decision-support disclaimer + scope-honesty text**, versions | C14 | R3 `make_pdf` | P3-11 | 2 | W10 | A PDF renders for each of the 7 fixture types; text extraction finds the disclaimer and scope statement; no identifiers |
@@ -663,7 +663,7 @@ The loads are shaped differently on purpose: P1 is front-loaded (data), P3 peaks
 
 **Mocks used until upstream is ready:** C04, C05, C06 (P1 mocks); R2 stub `classifier_module` (P2); C12 development and C14 fixtures (P4); R4 stub for latency harness dry runs (P4).
 **Decision files locked:** D16, D17, D18, D19, D20.
-**Report sections:** Lesion detection (§7, 12.4 narrative, latent-TB caveat, D-FINE licence); Explainability (§10, 12.5 narrative, guide review); PDF & logging; Latency E6 and hardware (§20).
+**Report sections:** Lesion detection (§7, 12.4 narrative, latent-TB caveat, D-FINE licence); Explainability (§10, 12.5 narrative, case review); PDF & logging; Latency E6 and hardware (§20).
 **Definition of Done:** CI green from W1 (P3-00); D16–D20 locked; C10, C11 (including sealed runs) and C15 validate; R3 tests green; PDF, logger and E6 results delivered; review minutes committed.
 
 ### 6.4 Person 4 — Statistics, calibration, conformal triage, pipeline, evaluation & governance
@@ -676,7 +676,7 @@ The loads are shaped differently on purpose: P1 is front-loaded (data), P3 peaks
 |---|---|---|---|---|---|---|---|
 | P4-01 | `tbcore`: validators C01–C18, CaseResult (C14) and decision (C16) schemas, sealed-split guard, seed utility, mock-path switch, version stamps, single-source disclaimer / **scope-honesty text**; CODEOWNERS; ownership CI check; run W1 contract sign-off | this README | `contracts-v1`, `tbcore` | — | 3 | W1 | Tag `contracts-v1` with 4 approvals by Day 5; validators pass on every mock; the ownership check fails a test PR touching another owner's path; the guard refuses sealed splits without a token (test) |
 | P4-02 | Mock generators for C12, C13 + 7 CaseResult fixtures (TB, REFER, NOT TB, link fired, gate rejected, unreadable, segmentation fallback) + R4 stub | C14 schema | `mock/`, fixtures | P4-01 | 1 | W1 | All fixtures validate by Day 3 |
-| P4-03 | Statistical analysis plan with the guide: α, precision target, CI methods, bootstrap settings, ECE bins, handling of rejected/fallback cases, ROC-selected comparator definition, detection coordinate frame, primary-backbone rule, challenge mapping (4.6), detector contingency (Section 8) | methodology §9, §12; TBX11K challenge page | **D21** | — | 1 | W1–2 | D21 locked with guide ack by end of W2; the challenge mapping is written down before any model is trained |
+| P4-03 | Statistical analysis plan: α, precision target, CI methods, bootstrap settings, ECE bins, handling of rejected/fallback cases, ROC-selected comparator definition, detection coordinate frame, primary-backbone rule, challenge mapping (4.6), detector contingency (Section 8) | methodology §9, §12; TBX11K challenge page | **D21** | — | 1 | W1–2 | D21 locked with reviewed evidence by end of W2; the challenge mapping is written down before any model is trained |
 | P4-04 | Statistics library: Wilson CI, stratified bootstrap CI, ROC-AUC, sensitivity at fixed specificity, PPV/NPV, ECE, reliability diagram | D21 | `src/p4_stats` | P4-03 | 3 | W2–3 | Wilson matches statsmodels to 1e-9; bootstrap CI coverage ≥ 93% in a 1,000-rep simulation; sensitivity-at-specificity tests pass |
 | P4-05 | Temperature scaling (binary logit and three-class logits, NLL minimisation) | — | `src/p4_stats` | P4-04 | 1 | W3 | Recovers a known T within 2% on synthetic data; ECE falls on synthetic miscalibrated data |
 | P4-06 | **Conformal lower threshold in NumPy** (§9.1) + unit tests | — | `src/p4_stats` | P4-04 | 2 | W3–4 | With n = 100, α = 0.10: t is the largest value with ≤ 9 calibration TB scores below it (ties covered); 10,000-rep exchangeable simulation gives mean FN risk ≤ 0.10 + Monte Carlo error |
@@ -711,7 +711,7 @@ The loads are shaped differently on purpose: P1 is front-loaded (data), P3 peaks
 | W1 (end) | **Contract sign-off** `contracts-v1`; mocks published by Day 3 | Repo skeleton, external sets downloaded + TB Portals application sent, C01 v0, mocks | VRAM check, D06, D15, mocks, R2 stub | CI pipeline, D-FINE feasibility, Kaggle helper, mocks | `tbcore`, CODEOWNERS, fixtures, sign-off chair |
 | W2 (end) | **Splits frozen** `v-split-1` (H1) | Ingest, C04, dedup review, C01 v1 | C17 near-duplicate candidates | D20 | D21 analysis plan, stats library |
 | W5 (end) | **Preprocessing & classifier locked** (D03, D07–D11) | Segmentation, crops, COCO, R1 | Heads, CLAHE/margin/head selection | Metrics lib, adapter, provisional D-FINE | Conformal, upper threshold, triage |
-| W8 | **Mid-project demo** (development images only): one image in → CaseResult → dashboard with triage category, probability, three-class auxiliary output, boxes and heatmap. **All decisions locked** `v-lock-1`; gate dry-run passes | Dashboard on real `run_case` | D12, D13, D14, R2 | D16–D19, R3, overlay, guide Grad-CAM review | `run_case`, D22, D23, gate check |
+| W8 | **Mid-project demo** (development images only): one image in → CaseResult → dashboard with triage category, probability, three-class auxiliary output, boxes and heatmap. **All decisions locked** `v-lock-1`; gate dry-run passes | Dashboard on real `run_case` | D12, D13, D14, R2 | D16–D19, R3, overlay, Grad-CAM review | `run_case`, D22, D23, gate check |
 | W8 (end) | **Teach-back 1** (half a day, from the standing buffer): each person explains a *different* workstream's component at the whiteboard, from that person's code and decision files, and takes the guide's questions | Explains P2: gate, OOD, embeddings | Explains P3: detector and Grad-CAM | Explains P4: calibration and conformal triage | Explains P1: ingest, segmentation, splits |
 | W9 | **Internal test run (once)** (H10) | — | P2-14 scores internal test | P3-13 detections + heatmaps | Gate unlock → tables 12.1–12.7 |
 | W9 (end) | **Challenge submission (once)** (H11) | — | Scores challenge test | Detections challenge test | Bundle, submit, Codabench log, `t12_8` |
@@ -732,7 +732,7 @@ The loads are shaped differently on purpose: P1 is front-loaded (data), P3 peaks
 | Class imbalance and the tiny latent class (1,200 TB vs 10,000 non-TB; 212 latent, 54 combined) | Weighted sampler or logit-adjusted loss chosen on development (D10); single-class detector; subtype-stratified results reported with an explicit "not reliable" caveat for latent TB; balanced metrics only | P2, P3 |
 | Challenge labels withheld → accidental tuning on reported data | Committed split file, sealed-split guard, decisions registry, single-use gate tokens, exactly one challenge submission recorded in the Codabench log | P4 |
 | Model and data licences | D-FINE (Apache-2.0) replaces the proposal's copyleft detector risk; RAD-DINO is MIT (verified 29-09-2026), so the backbone carries no academic-use restriction; CheXpert and other OOD sources remain under their own research terms; all recorded in D05/D15/D20 and stated in the report | P1, P2, P3 |
-| Shortcut learning / cross-dataset collapse | Lung crop with margin (no black border); "Does lung cropping help?" comparison (AUC drop internal → external, pointing accuracy); Grad-CAM review with the guide; external results reported as they are | P2, P3, P4 |
+| Shortcut learning / cross-dataset collapse | Lung crop with margin (no black border); "Does lung cropping help?" comparison (AUC drop internal → external, pointing accuracy); Grad-CAM review; external results reported as they are | P2, P3, P4 |
 | 6 GB VRAM and Kaggle limits | Frozen RAD-DINO with offline embeddings verified in W1 (P2-01); detector trained on T4 with AMP and small batches; checkpoint to Drive every epoch (P3-02); EfficientNet-B3 and D-FINE runs on separate Kaggle accounts; Colab as backup | P2, P3 |
 | A third external site does not arrive (Shenzhen and Montgomery no longer carry this risk: downloaded directly, no application) | TB Portals application sent in W1; fallback decided by W6 (D04), e.g. a public TB CXR set checked for overlap with TBX11K; the report names the external set actually used | P1 |
 | Over-reading explanations | Heatmaps captioned "attention evidence, not a finding"; localisation agreement reported as overlap with incomplete boxes, not proof of clinical correctness; same caveat in the PDF | P3 |
@@ -865,7 +865,7 @@ The loads are shaped differently on purpose: P1 is front-loaded (data), P3 peaks
 | Codabench submission log | P4-13 | P4 |
 | Kaggle checkpoint-to-Drive practice | P3-02 | P3 |
 | External-dataset fallback plan | P1-11 (D04) | P1 |
-| Grad-CAM review session with the guide | P3-12 | P3 |
+| Grad-CAM review session | P3-12 | P3 |
 | Heatmap labelled as attention evidence | P3-11 | P3 |
 | Single and batch upload | P1-13 | P1 |
 | Reproducibility: seeds, versioned weights, committed split file | P4-01, P2-13 (D14), P1-07 | P4, P2, P1 |

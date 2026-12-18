@@ -13,7 +13,7 @@ CONTRACT_SCHEMA = REPO / "contracts" / "decision.schema.json"
 C16_STANDIN = {
     "type": "object",
     "required": ["decision_id", "owner", "title", "criterion_preregistered", "preregistered_at",
-                 "candidates", "value", "evidence", "data_used", "reviewed_by", "guide_ack",
+                 "candidates", "value", "evidence", "data_used", "reviewed_by",
                  "locked", "locked_at", "git_sha"],
     "properties": {
         "decision_id": {"type": "string", "pattern": "^D(0[1-9]|1[0-9]|2[0-3])$"},

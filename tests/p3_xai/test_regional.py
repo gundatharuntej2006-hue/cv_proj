@@ -94,7 +94,7 @@ def test_approved_loader_requires_exact_bundle_and_review(tmp_path, monkeypatch)
     decision = tmp_path / "d19.json"
     value = {"target": regional.TARGET, "input_mode": regional.INPUT, "model_id": "v2",
              "target_layer": "last.norm1", "bundle_sha256": digests}
-    record = {"decision_id": "D19", "value": value, "guide_ack": True, "locked": False,
+    record = {"decision_id": "D19", "value": value, "guide_ack": False, "locked": False,
               "git_sha": "a" * 40, "reviewed_by": "P4", "locked_at": "2026-12-02", "evidence": ["synthetic"]}
     decision.write_text(json.dumps(record))
     with pytest.raises(PermissionError, match="approved value"):
@@ -159,7 +159,7 @@ def test_regional_export_writes_reportable_summary_with_locked_d21(tmp_path, mon
     from p3_xai import export_c11
 
     decision = tmp_path / "d21.json"
-    record = {"decision_id": "D21", "locked": True, "guide_ack": True, "reviewed_by": "p4",
+    record = {"decision_id": "D21", "locked": True, "reviewed_by": "p4",
               "locked_at": "2026-12-03", "git_sha": "c0ffee1", "evidence": ["plan.md"],
               "value": {"bootstrap_replicates": 30, "seed": 42}}
     decision.write_text(json.dumps(record), encoding="utf-8")

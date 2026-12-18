@@ -35,7 +35,7 @@ The approval covers the rule. Results require a separate review.
    under the existing rule. Investigate any constant trained map before sign-off.
 6. Require peak reserved memory at most 5.5 GB on the RTX 4050 after one warm-up.
    Keep per-case outputs private. Link aggregate evidence and the reviewed model
-   digest in D19. Verify the review, history and guide requirements before lock.
+   digest in D19. Verify the evidence review and registration history before lock.
 
 ## Reproducible target
 
@@ -82,8 +82,8 @@ JSON maps `bundle.json`, `head.npz`, and `fusion.json` to Atul's delivered
 SHA-256 hashes. Run it with the compatible P2 code installed and retain the
 per-image report in the approved location. Add `--limit 20` for a trial subset.
 The score report is provisional. For sealed export,
-`p3_ops.sealed_run --regional-bundle <path>` requires the reviewed regional D19,
-guide acknowledgement, and the existing P4 gate. The proposed regional D19 value
+`p3_ops.sealed_run --regional-bundle <path>` requires the reviewed, locked regional D19
+and the existing P4 gate. The proposed regional D19 value
 names the `model_id` and `target_layer`, sets `target` to
 `mean_seed_max_region_logit` and `input_mode` to `full512_lungs_only_clahe_off`,
 and records the exact SHA-256 digests for `bundle.json` and `head.npz` under

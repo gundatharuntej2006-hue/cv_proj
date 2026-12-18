@@ -40,7 +40,7 @@ P3 and P4 should record the agreed criteria, registration date and reviewed Git 
 
 - The pinned D-FINE Git licence blob at `956d1709314c2c6a4df6f34de232054578a7449f` matches the D20 SHA-256 `c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4`.
 - The offline `dfine_s_coco.pth` artifact hashes to `48a6c8cc43eb57186843f752e2e8461ddd3326e0d3c575e71e6e960844683e89`, matching the initialization hash in the Stage 1 comparison.
-- The [D20 record](../decisions/p3_licences.json) lists the Grad-CAM and RT-DETRv2 licence evidence. The D-FINE weight terms require separate review. Record P4 review and guide acknowledgement before locking D20.
+- The [D20 record](../decisions/p3_licences.json) lists the Grad-CAM and RT-DETRv2 licence evidence. The D-FINE weight terms require separate review. The original separate acknowledgement step was superseded on 18 December by the [decision procedure](../decisions/README.md). P4 reviewed the code, checkpoint and dataset terms at `67ec435`.
 
 ## Remaining acceptance work
 

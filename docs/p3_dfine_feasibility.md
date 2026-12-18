@@ -49,7 +49,7 @@ identifies the actual snapshot for the rerun.
 
 Full hashes are in D20. Notes:
 - **Configured P3-06 weights.** The official GitHub release asset [`dfine_s_coco.pth`](https://github.com/Peterande/storage/releases/download/dfinev1.0/dfine_s_coco.pth) is 41,841,422 bytes. SHA-256 of the downloaded release bytes is `48a6c8cc43eb57186843f752e2e8461ddd3326e0d3c575e71e6e960844683e89`. The [upstream maintainer statement](https://github.com/Peterande/D-FINE/issues/357) identifies COCO-only checkpoints as Apache-2.0. Objects365 checkpoints are outside this initialization.
-- **TBX11K dataset.** The [publisher terms](https://mmcheng.net/tb/#terms-of-use) state CC BY 4.0. The [P1 evidence](p1_licence_evidence_2026-12-03.md) separately records CC BY-NC-SA 2.0 in the core annotation metadata. P4's conditional on-device approval covers the verified core train/development handoff on Atul's laptop with P1 attribution and licence notices. Follow TA-17 and R-7 for any other use. The D20 record remains open for review and guide acknowledgement.
+- **TBX11K dataset.** The [publisher terms](https://mmcheng.net/tb/#terms-of-use) state CC BY 4.0. The [P1 evidence](p1_licence_evidence_2026-12-03.md) separately records CC BY-NC-SA 2.0 in the core annotation metadata. P4's conditional on-device approval covers the verified core train/development handoff on Atul's laptop with P1 attribution and licence notices. Follow TA-17 and R-7 for any other use. The D20 evidence has P4 review. See the [current decision index](../decisions/README.md).
 - D-FINE's `requirements.txt` omits `matplotlib` (imported in `src/solver/validator.py`), and torchvision's `CocoDetection` needs `pycocotools`. Both are in `requirements/p3.txt`.
 
 ## 3. Feasibility method

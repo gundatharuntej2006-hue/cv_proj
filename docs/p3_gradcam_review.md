@@ -1,4 +1,4 @@
-# P3-12 · Grad-CAM review session with the guide (development cases)
+# P3-12 · Grad-CAM review session (development cases)
 
 > **Standing caveat.** Heatmaps are *attention evidence, not a finding*. Agreement between a heatmap and the
 > radiologist boxes is overlap with incomplete annotations; it is **not** proof of clinical correctness, and
@@ -28,7 +28,7 @@ for the true label.
 Tool: `python -m p3_xai.review select` (writes `artifacts/p3/review/selection.csv`), then
 `python -m p3_xai.review render` (40 overlays + `review_sheet.html`).
 
-For the guide session, prepare a private packet after P2 and P4 have reviewed
+For the review session, prepare a private packet after P2 and P4 have reviewed
 the bundle, development tables and explanation configuration:
 
 First send Kunal the proposed development C12 and its aggregate validation
@@ -62,9 +62,10 @@ python -m p3_xai.review package --regional-bundle <reviewed-bundle> --c12 <revie
 
 The packet records the selection seed and order, the release index, C10 and
 C12 hashes, bundle hashes, and the input image and rendered overlay SHA-256
-for each of the 40 cases. `case_index.json` records `awaiting_guide_review`.
+for each of the 40 cases. `case_index.json` retains the legacy status `awaiting_guide_review`
+for compatibility. It means that the case review is pending.
 Keep the packet in the approved private location. Record the date, findings
-and guide acknowledgement after the session.
+and reviewer comments after the session.
 
 ## 2. Session
 
@@ -72,7 +73,7 @@ and guide acknowledgement after the session.
 |---|---|
 | Date | ____ |
 | Place / call | ____ |
-| Attendees | guide: ____ ; P3: ____ ; others: ____ |
+| Attendees | reviewer: ____ ; P3: ____ ; others: ____ |
 | Classifier (model_id, D11) | ____ |
 | Detector (D17 checkpoint SHA, D18 threshold) | ____ |
 | Grad-CAM configuration (D19) | ____ |
@@ -82,7 +83,7 @@ and guide acknowledgement after the session.
 
 Review order as on the sheet. *Correct* = screen-positive decision matches the true label.
 
-| # | Case ID | True label | Predicted category | Correct? | Guide comment | Action |
+| # | Case ID | True label | Predicted category | Correct? | Reviewer comment | Action |
 |---|---|---|---|---|---|---|
 | R01 | | | | | | |
 | R02 | | | | | | |
@@ -132,8 +133,8 @@ Review order as on the sheet. *Correct* = screen-positive decision matches the t
 - Any sign of shortcut learning (borders, devices, labels)? ____
 - Actions agreed (owner, due date): ____
 
-## 5. Sign-off
+## 5. Review record
 
-The guide has reviewed the 40 cases above. The comments are recorded as given, and the caveat at the top applies.
+Record who reviewed the 40 cases and when. The caveat at the top applies.
 
-Guide: ______________________  Date: __________     P3: ______________________  Date: __________
+Reviewer: ______________________  Date: __________     P3: ______________________  Date: __________

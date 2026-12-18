@@ -244,10 +244,10 @@ def test_B4():
 
 def test_B5():
     d = load_json(DECISIONS["D18"])
-    if d["guide_ack"] and not d["value"].get("guide_ack_record"):
+    if d.get("guide_ack") and not d["value"].get("guide_ack_record"):
         finish("B5", "D18 guide_ack only after guide approval", "FAIL", "guide_ack=true without guide_ack_record",
                fix="set guide_ack via lock_threshold ack-guide only")
-    if not d["guide_ack"]:
+    if not d.get("guide_ack"):
         finish("B5", "D18 optional guide acknowledgement", "PASS",
                "No guide acknowledgement claimed. D18 requires a reviewer.")
         return
@@ -771,9 +771,9 @@ def test_J2():
     t = (REPO / "docs/p3_gradcam_review.md").read_text(encoding="utf-8")
     rule_first = "BEFORE any case was selected" in t
     sel = (REPO / "artifacts/p3/review/selection.csv").exists()
-    finish("J2", "Review doc: 40 cases, comments, sign-off; rule before selection", "NOT_YET",
-           f"selection rule pre-written: {rule_first}; selection run: {sel}; comments/sign-off: empty. Needs P4's C12 "
-           "(and P1/P2 for overlays), then the session", owner="P4 (C12), then you + guide",
+    finish("J2", "Review doc: 40 cases, comments, review record; rule before selection", "NOT_YET",
+           f"selection rule pre-written: {rule_first}; selection run: {sel}; comments and review record: empty. Needs P4's C12 "
+           "(and P1/P2 for overlays), then the session", owner="P4 (C12), then P3 and reviewer",
            command="python -m p3_xai.review select ; python -m p3_xai.review render")
 
 

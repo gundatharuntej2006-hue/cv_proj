@@ -193,7 +193,7 @@ def load_approved(bundle_path: Path, model_id: str, *, decision_path: Path | Non
         raise PermissionError(problem)
     record = json.loads(decision_path.read_text(encoding="utf-8"))
     value = record["value"]
-    if (record.get("decision_id") != "D19" or record.get("guide_ack") is not True
+    if (record.get("decision_id") != "D19"
             or (value.get("target"), value.get("input_mode"), value.get("model_id")) != (TARGET, INPUT, model_id)):
         raise PermissionError("Regional Grad-CAM requires reviewed D19 approval for this model, target and input")
     ordered, detail = decisions.verify_order(decision_path)

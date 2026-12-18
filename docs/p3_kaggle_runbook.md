@@ -156,7 +156,7 @@ synthetic recovery exercise or a separately approved setup.
   into the notebook, plan or run outputs.
 
 ### 7.2 Gates before Stage 1, in order
-1. D21 locked with `guide_ack`, **inside the code snapshot** (the trainer refuses
+1. D21 reviewed and locked, **inside the code snapshot** (the trainer refuses
    study arms without it).
 2. The team's recorded list of eligible arms, written into
    `src/p3_det/configs/kaggle_plan.json` as `stage1_variant` (`all_arms`,

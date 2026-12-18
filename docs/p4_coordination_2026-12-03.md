@@ -1,5 +1,7 @@
 # P4 coordination update — 2026-12-03
 
+> Historical planning notes. The [current decision procedure](../decisions/README.md) supersedes earlier guide sign-off instructions.
+
 ## Completed in this worktree
 
 - CI now uses Python 3.11 and runs on `main`, legacy `p1`–`p4`, named team branches, and `codex/**` branches.

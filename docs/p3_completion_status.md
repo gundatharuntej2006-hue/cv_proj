@@ -1,5 +1,7 @@
 # Role 3 completion status — 2026-11-20
 
+> Historical planning notes. The [current decision procedure](../decisions/README.md) supersedes earlier guide sign-off instructions.
+
 See the [4 December P3 review handoff](p3_handoff.md) for reproduction commands,
 verified evidence and the acceptance items still due.
 

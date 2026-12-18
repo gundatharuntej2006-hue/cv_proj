@@ -25,8 +25,7 @@ The prospective D21 review uses 2,000 stratified draws, master seed 42,
 the SHA-256-derived analysis seed and PCG64. Use one shared draw file and
 record its SHA-256. Report paired percentile 95% intervals. A non-finite
 point estimate or replicate invalidates the comparison and requires a rerun
-after investigating the failure. The guide review and real D21 commit are
-still pending.
+after investigating the failure. Use the reviewed, locked D21 record.
 
 ### Proposed registry and gate change for P4 review
 
@@ -169,7 +168,7 @@ The trainer, the comparison tools and the Kaggle package builder all read the re
 `locked_at` and `evidence`. Otherwise the tools say, for example, "an approved value and lock are
 required". Two more conditions:
 
-- **D21** (`decisions/p4_analysis_plan.json`) also needs `guide_ack: true` and a `value` with a
+- **D21** (`decisions/p4_analysis_plan.json`) needs a reviewed lock and a `value` with a
   positive integer `bootstrap_replicates` (or `bootstrap.B`) and a non-negative integer `seed`
   (or `bootstrap.seed`) that do not conflict.
 - **D24** (`decisions/p3_detector_preprocessing.json`) needs `value` = `{view, margin, clahe}` with

@@ -23,14 +23,14 @@ D21_PATH = Path(__file__).resolve().parents[3] / "decisions" / "p4_analysis_plan
 
 
 def approved_bootstrap_settings(path: Path = D21_PATH) -> tuple[int, int]:
-    """Read the guide-reviewed D21 bootstrap settings for reportable results."""
+    """Read the reviewed D21 bootstrap settings for reportable results."""
     from ..decisions import Refused, reviewed_lock_problem
 
     if problem := reviewed_lock_problem(path):
         raise Refused(problem)
     record = json.loads(path.read_text(encoding="utf-8"))
-    if record.get("decision_id") != "D21" or record.get("guide_ack") is not True:
-        raise Refused("Reportable bootstrap results require the guide-reviewed D21")
+    if record.get("decision_id") != "D21":
+        raise Refused("Reportable bootstrap results require the reviewed D21")
     value = record["value"]
     nested = value.get("bootstrap", {})
     if not isinstance(nested, dict):
