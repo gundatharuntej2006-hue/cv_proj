@@ -181,6 +181,18 @@ def test_d17_provisional_cannot_lock(tmp_path):
                    dry_run=True, lock=True)
 
 
+def test_d17_requires_reviewed_d21_for_lock(env, monkeypatch):
+    dec.write_criterion(env["d17"], d17.criterion_template())
+    monkeypatch.setattr(dec, "criterion_commit", lambda *_: "a" * 40)
+    monkeypatch.setattr(d17, "bootstrap_settings", lambda: (2000, 0, "default"))
+
+    with pytest.raises(dec.Refused, match="locked, guide-reviewed D21"):
+        _d17(env, lock=True)
+
+    assert json.loads(env["d17"].read_text())["value"] == {}
+    assert not env["ev"].exists()
+
+
 # --- D18 ---------------------------------------------------------------------------------------------
 
 def test_d18_dry_run_value_and_reports(env):
@@ -195,7 +207,7 @@ def test_d18_dry_run_value_and_reports(env):
     validate_decision(doc)
 
 
-def test_d18_guide_ack_required_and_tied_to_value(env):
+def test_d18_optional_guide_ack_is_tied_to_value(env):
     dec.write_criterion(env["d18"], d18.criterion_template())
     with pytest.raises(dec.Refused, match="compute the threshold first"):
         d18.ack_guide("2026-11-02", "approved in meeting", path=env["d18"])
@@ -226,7 +238,8 @@ def repo(tmp_path):
     return r
 
 
-def test_full_flow_with_git_order(repo, tmp_path):
+def test_full_flow_with_git_order(repo, tmp_path, monkeypatch):
+    monkeypatch.setattr(d17, "bootstrap_settings", lambda: (2000, 42, "D21"))
     run = make_run(tmp_path / "runs")
     d16p, d17p, d18p = (repo / "decisions" / n for n in
                         ("p3_det_input_size.json", "p3_det_checkpoint.json", "p3_det_conf_threshold.json"))
@@ -246,14 +259,12 @@ def test_full_flow_with_git_order(repo, tmp_path):
     doc18 = d18.result(run, path=d18p, d17_path=d17p)
     assert doc18["value"]["detector"]["checkpoint_sha256"] == doc17["value"]["checkpoint"]["sha256"]
     _git(repo, "commit", "-qam", "P3-07: D18 threshold result")
-    with pytest.raises(dec.Refused, match="guide's acknowledgement"):
-        d18.result(run, path=d18p, d17_path=d17p, lock=True)              # no guide_ack yet
-    d18.ack_guide("2026-11-02", "guide approved by email", path=d18p)
     with pytest.raises(d18.Refused, match="actual reviewer"):
         d18.result(run, path=d18p, d17_path=d17p, lock=True)
     doc18 = d18.result(run, path=d18p, d17_path=d17p, lock=True, reviewed_by="Synthetic reviewer")
-    assert doc18["locked"] and doc18["guide_ack"]
-    _git(repo, "commit", "-qam", "P3-07: lock D18 after guide ack")
+    assert doc18["locked"] and doc18["guide_ack"] is False
+    assert "guide_ack_record" not in doc18["value"]
+    _git(repo, "commit", "-qam", "P3-07: lock reviewed D18 without guide acknowledgement")
 
     ok, report = dec.verify_order(d18p)
     assert ok and "precedes" in report
@@ -298,3 +309,23 @@ def test_verify_order_works_in_a_deep_directory(tmp_path):
     _git(deep, "commit", "-q", "-m", "rule")
     ok, report = dec.verify_order(p)
     assert ok and dec.criterion_commit(p, d18.CRITERION), report
+
+
+def test_d18_read_only_preview(env, capsys):
+    run = env["run"]
+    assert d18.main(["preview", "--run", str(run)]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["conf_threshold"] == 0.501 and result["verified_from_file"]
+    assert not env["d18"].exists()
+    (run / "ckpt_best.pt").write_bytes(b"wrong")
+    with pytest.raises(dec.Refused, match="digest"):
+        d18.preview(run)
+
+
+def test_d18_incomplete_predictions(env):
+    p = env["run"] / "dev_detections_best.json"
+    data = json.loads(p.read_text())
+    data["images"].pop()
+    p.write_text(json.dumps(data))
+    with pytest.raises(dec.Refused, match="one detection row"):
+        d18.preview(env["run"])

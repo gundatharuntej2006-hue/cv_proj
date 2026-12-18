@@ -18,6 +18,61 @@ def test_result_recording_refuses_conflicting_older_results(tmp_path, monkeypatc
     assert path.read_bytes() == before
 
 
+@pytest.mark.parametrize("rel", d.STAGE2_LEGACY_RULES)
+def test_stage2_registration_preserves_legacy_history_and_checks_the_new_rule(tmp_path, monkeypatch, rel):
+    path = tmp_path / rel
+    legacy_result = d.Commit("scaffold", "old", "unverified result", "scaffold rule", True, True)
+    legacy_rule = d.Commit(d.STAGE2_LEGACY_RULES[rel], "old", "D08/D09", "old rule", False, False)
+    new_rule = d.Commit(d.STAGE2_RULE, "new", "35 epochs", "35-epoch rule", False, False)
+    active = []
+    monkeypatch.setattr(d, "_rel_in_repo", lambda _: (tmp_path, rel))
+
+    def history(_, *, since=None):
+        if since is None:
+            return [legacy_result, legacy_rule, *active]
+        assert since == "9f05682ff20c50c5bede0d60adf69e85fc3e863d"
+        return active
+
+    monkeypatch.setattr(d, "history", history)
+    assert not d.verify_order(path)[0]
+    active.append(d.Commit("later", "new", "replacement", "35-epoch rule", False, False))
+    assert not d.verify_order(path)[0]
+    active[:] = [new_rule]
+    valid, report = d.verify_order(path)
+    assert valid and report.count("[legacy]") == 2
+    assert d.criterion_commit(path, "old rule") is None
+    assert d.criterion_commit(path, "35-epoch rule") == new_rule.sha
+
+    active.append(d.Commit("drift", "later", "rule changed", "different rule", True, True))
+    assert not d.verify_order(path)[0]
+
+
+def test_d18_boundary_is_exclusive_and_does_not_apply_to_d19(tmp_path, monkeypatch):
+    path = tmp_path / "decisions/p3_det_conf_threshold.json"
+    monkeypatch.setattr(d, "REPO", tmp_path)
+    old = d.Commit("old", "old", "scaffold", "old", True, True)
+    rule = d.Commit("b9585216a9d311e42915922be345d0655c845a39", "", "", "rule", False, False)
+    result = d.Commit("result", "", "", "rule", True, False)
+    active = [rule, result]
+    monkeypatch.setattr(d, "_rel_in_repo", lambda p: (tmp_path, p.relative_to(tmp_path).as_posix()))
+
+    def history(p, *, since=None):
+        if since is None:
+            return [old, *active]
+        assert p == path and since == "e7ba134e13f2e233d70f758a5e6288045f38499f"
+        return active
+
+    monkeypatch.setattr(d, "history", history)
+    valid, report = d.verify_order(path)
+    assert valid and report.count("[legacy]") == 1
+    assert d.criterion_commit(path, "rule") == rule.sha
+    assert not d.verify_order(path.with_name("p3_gradcam_config.json"))[0]
+    for invalid in ([], [result], [old, rule], [rule, old],
+                    [rule, d.Commit("later", "", "", None, False, False)]):
+        active[:] = invalid
+        assert not d.verify_order(path)[0]
+
+
 def test_final_training_and_preflight_require_a_detector_protocol(tmp_path, monkeypatch, capsys):
     from p3_det.train import run as training
     from p3_ops import preflight
@@ -28,7 +83,7 @@ def test_final_training_and_preflight_require_a_detector_protocol(tmp_path, monk
                 "reviewed_by": "p4", "locked_at": "2026-11-19", "evidence": ["result.csv"]}
     path = decision_dir / "p2_clahe.json"
     path.write_text(json.dumps(decision))
-    assert "placeholder git_sha" in d.reviewed_lock_problem(path)
+    assert "invalid git_sha" in d.reviewed_lock_problem(path)
     path.write_text(json.dumps({**decision, "git_sha": "a" * 40}))
     assert d.reviewed_lock_problem(path) is None
     (decision_dir / "p2_crop_margin.json").write_text(
@@ -60,3 +115,19 @@ def test_final_training_and_preflight_require_a_detector_protocol(tmp_path, monk
         training.main(["--config", "dfine_512.yaml"])
     assert exc.value.code == 2
     assert "Final training requires locked D24" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("decision_id", ["D16", "D17"])
+def test_stage2_lock_cites_review_only_for_approved_commit(decision_id):
+    doc = {"decision_id": decision_id, "value": {"criterion_commit": "other"}, "evidence": ["run"]}
+    d.cite_stage2_review(doc)
+    assert doc["evidence"] == ["run"] and "reviewed_by" not in doc
+    doc["value"]["criterion_commit"] = d.STAGE2_RULE
+    runs = [{"input_size": size, "r7_approval_ref": ref, "repo_git_sha": d.STAGE2_RULE,
+             "config": {"schedule": {"epochs": 35}}} for size, ref in [(512, "30cb80f885844d9262dc776a2d659aa45ed6059e"), (640, "e885465")]]
+    with pytest.raises(d.Refused):
+        d.cite_stage2_review(doc, runs[1])
+    d.cite_stage2_review(doc, *runs[:2 if decision_id == "D16" else 1])
+    assert doc["reviewed_by"] == "p4"
+    assert doc["evidence"] == ["run", "docs/team_decisions_2026-12-11.md", "docs/p3_stage2_review.md",
+                              "artifacts/p3/det/stage2_handoff.json"]

@@ -1,0 +1,27 @@
+{
+  "decision_id": "D22",
+  "split": "development",
+  "model_id": "radino_regional_g12_max_bin",
+  "score_column": "logit_tb",
+  "n": 642,
+  "n_tb": 60,
+  "temperature": 0.8231,
+  "temperature_unrounded": 0.8231106782531673,
+  "nll_uncalibrated": 0.2288727097822949,
+  "nll_calibrated": 0.2235936679369539,
+  "ece_binning": "10 equal-width bins (p4_stats.metrics.compute_ece)",
+  "ece_uncalibrated": 0.10140179032522426,
+  "ece_calibrated": 0.08469610896940294,
+  "inputs": {
+    "c08": {
+      "path": "D:/tb-c01v1-private/p2_rerun_ws2/c08_development.parquet",
+      "sha256": "0c914a4fa2909b3e7edc515ddf3ef0eb1aac797522528c45c32f6e362c500a55"
+    },
+    "c01": {
+      "path": "D:/tb-c01v1-private/data/splits/tbx11k_splits_v1.csv",
+      "sha256": "66506f59892299bc608221002ed7a67a8465a89d4316de3c8e8d03f15b3d7fbf"
+    }
+  },
+  "code_git_sha": "5596f2d6bae64071529e4719831ca7fb2222a1a3",
+  "created_at": "2026-12-15T07:27:45.490706+00:00"
+}

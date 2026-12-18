@@ -4,14 +4,13 @@ import pytest
 
 from p3_ops import _tbcore_adapter as ad
 from p3_ops.sealed_run import run
+from tests.gate_tokens import write_gate_token
 
 
 def token(tmp_path, **changes):
-    data = {"token_id": "token_test", "split": "internal_test", "git_sha": "abc", "consumed": False}
-    data.update(changes)
-    path = tmp_path / "token_internal_test.json"
-    path.write_text(json.dumps(data))
-    return path
+    changes.setdefault("git_sha", "abc")
+    return write_gate_token(tmp_path, changes.pop("split", "internal_test"),
+                            file_split="internal_test", **changes)
 
 
 def test_token_consumed_before_scoring_and_cannot_be_reused(tmp_path):
@@ -140,9 +139,7 @@ def test_runner_exports_audited_artifacts_without_inventing_challenge_ground_tru
         prior.write_text(json.dumps({"status": "complete"}))
     gate = tmp_path / "gate"
     gate.mkdir()
-    token_path = gate / f"token_{split}.json"
-    token_path.write_text(json.dumps(
-        {"token_id": "test", "split": split, "git_sha": "abc", "consumed": False}))
+    token_path = write_gate_token(gate, split, git_sha="abc")
     if use_regional:
         def reject_unapproved(*args):
             raise PermissionError("reviewed D19 required")

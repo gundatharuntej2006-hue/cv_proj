@@ -51,7 +51,7 @@ annotations (active / latent / both); `healthy` and `sick_non_tb` come from the 
 | Version | Status | Where |
 |---|---|---|
 | v0 | generated and validated locally (5,940 train · 660 development · 900 calibration · 900 internal_test; seed proposed, not locked) | CSV kept local; validation report `artifacts/p1/c01_v0_validation.json` |
-| v1 | **not generated.** Needs the P1-07 duplicate review and the TA decisions listed in the remaining-work plan | — |
+| v1 | built 2026-12-11 by conservative exclusion: 5,940 train · 642 development · 869 calibration · 872 internal_test · 77 excluded_duplicate; SHA-256 `05b67b4d…9c8d7c` (D01, D02) | CSV kept local; build report `artifacts/p1/c01_v1_report.json` |
 
 Sealed splits (`internal_test`, `challenge_test`, `external_test`) are read only through the P4
 gate token (`tbcore.guard`). `excluded_duplicate` rows (C01 v1) are never used.
@@ -72,8 +72,10 @@ download pages returned HTTP 403 on 2026-12-03.
 **Builder:** `python -m p1_data.external --raw-root data/raw` writes C02 and
 `artifacts/p1/c02_v1_validation.json`. It reads file names and image headers only, skips
 mask folders, fails on any unexpected PNG name or duplicate ID, and reports the 2014 paper
-counts next to the actual counts. **Not run yet:** P1 has not confirmed that its copies of
-these datasets are in place, so no C02 file exists. Pixel access for evaluation goes through
+counts next to the actual counts. **Built 2026-12-14** from a fresh download of the public NLM
+bucket (`scripts/fetch_nlm_external.py`): 800 rows, Shenzhen 662 (326/336), Montgomery 138 (80/58),
+equal to the 2014 paper; SHA-256 `3f2c51db…5be4aa1`; report `artifacts/p1/c02_v1_validation.json`;
+recorded in D04. The raw root links `shenzhen/` and `montgomery/` to the NLM folder names. Pixel access for evaluation goes through
 `p1_data.external.ExternalReader`, which requires the `external_test` gate token.
 
 **Terms:** no named licence was found. The paper asks requesters not to share the datasets

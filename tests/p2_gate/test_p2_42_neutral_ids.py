@@ -90,3 +90,41 @@ def test_refuses_repo_onedrive_and_overwrite(tmp_path, monkeypatch):
     existing.write_text("{}", encoding="utf-8")
     with pytest.raises(SystemExit):
         N.private_path(existing)
+
+
+def test_csv_mapping_is_the_file_the_recorder_checks(tmp_path, capsys):
+    """make --out *.csv writes the p107_record format; the printed commitment passes at recording."""
+    pd = pytest.importorskip("pandas")
+    from p1_data import p107_record as rec
+
+    cands = ["C%03d" % i for i in range(len(PAIRS))]
+    pairs = tmp_path / "pairs.csv"
+    pairs.write_text("candidate_id,image_id_a,image_id_b\n"
+                     + "".join("%s,%s,%s\n" % (c, a, b) for c, (a, b) in zip(cands, PAIRS)), encoding="utf-8")
+    out = tmp_path / "private" / "b01_mapping.csv"
+    assert N.main(["make", "--pairs", str(pairs), "--batch", "B01", "--out", str(out)]) == 0
+    sha = capsys.readouterr().out.split("SHA-256 commitment: ")[1].strip()
+    mapping = pd.read_csv(out, dtype=str)
+    assert list(mapping.columns) == ["neutral_label", "candidate_id", "left", "right", "swap", "nonce"]
+    assert sorted(mapping.candidate_id) == cands and mapping.nonce.nunique() == 1
+
+    ledger = pd.DataFrame({"candidate_id": cands, "image_id_a": [a for a, _ in PAIRS], "split_a": "train",
+                           "image_id_b": [b for _, b in PAIRS], "split_b": "internal_test",
+                           "duplicate_verdict": "PENDING", "comments": ""})
+    led = tmp_path / "ledger_v0.csv"
+    ledger.to_csv(led, index=False)
+    verdicts = tmp_path / "verdicts_B01.csv"
+    pd.DataFrame([{"neutral_label": n, "reviewer_verdict": "NOT_DUPLICATE", "reviewer_reasons": "ANATOMY_MISALIGNED",
+                   "approver_verdict": "NOT_DUPLICATE", "approver_reasons": "ANATOMY_MISALIGNED",
+                   "adjudication_verdict": "", "adjudication_reasons": "", "notes": ""}
+                  for n in mapping.neutral_label]).to_csv(verdicts, index=False)
+    args = ["--batch", "B01", "--mapping", str(out), "--commitment", sha, "--verdicts", str(verdicts),
+            "--ledger", str(led), "--out-dir", str(tmp_path / "rec"), "--reviewer", "P3", "--approver", "P4"]
+    assert rec.main(args) == 0
+    recorded = pd.read_csv(tmp_path / "rec" / "ledger_v0.B01.csv", dtype=str)
+    assert set(recorded.duplicate_verdict) == {"NOT_DUPLICATE"}
+
+
+def test_csv_mapping_needs_candidate_ids(tmp_path):
+    with pytest.raises(SystemExit):
+        N.main(["make", "--pairs", str(_pairs_csv(tmp_path)), "--batch", "B01", "--out", str(tmp_path / "m.csv")])

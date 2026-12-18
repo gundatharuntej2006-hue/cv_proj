@@ -151,3 +151,42 @@ def test_overlapping_caches_are_refused_with_a_count(tmp_path, capsys):
     with pytest.raises(SystemExit):
         E.export(bdir, splits, "development", tmp_path / "c08.parquet", [cache, extra])
     assert not (tmp_path / "c08.parquet").exists()
+
+
+def _cut_bundle(tmp_path):
+    """Bundle built on a train+development extract; the full C01 adds calibration and sealed rows."""
+    cache, bdir, full, *_ = _fixture(tmp_path)
+    df = pd.read_csv(full)
+    cut = tmp_path / "extract_c01.csv"
+    df[df.split == "development"].to_csv(cut, index=False)
+    meta = json.loads((bdir / "bundle.json").read_text())
+    meta["splits_sha256"] = hashlib.sha256(cut.read_bytes()).hexdigest()
+    (bdir / "bundle.json").write_text(json.dumps(meta))
+    return cache, bdir, full, cut
+
+
+def test_full_c01_needs_the_extract_it_was_cut_from(tmp_path):
+    cache, bdir, full, cut = _cut_bundle(tmp_path)
+    with pytest.raises(SystemExit):
+        E.export(bdir, full, "calibration", tmp_path / "o.parquet", [cache], allow_calibration=True)
+    side = E.export(bdir, full, "calibration", tmp_path / "cal.parquet", [cache], allow_calibration=True,
+                    bundle_splits=cut)
+    assert side["rows"] == 2 and side["bundle_splits_kept"] == ["development"]
+    with pytest.raises(SystemExit):                          # kept splits come from the extract itself
+        E.export(bdir, full, "development", tmp_path / "d.parquet", [cache], bundle_splits=cut)
+
+
+def test_extract_that_does_not_match_the_full_c01_is_refused(tmp_path):
+    cache, bdir, full, cut = _cut_bundle(tmp_path)
+    df = pd.read_csv(full)
+    df.loc[df.image_id == "c1", "split"] = "development"     # a calibration image moved into development
+    other = tmp_path / "other_full.csv"
+    df.to_csv(other, index=False)
+    with pytest.raises(SystemExit):
+        E.export(bdir, other, "calibration", tmp_path / "o.parquet", [cache], allow_calibration=True,
+                 bundle_splits=cut)
+    wrong = tmp_path / "wrong_extract.csv"
+    pd.read_csv(cut).iloc[:3].to_csv(wrong, index=False)
+    with pytest.raises(SystemExit):                          # not the file the bundle records
+        E.export(bdir, full, "calibration", tmp_path / "o2.parquet", [cache], allow_calibration=True,
+                 bundle_splits=wrong)

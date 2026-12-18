@@ -37,25 +37,22 @@ def compute_precision_upper_threshold(
     y = np.asarray(labels_calibration, dtype=int)
     if min_count < 1:
         raise ValueError("min_count must be at least 1")
+    if probs.shape != y.shape:
+        raise ValueError("probabilities and labels must be aligned")
 
-    # Candidate thresholds starting from t_lower up to 1.0
-    candidates = np.linspace(t_lower, 1.0, grid_steps)
-    qualifying_thresholds = []
-
+    # The set {p >= t} changes only at the calibration scores, so the exact candidates are
+    # t_lower itself and every score above it. (A fixed grid can step over a qualifying score
+    # and report a higher threshold, or none, when a lower one qualifies.) grid_steps is kept
+    # for call compatibility and no longer used.
+    candidates = np.unique(np.concatenate([[float(t_lower)], probs[probs >= t_lower]]))
     for t in candidates:
         mask = probs >= t
-        n_pred = np.sum(mask)
+        n_pred = int(np.sum(mask))
         if n_pred >= min_count:
             prec = float(np.sum(y[mask]) / n_pred)
             if prec >= target_precision:
-                qualifying_thresholds.append((t, prec))
+                # The lowest qualifying threshold maximises TB triage yield; t >= t_lower.
+                return float(t), prec
 
-    if qualifying_thresholds:
-        # Choose the lowest qualifying threshold to maximize TB triage yield
-        t_upper, achieved_prec = qualifying_thresholds[0]
-        # Clamp: ensure t_upper >= t_lower
-        t_upper = max(float(t_upper), float(t_lower))
-        return float(t_upper), float(achieved_prec)
-    else:
-        # Unattainable: TB category left empty, all screen-positive cases routed to REFER
-        return 1.01, 0.0
+    # Unattainable: TB category left empty, all screen-positive cases routed to REFER
+    return 1.01, 0.0

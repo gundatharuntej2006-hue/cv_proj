@@ -16,6 +16,7 @@ from .decisions import PREPROCESSING_ABLATION, Refused
 from .metrics import ap50, ap50_difference
 from .metrics.detection import ap50_resamples
 from .metrics.stats import approved_bootstrap_settings
+from .run_environment import check_comparable
 from .select_size import load_run
 
 FULL_DEV_BOXES = "data/boxes/v1/coco_development_full.json"
@@ -70,9 +71,11 @@ def _read_resampling_csv(path, gt, resamples, base_seed):
                    "resampling_csv_sha256": hashlib.sha256(raw).hexdigest()}
 
 
-def _load_candidate(path: Path) -> tuple[dict, tuple[float | None, bool], dict[str, str]]:
+def _load_candidate(path: Path, *, replicate: bool = False) -> tuple[dict, tuple[float | None, bool], dict[str, str]]:
     run = load_run(path, expected_purpose=PREPROCESSING_ABLATION)
     meta, gt, detections = run["meta"], run["gt_doc"], run["det_doc"]
+    if meta.get("replicate") is not None and not replicate:
+        raise Refused(f"{path.name}: a declared replicate is descriptive noise evidence, not a study arm")
     prep = meta["preprocessing"]
     if prep.get("provisional") is not True or not isinstance(prep.get("clahe"), bool) or "margin" not in prep:
         raise Refused(f"{path.name}: expected explicit provisional preprocessing")
@@ -128,7 +131,8 @@ def _create_resampling_csv(path: Path, baseline: Path, *, resamples: int, seed: 
 
 
 def compare(baseline: Path, candidates: list[Path], *, resamples: int, seed: int,
-            resampling_csv: Path | None = None, allow_subset: bool = False) -> dict:
+            resampling_csv: Path | None = None, allow_subset: bool = False,
+            baseline_replicate: Path | None = None, environment_override: str | None = None) -> dict:
     if not allow_subset and len(candidates) != len(SIMPLICITY_ORDER) - 1:
         raise Refused("provide the baseline and all three other protocol candidates")
     if resamples < 1 or seed < 0:
@@ -158,6 +162,19 @@ def compare(baseline: Path, candidates: list[Path], *, resamples: int, seed: int
         if run["meta"].get("development_artifact_precision", "rounded_3dp") != precision:
             raise Refused(f"{path.name}: differs from baseline in development artifact precision")
         accepted[prep] = run
+    replicate = None
+    if baseline_replicate is not None:
+        replicate, prep, inputs = _load_candidate(Path(baseline_replicate), replicate=True)
+        if replicate["meta"].get("replicate") is None or prep != SIMPLICITY_ORDER[0]:
+            raise Refused("the baseline replicate must be a declared replicate of full images with CLAHE off")
+        if inputs != shared or replicate["gt_doc"]["images"] != reference["gt_doc"]["images"]:
+            raise Refused("the baseline replicate used different development ground truth or inputs")
+        for key in FIXED_SETTINGS:
+            if replicate["meta"][key] != reference["meta"][key]:
+                raise Refused(f"the baseline replicate differs from the baseline in {key}")
+    environment = check_comparable(
+        {run["meta"]["run_dir"]: run["meta"] for run in [*accepted.values(), *([replicate] if replicate else [])]},
+        environment_override)
 
     ordered_settings = [settings for settings in SIMPLICITY_ORDER if settings in accepted]
     bootstrap = {"resamples": resamples, "seed": seed, "confidence": 0.95,
@@ -167,7 +184,7 @@ def compare(baseline: Path, candidates: list[Path], *, resamples: int, seed: int
               "shared_input_sha256": shared, "c01_verified_at_training": bool({"c01", "c01_split"} & shared.keys()),
               "c04_verified_at_training": reference["meta"].get("c04_manifest_verified", False),
               "fixed_training_settings": {key: reference["meta"][key] for key in FIXED_SETTINGS},
-              "bootstrap": bootstrap, "minimum_ap50_gain": MIN_AP50_GAIN}
+              "environment": environment, "bootstrap": bootstrap, "minimum_ap50_gain": MIN_AP50_GAIN}
     if resampling_csv is not None:
         draws, provenance = _read_resampling_csv(resampling_csv, gt, resamples, seed)
         bootstrap.update(provenance)
@@ -202,6 +219,17 @@ def compare(baseline: Path, candidates: list[Path], *, resamples: int, seed: int
                 metric["ci_low"], metric["ci_high"] = np.percentile(scores, [2.5, 97.5]).tolist()
                 metric["ci_method"] = "bootstrap_percentile"
         results.append(data)
+    if replicate is not None:
+        rep_metric = ap50(replicate["dets"], gt, ci=False).as_dict()
+        gap = rep_metric["value"] - results[0]["ap50"]["value"]
+        noise = {"run": replicate["meta"]["run_dir"], "replicate": replicate["meta"]["replicate"],
+                 "ap50": rep_metric["value"], "ap50_minus_baseline": gap,
+                 "abs_gap_at_least_minimum_gain": bool(abs(gap) >= MIN_AP50_GAIN),
+                 "use": "descriptive only; does not change the selection rule"}
+        if resampling_csv is not None:
+            diff = ap50_resamples(replicate["dets"], gt, draws) - canonical_scores[SIMPLICITY_ORDER[0]]
+            noise["ap50_minus_baseline_ci"] = np.percentile(diff, [2.5, 97.5]).tolist()
+        report["baseline_replicate"] = noise
     if invalid:
         return dict(report, status="invalid", runs=results, comparisons=[], choice_for_review=None,
                     invalid_runs=invalid)
@@ -244,6 +272,10 @@ def main(argv=None) -> int:
     resampling.add_argument("--create-resampling-csv", type=Path, help="Write canonical D21 draws from the baseline")
     parser.add_argument("--available-arms-only", action="store_true",
                         help="Compare a reviewed subset of available arms, in protocol order")
+    parser.add_argument("--baseline-replicate", type=Path,
+                        help="Declared same-seed baseline replicate: reported as descriptive noise only")
+    parser.add_argument("--environment-override", metavar="REASON",
+                        help="Recorded reason to compare runs whose GPU, libraries, seeding or code differ")
     parser.add_argument("--out", type=Path, help="New JSON file (default: print to stdout)")
     args = parser.parse_args(argv)
     try:
@@ -255,7 +287,9 @@ def main(argv=None) -> int:
             _create_resampling_csv(args.create_resampling_csv, args.baseline, resamples=args.resamples, seed=args.seed)
             return 0
         result = compare(args.baseline, args.candidate, resamples=args.resamples, seed=args.seed,
-                         resampling_csv=args.resampling_csv, allow_subset=args.available_arms_only)
+                         resampling_csv=args.resampling_csv, allow_subset=args.available_arms_only,
+                         baseline_replicate=args.baseline_replicate,
+                         environment_override=args.environment_override)
         report = json.dumps(result, indent=2, allow_nan=False)
         if args.out is None:
             print(report)

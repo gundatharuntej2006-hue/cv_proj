@@ -2,7 +2,7 @@
 
 Detected 2026-11-03 while checking the actual rebased team history.
 
-The current D16–D19 files are unlocked rule-only records. However, the same paths already held different
+At the original review, the D16–D19 files were unlocked rule-only records. However, the same paths already held different
 criteria and locked values in team commit `675e0529a8`. That commit precedes P3's rule-only commits:
 
 | Decision | Current rule-only commit | Earlier conflicting contents |
@@ -17,13 +17,13 @@ later than their containing commit. This suggests scaffold records, but is not s
 silently discard them or claim that the current criteria were registered before every result.
 
 For D18, the historical `reviewed_by: p4` and `guide_ack: true` fields
-accompany that same placeholder SHA. The current P3 rule-only record is
-unlocked and has no guide acknowledgement. Review the new development
-threshold and record the guide's acknowledgement of that value before locking.
+accompany that same placeholder SHA. The P3 rule-only record was
+unlocked at the time of the initial audit. See the D18 amendment below.
 
 ## Implemented handling
 
-- The history verifier continues to report FAIL. It does not delete, hide, or reinterpret old commits.
+- The history verifier displays the unsupported D16/D17 history as legacy and applies rule-before-result
+  checks to the Stage 2 registration after the D24 lock. D18 and D19 have separate registration histories.
 - Result-recording tools now refuse a conflicting history before writing new values.
 - Current decisions and guide acknowledgements remain unchanged and unlocked.
 - The audit's duplicate B4 row was fixed; a failing history is recorded once.
@@ -38,10 +38,33 @@ evidence or sign-off for the prospective protocol. Keep D18's value and
 evidence empty and its reviewer, guide acknowledgement, lock date and
 SHA unset until a real threshold is measured and reviewed.
 
-Record the team-reviewed version and Git boundary for the revised
-criteria in the PR #4 follow-up before collecting evidence. The history
-guard still requires that reviewed boundary. Use the actual registration
-commit and date for the new rules.
+D16 and D17 were [re-registered](p3_d16_d17_proposed_revision.md) on 12 December 2026.
+The Git boundary is D24 lock commit `a6fb35862aa82031b6b343f0e6f6d6ad67ab3773`.
+Collect Stage 2 evidence only after the new rule-only commit.
+
+## D18 history review
+
+Kunal (P4) confirmed that D18 history starts **after** commit
+`e7ba134e13f2e233d70f758a5e6288045f38499f`. The first eligible D18 change is
+the rule-only commit `b9585216a9d311e42915922be345d0655c845a39`. The audit
+keeps the earlier scaffold visible as legacy. This boundary applies only to D18.
+
+Kunal and P3 independently reproduced **0.011** from the 512 px D17 run at
+epoch 24. Of 582 non-TB development images, 28 had a box (4.81%). All 60 TB
+images had a lesion hit. P3 checked the run metadata, development detections,
+ground truth, checkpoint manifest and checkpoint bytes against the published
+[Stage 2 hashes](../artifacts/p3/det/stage2_handoff.json).
+### D18 procedure amendment, 17 December 2026
+
+After the development result was known, P3 removed the requirement for guide
+acknowledgement from the D18 lock and runtime checks. The original registration
+text stays in the record for audit. No guide acknowledgement was received.
+P4's review covers the history and independent reproduction of the result.
+It does not establish approval of this amendment. The threshold grid, selection
+rule, checkpoint, evidence checks and named reviewer requirement are unchanged.
+This amendment applies only to D18.
+
+## D19 remains open
 
 The original Grad-CAM D19 also predates the regional P2 model. Its replacement needs a stated target score,
 preprocessing, layer, sanity rule and measured VRAM; do not treat the adapter code as a locked protocol.

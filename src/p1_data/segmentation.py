@@ -18,8 +18,9 @@ network (the download and the weights licence need a separate approval: P1-08b).
 from __future__ import annotations
 
 import hashlib
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 import numpy as np
 from scipy import ndimage
@@ -90,12 +91,24 @@ def load_pspnet(cache_dir: str | Path | None = None) -> tuple[Any, str]:
     return model, weights_sha256
 
 
-def configure_determinism(threads: int = 1) -> None:
-    """Deterministic CPU inference: deterministic kernels and a fixed thread count."""
+@contextmanager
+def configure_determinism(threads: int = 1) -> Iterator[None]:
+    """Deterministic CPU inference inside the ``with`` block: deterministic kernels, fixed threads.
+
+    Both are process-wide torch settings, so the previous ones are restored when the block ends
+    (also on error); code that runs after a mask build keeps its own thread count and kernels."""
     import torch
 
+    was_on = torch.are_deterministic_algorithms_enabled()
+    was_warn_only = torch.is_deterministic_algorithms_warn_only_enabled()
+    was_threads = torch.get_num_threads()
     torch.use_deterministic_algorithms(True)
     torch.set_num_threads(threads)
+    try:
+        yield
+    finally:
+        torch.use_deterministic_algorithms(was_on, warn_only=was_warn_only)
+        torch.set_num_threads(was_threads)
 
 
 def prepare_input(img512: np.ndarray):

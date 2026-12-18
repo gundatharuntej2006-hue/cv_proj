@@ -21,12 +21,12 @@ from p3_det.data import (  # noqa: E402
     det_to_full512, full512_to_crop, full512_to_det, make_dataloader)
 from p3_det.data.dataset import crop_and_resize  # noqa: E402
 from p3_det.data.config import C04Snapshot, DetectorPreprocessing  # noqa: E402
-from p3_det.data.fake_p1 import make_fake_p1_tree  # noqa: E402
+from p3_det.data.fake_p1 import add_clahe_columns, make_fake_p1_tree  # noqa: E402
 
 
 @pytest.fixture(scope="module")
 def root(tmp_path_factory):
-    return make_fake_p1_tree(tmp_path_factory.mktemp("p1"), n_per_split=15, seed=0)
+    return add_clahe_columns(make_fake_p1_tree(tmp_path_factory.mktemp("p1"), n_per_split=15, seed=0))
 
 
 @pytest.fixture(scope="module")
@@ -91,7 +91,7 @@ def test_provisional_warning_and_locked_decisions(root, tmp_path):
         warnings.simplefilter("error")
         d = TBDetectionDataset(DetDataConfig("train"), DataPaths(root), tmp_path)
     assert (d.margin, d.clahe, d.provisional) == (0.05, True, False)
-    assert all("img512_clahe" in str(s.img_path) for s in d.samples)
+    assert all("v1-clahe" in Path(s.img_path).as_posix() for s in d.samples)
     with pytest.raises(ValueError, match="D24"):
         TBDetectionDataset(DetDataConfig("train", margin=0.10), DataPaths(root), tmp_path)
 
@@ -193,7 +193,7 @@ def test_c06_v2_validates_clipped_area_and_visible_fraction(root, no_decisions):
 
 
 def test_detector_candidates_share_original_development_annotations(tmp_path):
-    data = make_fake_p1_tree(tmp_path / "study", n_per_split=12, full_annotations=True)
+    data = add_clahe_columns(make_fake_p1_tree(tmp_path / "study", n_per_split=12, full_annotations=True))
     decisions = tmp_path / "decisions"
     decisions.mkdir()
     (decisions / "p2_clahe.json").write_text('{"locked": true, "value": {"clahe": true}}')

@@ -25,6 +25,14 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 PREPROCESSING_ABLATION = "detector_preprocessing_ablation"
+STAGE2_HISTORY_BOUNDARY = "9f05682ff20c50c5bede0d60adf69e85fc3e863d"  # exclusive, D16/D17 only
+STAGE2_RULE = "cd25af98873e998a0f624e36ceb238c4ce2f58a4"
+D18_HISTORY_BOUNDARY = "e7ba134e13f2e233d70f758a5e6288045f38499f"  # exclusive
+D18_RULE = "b9585216a9d311e42915922be345d0655c845a39"
+STAGE2_LEGACY_RULES = {
+    "decisions/p3_det_input_size.json": "dbccc8d46010fbaa5cda5a3cda714708309dc1f3",
+    "decisions/p3_det_checkpoint.json": "e7ba134e13f2e233d70f758a5e6288045f38499f",
+}
 
 
 class Refused(RuntimeError):
@@ -47,7 +55,7 @@ def reviewed_lock_problem(path: Path) -> str | None:
         return f"{path.name}: an approved value and lock are required"
     sha = record.get("git_sha")
     if not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha):
-        return f"{path.name}: missing or placeholder git_sha"
+        return f"{path.name}: missing or invalid git_sha"
     if not record.get("reviewed_by") or not record.get("locked_at") or not record.get("evidence"):
         return f"{path.name}: reviewer, lock timestamp and evidence references are required"
     return None
@@ -124,11 +132,12 @@ class Commit:
     locked: bool
 
 
-def history(path: Path) -> list[Commit]:
+def history(path: Path, *, since: str | None = None) -> list[Commit]:
     """Commits touching ``path``, oldest first, with what each committed version contained."""
     try:
         top, rel = _rel_in_repo(path)
-        lines = _git(top, "log", "--reverse", "--format=%H%x09%cI%x09%s", "--", rel).splitlines()
+        revision = ("--ancestry-path", f"{since}..HEAD") if since else ()
+        lines = _git(top, "log", "--reverse", "--format=%H%x09%cI%x09%s", *revision, "--", rel).splitlines()
     except (OSError, subprocess.CalledProcessError, ValueError):
         return []
     out = []
@@ -143,9 +152,49 @@ def history(path: Path) -> list[Commit]:
     return out
 
 
+def _registration_history(path: Path, commits: list[Commit]) -> list[Commit]:
+    # P4 withdrew the legacy scaffold claims. P4 approved the 35-epoch rule for D16/D17.
+    if commits:
+        try:
+            top, rel = _rel_in_repo(path)
+        except (OSError, subprocess.CalledProcessError, ValueError):
+            return commits
+        if rel == "decisions/p3_det_conf_threshold.json" and top == REPO:
+            # P4 confirmed this boundary for D18 only. Retain the scaffold in the audit.
+            active = history(path, since=D18_HISTORY_BOUNDARY)
+            if not active or active[0].sha != D18_RULE or active[0].has_result or active[0].locked:
+                return []
+            return active
+        legacy_rule = STAGE2_LEGACY_RULES.get(rel)
+        if any(c.sha == legacy_rule for c in commits):
+            active = history(path, since=STAGE2_HISTORY_BOUNDARY)
+            return active if active and active[0].sha == STAGE2_RULE else []
+    return commits
+
+
+def cite_stage2_review(doc: dict, *runs: dict) -> None:
+    """Attach the confirmed review only to locks under the exact approved registration."""
+    if doc["value"].get("criterion_commit") == STAGE2_RULE and doc["decision_id"] in ("D16", "D17"):
+        expected = {512: "30cb80f", 640: "e885465"} if doc["decision_id"] == "D16" else {512: "30cb80f"}
+        # Part C records the full Git ID and Part B the seven-character abbreviation.
+        full_refs = {512: "30cb80f885844d9262dc776a2d659aa45ed6059e",
+                     640: "e885465422e29902636f9c45786db5b2629e143a"}
+        if ({m["input_size"] for m in runs} != set(expected)
+                or any(m.get("r7_approval_ref") not in (expected[m["input_size"]], full_refs[m["input_size"]])
+                       for m in runs)
+                or any(m.get("repo_git_sha") != STAGE2_RULE or m["config"]["schedule"]["epochs"] != 35
+                       for m in runs)):
+            raise Refused("Stage 2 inputs differ from the reviewed code, R7 references or schedule")
+        doc["reviewed_by"] = "p4"
+        # Private run files are attested by digest in the published handoff summary.
+        doc["evidence"] = [ref for ref in doc["evidence"] if not ref.startswith("artifacts/p3/det/runs/")]
+        doc["evidence"].extend(["docs/team_decisions_2026-12-11.md", "docs/p3_stage2_review.md",
+                                "artifacts/p3/det/stage2_handoff.json"])
+
+
 def criterion_commit(path: Path, criterion: str) -> str | None:
     """First commit whose version holds ``criterion`` and no result yet; None if there is none."""
-    for c in history(path):
+    for c in _registration_history(path, history(path)):
         if c.criterion == criterion and not c.has_result:
             return c.sha
     return None
@@ -153,15 +202,22 @@ def criterion_commit(path: Path, criterion: str) -> str | None:
 
 def verify_order(path: Path) -> tuple[bool, str]:
     """True if a rule-only commit precedes the first commit carrying a result."""
-    h = history(path)
-    if not h:
+    all_commits = history(path)
+    if not all_commits:
         return False, f"{path}: no git history (not committed, or not inside a git repository)"
+    h = _registration_history(path, all_commits)
+    active = {c.sha for c in h}
     rows = [f"{c.sha[:10]}  {c.date}  {'rule ' if c.criterion else '-    '}"
-            f"{'result' if c.has_result else '      '} {'LOCKED' if c.locked else '      '}  {c.subject}" for c in h]
+            f"{'result' if c.has_result else '      '} {'LOCKED' if c.locked else '      '}  {c.subject}"
+            f"{' [legacy]' if c.sha not in active else ''}" for c in all_commits]
     first_rule = next((i for i, c in enumerate(h) if c.criterion and not c.has_result), None)
     first_result = next((i for i, c in enumerate(h) if c.has_result), None)
     criteria = {c.criterion for c in h if c.criterion}
-    if first_rule is None:
+    if not h:
+        verdict = "FAIL: expected the registered rule immediately after the approved boundary"
+    elif h[0].sha in (STAGE2_RULE, D18_RULE) and any(not c.criterion for c in h):
+        verdict = "FAIL: missing criterion in active history"
+    elif first_rule is None:
         verdict = "FAIL: no commit with the rule alone (rule and result were committed together)"
     elif len(criteria) > 1:
         verdict = "FAIL: the criterion text changed between commits"

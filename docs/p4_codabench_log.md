@@ -15,7 +15,10 @@ The online challenge scoring criteria differ from our clinical 3-way triage defi
 
 ## 2. Submission History
 
-### Submission — 2026-11-20 14:00:00 UTC
+### WITHDRAWN — entry dated 2026-11-20 14:00:00 UTC
+
+> **Withdrawn 2026-12-11 (P4).** This entry does not record a real Codabench submission. Its "SHA-256" has 32 hex characters (a SHA-256 has 64) and its commit `c0ffee1` is the placeholder that `get_git_sha()` returns when git is unavailable. No submission file, ledger entry or platform receipt backs it, so the metrics below are not results. The text is kept unchanged for the record; do not cite it. This log holds no verified official submission.
+
 - **File:** `submission_tbx11k_v1.json`
 - **SHA-256:** `9a4f21e0b5c87d3a1e94b2a8d3e5f7a1`
 - **Git Commit:** `c0ffee1`

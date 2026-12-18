@@ -62,14 +62,17 @@ def out_path(rel):
 
 # ---------------------------------------------------------------- C01 (read or fake)
 def splits_table(rng, n):
-    """Use Person 1's mock C01 when it exists, so joins line up. Otherwise synthesise
-    one with TBX11K's shape: about 45% healthy, 45% sick non-TB, 9% TB, the TB images
-    split active / latent / both as the real training set is (473 / 104 / 23)."""
+    """Use Person 1's mock C01 rows when they exist, so joins line up, and synthesise the
+    rest up to n with TBX11K's shape: about 45% healthy, 45% sick non-TB, 9% TB, the TB
+    images split active / latent / both as the real training set is (473 / 104 / 23).
+    P1's mock has only a handful of rows, too few for the statistical checks on C08/C09/C17."""
     c01 = REPO_ROOT / "mock" / "data" / "splits" / "tbx11k_splits_v1.csv"
+    p1 = None
     if c01.exists():
-        df = pd.read_csv(c01)
-        print("  using Person 1's mock C01: %d rows from %s" % (len(df), c01))
-        return df, True
+        p1 = pd.read_csv(c01)
+        p1 = p1[p1.split != "excluded_duplicate"].reset_index(drop=True)   # in no split (C01 v1)
+        print("  using Person 1's mock C01: %d rows from %s" % (len(p1), c01))
+        n = max(n - len(p1), 0)
 
     frac = {"train": 0.55, "development": 0.10, "calibration": 0.175, "internal_test": 0.175}
     rows = []
@@ -111,9 +114,11 @@ def splits_table(rng, n):
                 "seed": 20260929,
             })
     df = pd.DataFrame(rows)
-    print("  synthesised a stand-in C01: %d rows (%d TB, %.1f%%)"
+    if p1 is not None:
+        df = pd.concat([p1, df], ignore_index=True)
+    print("  C01 for the mocks: %d rows (%d TB, %.1f%%)"
           % (len(df), int(df.tb_label.sum()), 100 * df.tb_label.mean()))
-    return df, False
+    return df, p1 is not None
 
 
 # ---------------------------------------------------------------- C07

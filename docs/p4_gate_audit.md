@@ -14,3 +14,10 @@
 - **2026-10-06 14:22:39 UTC** | Issued token for `internal_test` | ID: `tok_internal_test_1b852ed_1791296559` | Commit: `1b852ed`
 - **2026-10-06 14:23:27 UTC** | Issued token for `internal_test` | ID: `tok_internal_test_1b852ed_1791296607` | Commit: `1b852ed`
 - **2026-10-06 14:30:53 UTC** | Issued token for `internal_test` | ID: `tok_internal_test_675e052_1791297053` | Commit: `675e052`
+
+The entries above came from the gate used before 2026-11-19, when decision locks used
+placeholder provenance. The current gate reads its own JSON-lines audit. These historical
+issuance entries do not establish whether sealed data was opened or scored. For H2 and H4,
+use the entries under the heading below.
+
+## Entries written by the current gate

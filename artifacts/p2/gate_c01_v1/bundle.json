@@ -1,0 +1,16 @@
+{
+ "created": "2026-12-12",
+ "purpose": "R2 quality/OOD gate bank and threshold (D13, locked), refit on C01 v1",
+ "ood_k": 5,
+ "ood_threshold": 0.7007,
+ "ood_threshold_rule": "amended: largest threshold rejecting 100% of every alien pool, less the margin (D13)",
+ "bank_split": "C01 v1 train",
+ "bank_n": 5940,
+ "bank_dtype": "float16",
+ "bank_sha256": "a89fc97d18438946fb96ae93a213c5610a116981558ae77da0d21cc73f9a7cac",
+ "c01_sha256": "66506f59892299bc608221002ed7a67a8465a89d4316de3c8e8d03f15b3d7fbf",
+ "embedding_file": "radino_tbx11k_full_clahe0_c04_v1.npz",
+ "embedding_sha256": "11d9aaf14c1a5cd8b041b81be59bbdf589cfbff48d4662c1bbc3b47b6f7b499e",
+ "decision": "decisions/p2_ood_gate.json (D13)",
+ "note": "bank.npz holds embeddings only (no image IDs) and is not committed; rebuild it from the embedding file and C01 v1 train rows in order."
+}

@@ -5,12 +5,24 @@
   "criterion_preregistered": "Area ratio and bounding box size within [1st, 99th] percentile of development split; exactly 2 components; not truncated",
   "preregistered_at": "2026-09-21",
   "candidates": ["[1st, 99th] percentile ranges"],
-  "value": {"area_min": 0.12, "area_max": 0.45, "min_components": 2, "max_components": 2},
-  "evidence": ["artifacts/p1/seg_review.csv"],
-  "data_used": ["development"],
-  "reviewed_by": "p4",
+  "value": {
+    "status": "not_used_in_v1",
+    "ranges": null,
+    "reason": "C01 v1 and its release were built with -NoCrop, so no C05 lung-mask file exists and no sanity range was computed or applied. The lung-crop arms were dropped while the PSPNet weights licence was open (team decision 2026-12-11), and D24 then locked full images with no crop margin, so nothing in v1 consumes C05.",
+    "pspnet_licence_now": "cleared 2026-12-14 (D05); this does not change v1, which is already built and used without masks",
+    "if_masks_are_used_later": "compute the ranges by the preregistered criterion on the development split with P1-08, record them in a new D03 revision and lock it before any crop arm or C05 consumer runs"
+  },
+  "evidence": [
+    "docs/team_decisions_2026-12-11.md",
+    "docs/p1_c01_v1_build.md",
+    "decisions/p3_detector_preprocessing.json",
+    "src/p3_det/configs/kaggle_plan.json"
+  ],
+  "data_used": ["none"],
+  "reviewed_by": "p3",
   "guide_ack": false,
   "locked": true,
-  "locked_at": "2026-10-08",
-  "git_sha": "c0ffee1"
+  "locked_at": "2026-12-15",
+  "git_sha": "c8ff008674789ee06187bd0a0f6a25c9b207c297",
+  "note": "No data was read for this record, so data_used is none. p4_eval.gate currently allows only development for D03 (ALLOWED_DATA_USED), so this record fails that one check until P4 adds none for D03; writing development here would claim a data use that did not happen. The old placeholder ranges (0.12-0.45, 2 components) and the evidence artifacts/p1/seg_review.csv were never produced from data and are removed. Reviewed and approved by P3 (Ritika) at c8ff008; approval relayed by Atul (P2), 2026-12-15. P4's gate change 74a21d7 (Kunal) allows data_used none for D03 when status is not_used_in_v1 and D24 is locked with full-image arms only."
 }

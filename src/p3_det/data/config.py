@@ -107,6 +107,7 @@ class ReleaseIndex:
     path: Path
     sha256: str
     files: dict
+    other_files: tuple[str, ...] = ()       # declared non-data files in an extract (NOTICE, hash manifest)
 
     @classmethod
     def load(cls, path: Path, *, mock_release_id: str | None = None) -> "ReleaseIndex":
@@ -124,7 +125,10 @@ class ReleaseIndex:
         files = record.get("files")
         if not isinstance(files, dict):
             raise ValueError(f"{path}: expected a files mapping")
-        return cls(path, hashlib.sha256(raw).hexdigest(), files)
+        other = record.get("other_files", [])
+        if not isinstance(other, list) or not all(isinstance(item, str) and item for item in other):
+            raise ValueError(f"{path}: other_files must be a list of relative paths")
+        return cls(path, hashlib.sha256(raw).hexdigest(), files, tuple(other))
 
     @staticmethod
     def _mock_files(record: dict, path: Path) -> dict:

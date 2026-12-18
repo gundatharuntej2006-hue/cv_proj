@@ -51,10 +51,15 @@ def compute_sensitivity_at_specificity(
     if n_neg == 0:
         return 0.0, 0.5
 
-    # Threshold where at least target_spec fraction of negatives are below threshold (score < thr)
-    idx = int(np.floor(target_spec * n_neg))
-    idx = min(idx, n_neg - 1)
-    thr = neg_scores[idx]
+    # The lowest threshold (a positive call is score >= thr) at which at least target_spec of
+    # the negatives score strictly below it. floor(target_spec * n_neg) as an index gives a
+    # specificity below the target whenever target_spec * n_neg is not an integer, and ties at
+    # that score lower it further. Candidates are the observed scores, then +inf (no positive
+    # calls). The count is compared with a small tolerance so 0.7 * 10 counts as 7.
+    need = target_spec * n_neg - 1e-9
+    candidates = np.unique(scores)
+    ok = np.searchsorted(neg_scores, candidates, side="left") >= need   # negatives below each
+    thr = candidates[np.argmax(ok)] if ok.any() else np.inf
 
     pos_scores = scores[y == 1]
     n_pos = len(pos_scores)
@@ -84,11 +89,13 @@ def compute_specificity_at_sensitivity(
     if n_pos == 0:
         return 0.0, 0.5
 
-    # Threshold where at least target_sens fraction of positives are >= thr
-    # (1 - target_sens) fraction are below threshold
-    idx = int(np.floor((1.0 - target_sens) * n_pos))
-    idx = min(idx, n_pos - 1)
-    thr = pos_scores[idx]
+    # The highest threshold at which at least target_sens of the positives score >= thr.
+    # floor((1 - target_sens) * n_pos) misses by one when the float product falls just below an
+    # integer ((1 - 0.9) * 10 = 0.9999...), and ties at the chosen score are not handled; so the
+    # candidates are the positive scores, highest first, checked by count with a small tolerance.
+    need = target_sens * n_pos - 1e-9
+    at_or_above = n_pos - np.searchsorted(pos_scores, pos_scores, side="left")
+    thr = pos_scores[at_or_above >= need].max()
 
     neg_scores = scores[y == 0]
     n_neg = len(neg_scores)

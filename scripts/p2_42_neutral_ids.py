@@ -9,7 +9,10 @@ The file contains a 256-bit random nonce, so the hash cannot be guessed from the
     py -3 scripts/p2_42_neutral_ids.py make --pairs pairs.csv --batch B01 --out D:/private/b01_mapping.json
     py -3 scripts/p2_42_neutral_ids.py verify --mapping D:/private/b01_mapping.json --sha256 <hash>
 
-pairs.csv needs the columns image_id_a and image_id_b. Do not create a mapping for real use until
+pairs.csv needs the columns image_id_a and image_id_b. With an --out ending in .csv, pairs.csv also needs
+candidate_id (the ledger rows), and the mapping is written in the format p1_data.p107_record reads
+(neutral_label, candidate_id, left, right, swap, nonce), so the posted hash is the one checked at recording.
+Do not create a mapping for real use until
 the team has approved the neutral-ID procedure.
 """
 import argparse
@@ -23,12 +26,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def make_mapping(pairs, batch):
-    """pairs: list of (image_id_a, image_id_b). Returns the mapping dict."""
+def make_mapping(pairs, batch, candidates=None):
+    """pairs: list of (image_id_a, image_id_b); candidates: their candidate IDs, if known. Returns the mapping dict."""
     if len(set(map(frozenset, pairs))) != len(pairs):
         raise ValueError("duplicate pair in the input")
     used, entries = set(), []
-    for a, b in pairs:
+    for i, (a, b) in enumerate(pairs):
         nid = "%s-%s" % (batch, secrets.token_hex(4))
         while nid in used:
             nid = "%s-%s" % (batch, secrets.token_hex(4))
@@ -36,12 +39,22 @@ def make_mapping(pairs, batch):
         swapped = secrets.randbelow(2) == 1
         left, right = (b, a) if swapped else (a, b)
         entries.append({"neutral_id": nid, "left": left, "right": right, "swapped": swapped})
+        if candidates is not None:
+            entries[-1]["candidate_id"] = candidates[i]
     entries.sort(key=lambda e: e["neutral_id"])        # listing order no longer follows the input
     return {"batch": batch, "nonce": secrets.token_hex(32), "pairs": entries}
 
 
 def mapping_bytes(mapping):
     return json.dumps(mapping, sort_keys=True, indent=1).encode("utf-8")
+
+
+def mapping_csv_bytes(mapping):
+    """The mapping in the p1_data.p107_record format; the nonce is repeated on every row."""
+    lines = ["neutral_label,candidate_id,left,right,swap,nonce"]
+    lines += ["%s,%s,%s,%s,%d,%s" % (e["neutral_id"], e["candidate_id"], e["left"], e["right"], e["swapped"],
+                                     mapping["nonce"]) for e in mapping["pairs"]]
+    return ("\n".join(lines) + "\n").encode("utf-8")
 
 
 def private_path(out):
@@ -58,12 +71,18 @@ def private_path(out):
     return out
 
 
-def read_pairs(path):
+def read_pairs(path, need_candidates=False):
+    """Returns (pairs, candidate IDs or None)."""
     with open(path, newline="", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
-    if not rows or not {"image_id_a", "image_id_b"} <= set(rows[0]):
-        raise SystemExit("%s needs columns image_id_a, image_id_b" % path)
-    return [(r["image_id_a"].strip(), r["image_id_b"].strip()) for r in rows]
+    need = {"image_id_a", "image_id_b"} | ({"candidate_id"} if need_candidates else set())
+    if not rows or not need <= set(rows[0]):
+        raise SystemExit("%s needs columns %s" % (path, ", ".join(sorted(need))))
+    pairs = [(r["image_id_a"].strip(), r["image_id_b"].strip()) for r in rows]
+    candidates = [r["candidate_id"].strip() for r in rows] if need_candidates else None
+    if candidates is not None and len(set(candidates)) != len(candidates):
+        raise SystemExit("%s repeats a candidate_id" % path)
+    return pairs, candidates
 
 
 def main(argv=None):
@@ -80,11 +99,14 @@ def main(argv=None):
 
     if a.cmd == "make":
         out = private_path(a.out)
-        data = mapping_bytes(make_mapping(read_pairs(a.pairs), a.batch))
+        as_csv = out.suffix.lower() == ".csv"
+        pairs, candidates = read_pairs(a.pairs, need_candidates=as_csv)
+        mapping = make_mapping(pairs, a.batch, candidates)
+        data = mapping_csv_bytes(mapping) if as_csv else mapping_bytes(mapping)
         out.parent.mkdir(parents=True, exist_ok=True)
         with open(out, "xb") as f:                     # "x": never overwrite, even in a race
             f.write(data)
-        print("wrote %s (%d pairs)" % (out, len(json.loads(data)["pairs"])))
+        print("wrote %s (%d pairs)" % (out, len(mapping["pairs"])))
         print("SHA-256 commitment: %s" % hashlib.sha256(data).hexdigest())
         return 0
     actual = hashlib.sha256(Path(a.mapping).read_bytes()).hexdigest()

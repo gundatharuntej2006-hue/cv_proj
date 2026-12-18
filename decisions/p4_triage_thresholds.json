@@ -9,8 +9,8 @@
     "Conformal risk control (lower) + Precision-constrained (upper)"
   ],
   "value": {
-    "t_lower": 0.18,
-    "t_upper": 0.83,
+    "t_lower": null,
+    "t_upper": null,
     "alpha_target": 0.1,
     "target_precision": 0.8,
     "conformal_method": "inductive_split_conformal",

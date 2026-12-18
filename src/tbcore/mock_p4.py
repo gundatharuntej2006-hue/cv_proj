@@ -309,6 +309,18 @@ def generate_all_p4_mocks(base_dir: Optional[Path] = None):
                 json.dump(raw_dict, fp, indent=2)
 
 
-if __name__ == "__main__":
-    generate_all_p4_mocks()
+def main(argv: Optional[list] = None) -> None:
+    import argparse
+    parser = argparse.ArgumentParser(
+        prog="python -m tbcore.mock_p4",
+        description="Regenerate the P4 mock files (C12, C13) and the seven C14 CaseResult fixtures "
+                    "under <base-dir>/mock. This overwrites tracked files in the repository's mock/.")
+    parser.add_argument("--base-dir", type=Path, default=None,
+                        help="folder that holds mock/ (default: the repository root)")
+    args = parser.parse_args(argv)
+    generate_all_p4_mocks(args.base_dir)
     print("Generated all P4 mock files and CaseResult fixtures.")
+
+
+if __name__ == "__main__":
+    main()

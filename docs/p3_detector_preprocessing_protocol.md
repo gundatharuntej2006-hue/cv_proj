@@ -145,7 +145,11 @@ The comparison verifies the draw sequence, records the CSV hash and per-replicat
 results, and exits with status 2 after reporting an invalid study.
 Before calculating AP50 and paired
 intervals, verify that the split, manifest, original development annotations,
-detector configuration, and initialization are comparable. Submit the resulting
+detector configuration, and initialization are comparable. The comparison also
+refuses runs whose GPU, torch/CUDA, cuDNN, D-FINE commit, pinned packages, seeding or
+code bundle differ, unless `--environment-override REASON` records why. A declared
+same-seed baseline replicate (`--baseline-replicate <run>`) is reported beside the rule
+as descriptive run-to-run noise only and never changes the choice. Submit the resulting
 choice and evidence for review. The real detector loader reads the selected D24
 value after approval. The value records `view` (`full` or `lung`), `margin`
 (`null` for full-image inference), and Boolean `clahe`.
@@ -156,6 +160,24 @@ and pass `--bundle <compatible-p2-bundle>` for crop arms. The check compares
 the serving provider's pixels and crop against C04/C05 on a fixed development
 sample and records warmed-up median and p95. Share the aggregate report for
 interface review alongside the AP50 evidence.
+
+### What the code accepts as a locked D21 or D24
+
+The trainer, the comparison tools and the Kaggle package builder all read the record with
+`p3_det.decisions.reviewed_lock_problem`. A record counts as locked only when its JSON has
+`locked: true`, a non-empty `value`, a 40-hex `git_sha`, and non-empty `reviewed_by`,
+`locked_at` and `evidence`. Otherwise the tools say, for example, "an approved value and lock are
+required". Two more conditions:
+
+- **D21** (`decisions/p4_analysis_plan.json`) also needs `guide_ack: true` and a `value` with a
+  positive integer `bootstrap_replicates` (or `bootstrap.B`) and a non-negative integer `seed`
+  (or `bootstrap.seed`) that do not conflict.
+- **D24** (`decisions/p3_detector_preprocessing.json`) needs `value` = `{view, margin, clahe}` with
+  `view` `full` and `margin` `null`, or `view` `lung` and a margin of 0.00, 0.05, 0.10 or 0.15.
+
+Both records must be committed and inside the code bundle the parts attach, so the package is
+rebuilt after each lock (`SHARED_VALUES.md` shows the gate status). Locking is a team decision
+with P4; no tool in this repository writes these two records.
 
 ## Proposed P1 release index interface
 
@@ -178,6 +200,14 @@ format against P1's publication before running the study.
   }
 }
 ```
+
+A CLAHE-on arm adds a `c04.clahe` entry (the manifest of the separate CLAHE store). C04 also
+carries a `pixel_digest`, as the handoff extract writes it.
+
+P1's handoff extract (`python -m p1_data.handoff`, `docs/p1_c01_v1_build.md`
+section 7) writes this index at `data/releases/tbx11k.json`, derived from P1's
+own draft index next to it, with `pixel_digest` on `c04`. TA-34/35 still has
+to settle which of the two formats is canonical.
 
 All file paths are relative to the authorized data root and digests are the
 SHA-256 of the delivered bytes. Full-image arms require C01, C04 and the full

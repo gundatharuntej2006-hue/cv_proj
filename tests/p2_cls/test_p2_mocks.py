@@ -96,7 +96,7 @@ def test_c08_scores_separate_the_classes(manifest):
     the region the generator claims, not 0.5."""
     df = pq.read_table(MOCK / "artifacts/p2/scores/scores_tbx11k_calibration_v1.parquet").to_pandas()
     sp = df[df.is_primary]
-    y = sp.image_id.str.startswith("tb").astype(int).to_numpy()
+    y = sp.image_id.str.match(r"(mock_)?tb").astype(int).to_numpy()
     r = pd.Series(sp.p_tb_raw.to_numpy()).rank().to_numpy()
     n1, n0 = int(y.sum()), int((1 - y).sum())
     auc = (r[y == 1].sum() - n1 * (n1 + 1) / 2) / (n1 * n0)
@@ -114,7 +114,7 @@ def test_c08_temperature_matches_the_recorded_answer_key(manifest):
             MOCK / ("artifacts/p2/scores/scores_tbx11k_%s_v1.parquet" % split)).to_pandas()
         for model_id, expected in per_model.items():
             sp = df[df.model_id == model_id]
-            y = sp.image_id.str.startswith("tb").astype(float).to_numpy()
+            y = sp.image_id.str.match(r"(mock_)?tb").astype(float).to_numpy()   # P1 mock ids: mock_tb*
             got = fit_temperature(sp.logit_tb.to_numpy().astype(float), y)
             assert abs(got - expected) < 1e-2, (split, model_id, got, expected)
             assert got > 1.2, "scores must be overconfident, or calibration has nothing to do"

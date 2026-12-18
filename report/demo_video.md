@@ -1,3 +1,26 @@
+# Backup demo video (P1-18)
+
+*Owner: Person 1 (Tharun). In case the venue has no GPU or the live app fails.*
+
+| Item | Value |
+|---|---|
+| Status | **not recorded yet** |
+| Script | `docs/p1_demo_script.md` (≤ 5 minutes: upload → worklist → case → PDF → operating point → about) |
+| Length | *[mm:ss, must be ≤ 5:00]* |
+| Recorded on | *[date]*, commit *[git sha]*, D23 *[locked / not locked]* |
+| Images | the team's agreed public X-rays only (outside TBX11K and outside Shenzhen/Montgomery) |
+| Link | *[shared-drive link, team access only]* |
+| Local backup | *[path on the P1 laptop]*; opened and played end to end: *[yes / no]* |
+
+**How to record (Windows):** set the browser window to 1366×768, close notifications, start the app, then
+record the window with the Xbox Game Bar (Win + Alt + R starts and stops). Follow the script once without
+stopping. Check that the PDF and the operating-point chart are readable in the video before sharing it.
+
+The shot list below (P3, 2026-11-19) is the checklist of what each part must explain; the script above
+covers it in the time allowed.
+
+---
+
 # Role 3 backup demo recording script
 
 Status: script prepared; video not recorded. Record after the real detector and pipeline smoke checks pass.

@@ -10,7 +10,8 @@ Two steps, in this order (the gate checks that the criterion predates the eviden
        (same schedule hash, seed, preprocessing; both finished; same development GT), computes
        AP50 + 95% bootstrap CI for each and the paired difference, applies the rule, runs the
        contingency check, and fills value/evidence. --lock locks D16 only when the runs used
-       LOCKED D24 preprocessing and the contingency did not trigger.
+       LOCKED D24 preprocessing, the bootstrap settings came from the locked D21 (never the
+       exploratory defaults) and the contingency did not trigger.
 
 Run directories are the P3-06 training output folders (copied from Drive), containing
 run_meta.json, train_log.csv, dev_ground_truth.json and dev_detections_last.json.
@@ -31,6 +32,7 @@ import numpy as np
 from . import decisions as dec
 from .decisions import Refused
 from .metrics import ImageGT, ap50, ap50_difference, bootstrap_settings, detections_from_c10
+from .run_environment import check_comparable as check_environment
 
 REPO = Path(__file__).resolve().parents[2]
 D16_PATH = REPO / "decisions" / "p3_det_input_size.json"
@@ -40,15 +42,16 @@ CONTINGENCY_AP50 = 0.05
 CRITERION = (
     "The D-FINE TB-lesion detector input size is chosen between 512 and 640 by development AP at IoU 0.50 "
     "(methodology section 7), computed with p3_det.metrics.ap50 (pycocotools-equivalent, full 512-image "
-    "coordinates, all original ground-truth boxes, D21) on each run's FINAL-epoch EMA weights. Both runs use "
-    "configs identical except input size (same schedule hash: seed, epochs, batch size, learning rates, "
-    "augmentation) and the LOCKED D24 preprocessing; runs on provisional preprocessing are not eligible. "
-    "The size with the higher point estimate is kept; an exact tie keeps 512 (native TBX11K resolution). "
-    "95% CIs: percentile bootstrap over development images, stratified TB/non-TB, B and seed from D21 "
-    "(default B=2000, seed 0); the paired bootstrap CI of AP50(640) - AP50(512) is reported and does not "
-    "change the rule. Contingency: if the chosen size has development AP50 < 0.05, D16 is not locked, tuning "
-    "stops, and the detector contingency is raised with P4 (negative result reported, link rule disabled, "
-    "Grad-CAM as the main localisation evidence)."
+    "coordinates, all original ground-truth boxes) on each run's FINAL-epoch EMA weights. Both runs use "
+    "configs identical except input size (same schedule hash: seed, 35 epochs, batch size, flat "
+    "learning-rate schedule and augmentation) and the same approved, LOCKED D24 detector preprocessing; "
+    "runs on provisional preprocessing, and D24 study arms, are not eligible. The size with the higher "
+    "point estimate is kept; an exact tie keeps 512 (native TBX11K resolution). 95% CIs: percentile "
+    "bootstrap over development images, stratified TB/non-TB, with B and seed from the guide-reviewed D21; "
+    "the paired bootstrap CI of AP50(640) - AP50(512) is reported and does not change the rule. "
+    "Contingency: if the chosen size has development AP50 < 0.05, D16 is not locked, tuning stops, and the "
+    "detector contingency is raised with P4 (negative result reported, link rule disabled, Grad-CAM as the "
+    "main localisation evidence)."
 )
 
 
@@ -89,7 +92,7 @@ def load_run(run_dir: Path, *, expected_purpose: str | None = None) -> dict:
             "dets": detections_from_c10(det_doc)}
 
 
-def check_comparable(r512: dict, r640: dict) -> None:
+def check_comparable(r512: dict, r640: dict, environment_override: str | None = None) -> dict:
     m1, m2 = r512["meta"], r640["meta"]
     if (m1["input_size"], m2["input_size"]) != (512, 640):
         raise Refused(f"expected a 512 run and a 640 run, got {m1['input_size']} and {m2['input_size']}")
@@ -100,6 +103,7 @@ def check_comparable(r512: dict, r640: dict) -> None:
         raise Refused("the two runs used different P1 release inputs")
     if r512["gt_doc"]["images"] != r640["gt_doc"]["images"]:
         raise Refused("the two runs were evaluated on different development ground truth")
+    return check_environment({"512": m1, "640": m2}, environment_override)
 
 
 def _res(r) -> dict:
@@ -107,14 +111,15 @@ def _res(r) -> dict:
 
 
 def compare(run512: Path, run640: Path, *, lock: bool = False, allow_uncommitted: bool = False,
-            path: Path = D16_PATH, evidence_dir: Path = EVIDENCE_DIR, today: str | None = None) -> tuple[dict, int]:
+            path: Path = D16_PATH, evidence_dir: Path = EVIDENCE_DIR, today: str | None = None,
+            environment_override: str | None = None) -> tuple[dict, int]:
     doc = dec.load_for_result(path, CRITERION)
     sha = criterion_commit(path)
     if sha is None and not allow_uncommitted:
         raise Refused("the criterion is not committed yet: commit decisions/p3_det_input_size.json, then compare")
 
     r512, r640 = load_run(run512), load_run(run640)
-    check_comparable(r512, r640)
+    environment = check_comparable(r512, r640, environment_override)
     B, seed, source = bootstrap_settings()
     gt = r512["gt"]
     a512 = ap50(r512["dets"], gt, B=B, seed=seed)
@@ -136,6 +141,7 @@ def compare(run512: Path, run640: Path, *, lock: bool = False, allow_uncommitted
             "dfine_commit": r["meta"].get("dfine_commit"), "seed_util": r["meta"].get("seed_util")}
             for r in (r512, r640)},
         "schedule_hash": r512["meta"]["schedule_hash"], "seed": r512["meta"]["seed"], "preprocessing": prep,
+        "environment": environment,
     }
     ev_path.write_text(json.dumps(comparison, indent=2) + "\n")
 
@@ -149,6 +155,7 @@ def compare(run512: Path, run640: Path, *, lock: bool = False, allow_uncommitted
         "seed": r512["meta"]["seed"], "schedule_hash": r512["meta"]["schedule_hash"],
         "preprocessing": prep, "criterion_commit": sha,
         "contingency": {"threshold_ap50": CONTINGENCY_AP50, "triggered": contingency},
+        "environment_override": environment["override"], "resumed_runs": environment["resumed_runs"],
     }
     doc["evidence"] = [dec.repo_rel(ev_path)] + [dec.repo_rel(Path(r["dir"]) / n) for r in (r512, r640)
                                               for n in ("train_log.csv", "run_meta.json")]
@@ -159,8 +166,12 @@ def compare(run512: Path, run640: Path, *, lock: bool = False, allow_uncommitted
     elif lock:
         if prep.get("provisional"):
             raise Refused("runs used PROVISIONAL preprocessing; re-run both sizes on locked D24 before locking")
+        if source != "D21":
+            raise Refused("cannot lock D16 while D21 is unlocked: the bootstrap settings must come from the "
+                          "locked, guide-reviewed D21, not the exploratory defaults")
         if sha is None:
             raise Refused("cannot lock: criterion commit not found")
+        dec.cite_stage2_review(doc, r512["meta"], r640["meta"])
         doc.update(locked=True, locked_at=today or date.today().isoformat(), git_sha=dec.head_sha(path))
     dec.save(path, doc)
     return doc, code
@@ -189,6 +200,8 @@ def main(argv=None) -> int:
     c.add_argument("--run640", required=True, type=Path)
     c.add_argument("--lock", action="store_true")
     c.add_argument("--allow-uncommitted", action="store_true", help="dry runs only; never with --lock")
+    c.add_argument("--environment-override", metavar="REASON",
+                   help="Recorded reason to compare runs whose GPU, libraries, seeding or code differ")
     a = ap.parse_args(argv)
     try:
         if a.cmd == "criterion":
@@ -198,7 +211,8 @@ def main(argv=None) -> int:
             return 0
         if a.lock and a.allow_uncommitted:
             raise Refused("--lock cannot be combined with --allow-uncommitted")
-        doc, code = compare(a.run512, a.run640, lock=a.lock, allow_uncommitted=a.allow_uncommitted)
+        doc, code = compare(a.run512, a.run640, lock=a.lock, allow_uncommitted=a.allow_uncommitted,
+                            environment_override=a.environment_override)
     except Refused as e:
         print(f"REFUSED: {e}", file=sys.stderr)
         return 2

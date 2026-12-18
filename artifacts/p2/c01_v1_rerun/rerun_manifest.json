@@ -1,0 +1,38 @@
+{
+ "created": "2026-12-12 09:17",
+ "splits_file": "tbx11k_splits_v1.csv",
+ "splits_sha256": "66506f59892299bc608221002ed7a67a8465a89d4316de3c8e8d03f15b3d7fbf",
+ "split_version": "v1",
+ "steps": [
+  "exposure",
+  "d08_d09_sweep",
+  "bundle_v2",
+  "c08_development",
+  "d13_draft"
+ ],
+ "boot": 2000,
+ "elapsed_min": 3.5,
+ "inputs": {
+  "fusion.json": "b8bfb6d60020e410beaeef85284505a2a7e65ec9c881fac7b2ba165bf2a3cc6f",
+  "seal_rehearsal1.json": "74854675a29545d090b7e37f0e8697632b1eab3e74cd0f537343ffc2a0c16fd7",
+  "p2_exposure_events.json": "949e762dfaece808954fabea2808d27292132234bcb367b66dfeec95a4772a42",
+  "provisional_c01.csv": "b228f85cb10093076e04bc082063800b2b306eb0d1f080ace6a95bd7d7026ca1",
+  "radino_ood_lateral_v1.npz": "8ec28bf930d07f650b16b345ce1730a5d85df32cf6c0dea23a6578f82e58228d",
+  "radino_ood_nonmedical_v1.npz": "491c2cd9d954092161844ed6d85f9eb5deea534aeee10665a4421aa817a2184c",
+  "radino_tbx11k_full_clahe0_c04_v1.npz": "11d9aaf14c1a5cd8b041b81be59bbdf589cfbff48d4662c1bbc3b47b6f7b499e",
+  "regional_tbx11k_lungs_g12_v1.npz": "3da5665a14433c105b38b7f1804997840520d62ae377487921638942c702845e"
+ },
+ "outputs": {
+  "bundle_v2_regional/bundle.json": "1dd3bd38bec053525040f6e8d38b2543234dc93400c49d22a2cce744068e4fdb",
+  "bundle_v2_regional/fusion.json": "b8bfb6d60020e410beaeef85284505a2a7e65ec9c881fac7b2ba165bf2a3cc6f",
+  "bundle_v2_regional/head.npz": "d9e7d99f11982f3798a83ad7bad55efbb608011c3a63b50925b4af9081fcb68c",
+  "c08_development.parquet": "bfb5a9ef3ef747e8690e1d653d566540a1a0421d234baf3bf69a8f16261a83d9",
+  "c08_development.parquet.json": "84897243086c17eef105e5e0cbcf2f40bd45f7d33013375226460f362d574e2e",
+  "c08_development_labels.parquet": "37743577b6ebea83f1c234a7232d5be183bd61038d9096ebb431145d56e5a903",
+  "d08_d09_sweep.json": "6a0ce8e41749ff0042c319bcc258999c180cad3c7637418cee246dd9630dcf93",
+  "d13_ood_gate_draft.json": "59668a56e5e2e64f11ebe399052eef7e3956f0601ca127a8f8fabc015d64ad3c",
+  "exposure_c01.json": "795aedc90be2c2f29dbdbb60cf2731c4068a5626bb2b7aa07c29cf978cb41ad2",
+  "exposure_c01.md": "036cc527976bc53d2885bcdee42e739a8568b405cf5e2c307cb10a6ffa832366"
+ },
+ "note": "Nothing outside this directory was written. Review, then promote the bundle with 'p2_45_rerun_on_c01.py promote'; copy D13 values into the decision record by hand."
+}

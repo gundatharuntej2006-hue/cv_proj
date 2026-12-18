@@ -1,0 +1,43 @@
+{
+ "decision_id": "D11",
+ "c01_sha256": "66506f59892299bc608221002ed7a67a8465a89d4316de3c8e8d03f15b3d7fbf",
+ "embedding": "radino_tbx11k_full_clahe0_c04_v1.npz (full image, CLAHE off per D08/D09)",
+ "train_rows": 5940,
+ "development_rows": 642,
+ "development_tb": 60,
+ "imbalance": "weighted_sampler (D10)",
+ "seeds": [
+  17,
+  29,
+  43,
+  61,
+  79
+ ],
+ "heads": {
+  "binary": {
+   "sens_at_spec_0.70": 1.0,
+   "sens_ci95": [
+    0.9398,
+    1.0
+   ],
+   "auc": 0.996,
+   "auc_seed_sd": 0.0004,
+   "sens_at_spec_0.90": 1.0,
+   "sens_at_spec_0.95": 0.9833
+  },
+  "three_class": {
+   "sens_at_spec_0.70": 1.0,
+   "sens_ci95": [
+    0.9398,
+    1.0
+   ],
+   "auc": 0.9964,
+   "auc_seed_sd": 0.0001,
+   "sens_at_spec_0.90": 0.9833,
+   "sens_at_spec_0.95": 0.9833
+  }
+ },
+ "preregistered_result": "tie: both heads reach sensitivity 1.000 at 70% specificity",
+ "tool_tie_break": "p2_cls.selection uses ROC-AUC to break ties and would pick three_class (0.9964 vs 0.9960, within the binary seed spread); the D11 criterion does not name a tie-break",
+ "produced_by": "scripts/p2_07_train_heads.py (both heads) and p2_cls.selection.candidate_table; development scores kept private (they carry image IDs)"
+}

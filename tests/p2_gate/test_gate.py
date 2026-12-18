@@ -132,7 +132,7 @@ def test_an_abstaining_threshold_flags_nothing_rather_than_everything(monkeypatc
     """The conformal threshold does not exist below 1/alpha - 1 calibration images. A gate
     that cannot calibrate must not reject every case — see docs/p2_ood_gate_finding.md."""
     bank, _thr = gate_api._bundle()
-    monkeypatch.setitem(gate_api._CACHE, str(gate_api.BUNDLE_DIR), (bank, None))
+    monkeypatch.setitem(gate_api._CACHE, (str(gate_api.BUNDLE_DIR), ()), (bank, None))
     far = np.ones((1, bank.bank.shape[1]), np.float32)     # deliberately far from the bank
     far /= np.linalg.norm(far)
     r = gate_api.gate(noisy(seed=12), embedding=far)

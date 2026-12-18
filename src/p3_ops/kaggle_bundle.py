@@ -2,13 +2,15 @@
 
     python -m p3_ops.kaggle_bundle            # -> artifacts/p3/kaggle/p3_code_bundle.zip
 
-Contains code only: src/p3_det, src/p3_ops, src/p3_xai, notebooks/p3 (*.py, *.ipynb), requirements/p3.txt.
+Contains code only: src/p3_det, src/p3_ops, src/p3_xai, src/tbcore (seeding identical to a full checkout),
+notebooks/p3 (*.py, *.ipynb), requirements/p3.txt, the pinned requirements/p3-kaggle-lock.txt and the Kaggle plan.
 No images, checkpoints, credentials or third_party. Includes D08/D09 and P3
 decision snapshots so training cannot silently switch to missing preprocessing.
 The hash manifest identifies the exact local sources, including uncommitted fixes.
 """
 from __future__ import annotations
 
+import argparse
 import sys
 import hashlib
 import json
@@ -21,8 +23,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 OUT = REPO / "artifacts" / "p3" / "kaggle" / "p3_code_bundle.zip"
 INCLUDE = [("src/p3_det", "*.py"), ("src/p3_det", "*.yaml"), ("src/p3_ops", "*.py"), ("src/p3_xai", "*.py"),
-           ("notebooks/p3", "*.py"), ("notebooks/p3", "*.ipynb")]
-FILES = ["requirements/p3.txt", "decisions/p2_clahe.json", "decisions/p2_crop_margin.json"]
+           ("src/tbcore", "*.py"), ("notebooks/p3", "*.py"), ("notebooks/p3", "*.ipynb")]
+FILES = ["requirements/p3.txt", "requirements/p3-kaggle-lock.txt", "src/p3_det/configs/kaggle_plan.json",
+         "decisions/p2_clahe.json", "decisions/p2_crop_margin.json"]
 ALLOWED_SUFFIXES = {".py", ".yaml", ".ipynb", ".txt", ".json"}
 
 
@@ -75,13 +78,19 @@ def verify(repo: Path) -> dict:
     paths = {p.relative_to(repo).as_posix(): p for p in bundle_files(repo) if p.is_file()}
     if not isinstance(expected, dict) or paths.keys() != expected.keys():
         raise ValueError("P3 code snapshot files differ from the manifest")
+    # src/ is on sys.path, so any unlisted file there (a stray module, .pth or package) could change the run.
+    extra = [p for p in (repo / "src").rglob("*")
+             if p.is_file() and "__pycache__" not in p.parts and p.relative_to(repo).as_posix() not in expected]
+    if extra:
+        raise ValueError(f"P3 code snapshot has {len(extra)} unlisted file(s) under src/")
     for name, path in paths.items():
         if hashlib.sha256(path.read_bytes()).hexdigest() != expected[name]:
             raise ValueError(f"P3 code snapshot hash mismatch: {name}")
     return manifest
 
 
-def main() -> int:
+def main(argv=None) -> int:
+    argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter).parse_args(argv)
     p = build()
     n = len(zipfile.ZipFile(p).namelist())
     print(f"wrote {p} ({n} files, {p.stat().st_size / 1e6:.2f} MB). Upload it as a PRIVATE Kaggle dataset.")

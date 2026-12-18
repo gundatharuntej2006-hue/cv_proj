@@ -17,12 +17,13 @@
    "verified_on": "2026-09-29"
   },
   "efficientnet_b3": {
-   "source": "timm",
-   "licence": "Apache-2.0 (library); confirm the pretrained tag's own licence when the baseline is trained in P2-12",
-   "use": "ImageNet-pretrained baseline"
+   "source": "timm 1.0.30, tag timm/efficientnet_b3.ra2_in1k (Hugging Face Hub)",
+   "licence": "Apache-2.0 (timm pretrained_cfg license field for this tag; library also Apache-2.0)",
+   "use": "ImageNet-pretrained baseline (D12), trained on Kaggle",
+   "verified_on": "2026-12-14"
   },
   "ood_sources": {
-   "status": "lateral_cxr and non_medical OBTAINED with verified licences. other_body_part awaits a Redivis API token. C03 is built and frozen once the third type lands. SEPARATELY: the gate that will consume C03 has a serious problem - see docs/p2_ood_gate_finding.md.",
+   "status": "Two OOD pools are obtained with verified licences and used by D13: lateral_cxr (CheXpert Plus, 500, Stanford Research Use Agreement) and non_medical (Wikimedia Commons, 246, per-image CC0/PD/CC BY/CC BY-SA). other_body_part was never obtained, so the gate is checked against two OOD types, not three.",
    "requirement": "P2-10 needs >= 200 images per ood_type in ood_eval: lateral_cxr, other_body_part, non_medical.",
    "candidates": {
     "chexpert": {
@@ -112,6 +113,13 @@
    "governing": "conservative reading: treat as CC BY-NC-SA 2.0 until resolved",
    "implication": "NonCommercial ok for academic use; ShareAlike affects reuse of derived images in figures. D05 (P1) should cite both and note the conflict.",
    "action": "handed to P1 in Downloads/P2_handoff_for_C01/README_handoff.md"
+  },
+  "lung_segmentation": {
+   "model": "TorchXRayVision PSPNet lung segmentation (used by the served classifier to mask regions to the lungs, src/p2_cls/pipeline_v2.py; not used by the detector, D24)",
+   "licence": "Apache-2.0: maintainer's written answer on TorchXRayVision issue #205 and the ChestX-Det-Dataset LICENSE, as recorded by P1 in D05 (weights SHA-256 019b167e...)",
+   "attribution": "cite TorchXRayVision (Cohen et al.) and ChestX-Det (Lian et al.)",
+   "open_point": "which data trained the checkpoint is unconfirmed (D05); reported as a limitation",
+   "status": "Team decision, all four members: keep the PSPNet masks (option A); not replaced"
   }
  },
  "evidence": [
@@ -121,10 +129,10 @@
  "data_used": [
   "none"
  ],
- "reviewed_by": "",
+ "reviewed_by": "p3",
  "guide_ack": false,
- "locked": false,
- "locked_at": null,
- "git_sha": null,
- "note": "Locked once Person 4 reviews it and the OOD sources clear (W5). OOD register added 2026-10-06: tooling done, no source cleared yet. RAD-DINO is MIT-licensed, verified from the model card and the LICENSE file in the model repository, so there is no academic-use restriction on the backbone. The system is still presented as decision support only, for clinical reasons rather than licence reasons."
+ "locked": true,
+ "locked_at": "2026-12-15",
+ "git_sha": "e0c876598ed767e77fc7743e3540f7412a5274b7",
+ "note": "OOD register added 2026-10-06: tooling done, no source cleared yet. RAD-DINO is MIT-licensed, verified from the model card and the LICENSE file in the model repository, so there is no academic-use restriction on the backbone. The system is still presented as decision support only, for clinical reasons rather than licence reasons. PSPNet lung masks: Apache-2.0 per D05, kept by team decision; the unconfirmed training data is a limitation (value.lung_segmentation)."
 }

@@ -1,7 +1,10 @@
 """P3-04: FAKE P1 data (C01, C04, C05, C06) for tests and the viz check, until P1's mocks exist.
 
 Writes a tiny tree with the README 4.2 layouts under a root you choose (never under mock/, which
-holds each producer's own mocks). Images are synthetic: dark lung fields on a lighter background
+holds each producer's own mocks). The CLAHE-on images follow P1's layout: a separate store under
+``data/processed/v1-clahe/`` with its own manifest, and no CLAHE columns in C04. Only P1's handoff
+extract (``p1_data.handoff``; here ``add_clahe_columns`` and ``make_fake_release``) adds the
+``path_img512_clahe`` and ``sha256_img512_clahe`` columns the detector reads. Images are synthetic: dark lung fields on a lighter background
 with bright lesion patches, so drawn boxes can be eyeballed. Ids look like TBX11K ids but are
 generated; nothing here is real data.
 """
@@ -54,7 +57,7 @@ def make_fake_p1_tree(root: str | Path, n_per_split: int = 12, seed: int = 0, *,
 
     root = Path(root)
     r = np.random.default_rng(seed)
-    c01, manifest, roi = [], [], []
+    c01, manifest, clahe_manifest, roi = [], [], [], []
     coco = {(s, m): {"images": [], "annotations": [], "categories": [{"id": 1, "name": "tb_lesion"}]}
             for s in SPLITS for m in MARGINS}
     full = ({s: {"images": [], "annotations": [], "categories": [{"id": 1, "name": "tb_lesion"}]}
@@ -88,7 +91,7 @@ def make_fake_p1_tree(root: str | Path, n_per_split: int = 12, seed: int = 0, *,
                                                "area": (x1 - x0) * (y1 - y0), "iscrowd": 0,
                                                "tb_subtype": "active"})
             rel = f"data/processed/v1/tbx11k/img512/{iid}.png"
-            rel_c = f"data/processed/v1/tbx11k/img512_clahe/{iid}.png"
+            rel_c = f"data/processed/v1-clahe/tbx11k/img512/{iid}.png"
             for rp, a in ((rel, img), (rel_c, np.clip((img.astype(np.float32) - 128) * 1.3 + 128, 0, 255))):
                 (root / rp).parent.mkdir(parents=True, exist_ok=True)
                 Image.fromarray(a.astype(np.uint8)).save(root / rp)
@@ -99,9 +102,11 @@ def make_fake_p1_tree(root: str | Path, n_per_split: int = 12, seed: int = 0, *,
                         "tb_label": -1 if withheld else int(tb), "active_tb_label": "",
                         "has_boxes": str(bool(lesions)), "n_boxes": len(lesions), "dup_of": "",
                         "split_version": "v1", "seed": 20260921})
-            manifest.append({"image_id": iid, "dataset": "tbx11k", "path_img512": rel, "path_img512_clahe": rel_c,
-                             "orig_h": 512, "orig_w": 512, "src_format": "png", "decode_status": "ok",
-                             "error_msg": None, "phi_tags_removed": 0, "sha256_img512": "0" * 64})
+            row = {"image_id": iid, "dataset": "tbx11k", "split": split, "path_img512": rel,
+                   "orig_h": 512, "orig_w": 512, "src_format": "png", "decode_status": "ok",
+                   "error_msg": None, "phi_tags_removed": 0, "sha256_img512": "0" * 64, "store_version": "v1"}
+            manifest.append(row)
+            clahe_manifest.append({**row, "path_img512": rel_c, "store_version": "v1-clahe"})
             fallback = i % 11 == 10
             for m in MARGINS:
                 crop = (0, 0, 512, 512) if fallback else _crop(lung, m)
@@ -135,6 +140,7 @@ def make_fake_p1_tree(root: str | Path, n_per_split: int = 12, seed: int = 0, *,
         w.writeheader()
         w.writerows(c01)
     pq.write_table(pa.Table.from_pylist(manifest), root / "data/processed/v1/manifest.parquet")
+    pq.write_table(pa.Table.from_pylist(clahe_manifest), root / "data/processed/v1-clahe/manifest.parquet")
     pq.write_table(pa.Table.from_pylist(roi), root / "data/processed/v1/lung_roi.parquet")
     (root / "data/boxes/v1").mkdir(parents=True, exist_ok=True)
     for (split, m), doc in coco.items():
@@ -142,3 +148,88 @@ def make_fake_p1_tree(root: str | Path, n_per_split: int = 12, seed: int = 0, *,
     for split, doc in full.items():
         (root / f"data/boxes/v1/coco_{split}_full.json").write_text(json.dumps(doc))
     return root
+
+
+def add_clahe_columns(root: str | Path, *, hashes: bool = False) -> Path:
+    """Join the CLAHE store into C04 as ``path_img512_clahe``/``sha256_img512_clahe``, as P1's handoff
+    extract does. With ``hashes``, both stores' ``sha256_img512`` become the real file hashes first."""
+    import hashlib
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    root = Path(root)
+    paths = {name: root / f"data/processed/{name}/manifest.parquet" for name in ("v1", "v1-clahe")}
+    stores = {name: pq.read_table(path).to_pylist() for name, path in paths.items()}
+    if hashes:
+        for name, rows in stores.items():
+            for row in rows:
+                row["sha256_img512"] = hashlib.sha256((root / row["path_img512"]).read_bytes()).hexdigest()
+            pq.write_table(pa.Table.from_pylist(rows), paths[name])
+    clahe = {row["image_id"]: row for row in stores["v1-clahe"]}
+    for row in stores["v1"]:
+        row["path_img512_clahe"] = clahe[row["image_id"]]["path_img512"]
+        row["sha256_img512_clahe"] = clahe[row["image_id"]]["sha256_img512"]
+    pq.write_table(pa.Table.from_pylist(stores["v1"]), paths["v1"])
+    return root
+
+
+def write_release_index(root: str | Path, keys: dict[str, str], extra: dict | None = None) -> Path:
+    """Write a ``tbx11k_release_v1`` index for ``{key: path under root}`` at data/releases/tbx11k.json."""
+    import hashlib
+
+    root = Path(root)
+    files = {key: {"path": rel, "sha256": hashlib.sha256((root / rel).read_bytes()).hexdigest(),
+                   **(extra or {}).get(key, {})} for key, rel in keys.items()}
+    index = root / "data/releases/tbx11k.json"
+    index.parent.mkdir(parents=True, exist_ok=True)
+    index.write_text(json.dumps({"format": "tbx11k_release_v1", "files": files}, indent=1))
+    return index
+
+
+def make_fake_release(root: str | Path, n_per_split: int = 12, seed: int = 0) -> Path:
+    """FAKE private Kaggle extract: train/development only, real per-image hashes, and a release index.
+
+    Returns the index path. Rows, images and box files of every other split are removed, as P1's
+    extract for Kaggle must do.
+    """
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from .extract_gate import OPEN_IDS_SPLITS, pixel_digest
+
+    root = make_fake_p1_tree(root, n_per_split, seed, full_annotations=True)
+    c01_path = root / "data/splits/tbx11k_splits_v1.csv"
+    with open(c01_path, newline="") as f:
+        rows = list(csv.DictReader(f))
+    keep = [row for row in rows if row["split"] in OPEN_IDS_SPLITS]
+    allowed = {row["image_id"] for row in keep}
+    with open(c01_path, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=_C01_FIELDS)
+        w.writeheader()
+        w.writerows(keep)
+    for name in ("v1", "v1-clahe"):
+        manifest_path = root / f"data/processed/{name}/manifest.parquet"
+        manifest = []
+        for row in pq.read_table(manifest_path).to_pylist():
+            if row["image_id"] in allowed:
+                manifest.append(row)
+            else:
+                (root / row["path_img512"]).unlink()
+        pq.write_table(pa.Table.from_pylist(manifest), manifest_path)
+    add_clahe_columns(root, hashes=True)
+    manifest = pq.read_table(root / "data/processed/v1/manifest.parquet").to_pylist()
+    roi_path = root / "data/processed/v1/lung_roi.parquet"
+    roi = [row for row in pq.read_table(roi_path).to_pylist() if row["image_id"] in allowed]
+    pq.write_table(pa.Table.from_pylist(roi), roi_path)
+    for path in (root / "data/boxes/v1").glob("coco_*.json"):
+        if path.name.split("_")[1] not in OPEN_IDS_SPLITS:
+            path.unlink()
+    keys = {"c01": "data/splits/tbx11k_splits_v1.csv", "c04": "data/processed/v1/manifest.parquet",
+            "c04.clahe": "data/processed/v1-clahe/manifest.parquet", "c05": "data/processed/v1/lung_roi.parquet"}
+    for split in OPEN_IDS_SPLITS:
+        keys[f"c06.{split}.full"] = f"data/boxes/v1/coco_{split}_full.json"
+        for m in MARGINS:
+            keys[f"c06.{split}.m{m:.2f}"] = f"data/boxes/v1/coco_{split}_m{m:.2f}.json"
+    digest = pixel_digest({row["image_id"]: root / row["path_img512"] for row in manifest})
+    return write_release_index(root, keys, {"c04": {"pixel_digest": {"value": digest}}})

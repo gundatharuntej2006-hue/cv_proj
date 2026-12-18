@@ -138,52 +138,159 @@ Symptoms: "Session stopped", "Kernel died", a quota or time limit, or a frozen t
    `os.environ["TB_CKPT_SEED_DIR"] = "/kaggle/input/<that-output>/checkpoints/<run>"` before `store.pull()`.
 6. A half-written checkpoint is skipped automatically: you'll see the warning `skipping unreadable checkpoint`, and the previous epoch is used instead.
 
-## 7. Done with a run
-For the D-FINE notebook, use the no-Drive workflow below once all four
-team members agree to the R-7 Kaggle amendment v2. Version 2 explicitly
-covers temporary private output storage and read-only reattachment for the
-same approved run. The Drive instructions in this runbook apply to the
-separate synthetic recovery exercise or a separately approved setup.
+## 7. P3-06 D-FINE training on three Kaggle accounts (Parts A, B, C)
 
-- Review P1's exact file list and each SHA-256 before upload. The private dataset
-  uses only the approved C01 v1 training/development extract, corresponding
-  C04 and original C06 files, and any approved arm-specific inputs. Set the
-  recorded R-7 approval reference, P1's release-index path under
-  `DATA_ROOT` and its exact SHA-256.
-- Keep the dataset and notebook private on Atul's account, with access
-  limited to Atul. The scope is the approved D24 study and final 512/640
-  runs. Use the data for non-commercial work under the proposed TBX11K
-  licence terms pending TA-17. Calibration and sealed-split files are
-  outside this training scope.
-- Save the private notebook output and download the unchanged run folder
-  from `/kaggle/working/p3-evidence/` to Atul's laptop outside OneDrive.
-  Verify the printed SHA-256 of `handoff_sha256.json` and the listed file
-  hashes. The folder includes the checkpoints, per-image development
-  artifacts, logs, provenance, pause/resume history and peak GPU memory.
-- Start each planned resume in a fresh private session of the same approved
-  run. Mount the prior private output read-only and supply the
-  printed manifest SHA-256. Resume with the original code and configuration.
-  A session interrupted before it saves its private output may lose progress
-  since the previous saved session.
-- Atul shares aggregate development metrics, training/evaluation logs,
-  configs, code commit, run names, pause/resume details, checkpoint hashes,
-  GPU time and peak memory with P3. Atul sends development detections to
-  P3 privately and keeps them out of the public repo. Checkpoints stay in
-  the authorised locations. Record the chosen checkpoint's SHA-256 in D17.
-- Within 14 days of the last approved run, Atul deletes the Kaggle dataset,
-  the notebooks with all saved versions, and all notebook outputs. Atul
-  confirms all three deletions in the team chat.
+For the D-FINE notebook (`notebooks/p3/p3_06_train_dfine.ipynb`), use this
+no-Drive workflow once the R-7 amendment that covers three accounts is
+recorded. The Drive instructions in sections 0.2–6 apply only to the separate
+synthetic recovery exercise or a separately approved setup.
+
+### 7.1 Accounts and roles
+- Three Kaggle accounts, **one person per account**, each running only its own
+  part. Kaggle's terms allow one account per person; nobody operates another
+  person's account.
+- **Every session of a run stays on the same account.** A private output cannot
+  be attached on another account, and the trainer refuses a resume whose part
+  label differs from the run's earlier sessions.
+- The part label (A, B or C) is recorded in every session. No person names go
+  into the notebook, plan or run outputs.
+
+### 7.2 Gates before Stage 1, in order
+1. D21 locked with `guide_ack`, **inside the code snapshot** (the trainer refuses
+   study arms without it).
+2. The team's recorded list of eligible arms, written into
+   `src/p3_det/configs/kaggle_plan.json` as `stage1_variant` (`all_arms`,
+   `no_crop_arms` or `baseline_only`). The notebook refuses while it is null.
+3. The R-7 amendment for three accounts, including how the C01 extract is shared.
+4. P1's v1 inputs: the C01 v1 train/development extract with its release index;
+   the CLAHE store (clip 2.0, 8 × 8 grid, `path_img512_clahe` **and a per-image
+   `sha256_img512_clahe`**) for any CLAHE-on arm; for crop arms also C05, cropped
+   C06, TA-17, TA-18/D03 and an agreed margin.
+5. Confirmation that every arm runs on C01 v1 (the trainer refuses any other
+   split version or split).
+6. The baseline replicate declared before training (it is in the plan, which
+   travels in the code bundle and is hashed into every run). It is descriptive
+   run-to-run noise evidence only; `compare_preprocessing --baseline-replicate`
+   reports it beside the rule and never changes the choice. Using it in the rule
+   needs P4 and team approval before any arm result is seen.
+7. **Open team decision: the learning-rate schedule.** D-FINE's MultiStepLR
+   milestone (500) is stepped once per epoch, as upstream D-FINE does, so over
+   75 epochs the LR never decays; and lr 4e-4 was not rescaled from batch 64 to
+   16. The code follows the recorded config unchanged. Changing either changes
+   `schedule_hash` for all six runs and needs team approval before Stage 1.
+
+### 7.3 Assignment (from the bundled plan)
+| Stage | Part A | Part B | Part C |
+|---|---|---|---|
+| 1, all four arms | baseline (full, CLAHE off), then lung 0.10 CLAHE on | full, CLAHE on | lung 0.10 CLAHE off, then baseline replicate |
+| 1, no crop arms | baseline | full, CLAHE on | baseline replicate |
+| 1, baseline only | baseline | — | baseline replicate (optional) |
+| 2, finals | spare / rerun | 640 final | 512 final |
+
+Between the stages, locally: build the resampling CSV from the baseline, run
+`compare_preprocessing` (it refuses runs whose GPU, torch/CUDA, cuDNN, D-FINE
+commit, pinned package versions, lock list, seeding or code bundle differ, unless a
+recorded `--environment-override` reason is given. Pinned packages are read from each
+session's recorded `pip freeze` lines: the packages of the lock file that session ran
+with (recorded as `lock_packages`; both runs' lists must be identical) plus
+torch/torchvision/numpy. Other `pip freeze` differences are listed in the report
+without refusing. A session whose `pip freeze` failed, or that recorded no lock list,
+is never comparable. The COCO init-weights and deps-manifest SHA-256 are compared
+too) and `profile_preprocessing`; the team
+locks D24; D16/D17 are re-registered (see `docs/p3_d16_d17_proposed_revision.md`);
+rebuild the code bundle so it carries the locked D24. A Stage 2 spare rerun on
+Part A uses `RERUN_OF = ('B', 1)` (or `('C', 1)`) and starts from scratch, in its
+own run folder (`..._rerun-of-B1`), recorded as `rerun_of` in the run metadata.
+
+### 7.4 What each account uploads (all private, byte-identical)
+- **The code bundle** `p3_code_bundle.zip` (`python -m p3_ops.kaggle_bundle`). It
+  contains `src/tbcore`, so seeding is the same as in a full checkout, and the
+  pinned `requirements/p3-kaggle-lock.txt`. The notebook uses only this bundle (no
+  git clone) and checks `CODE_BUNDLE_MANIFEST_SHA256`. Kaggle unpacks an uploaded
+  `.zip`, but the notebook needs `p3_code_bundle.zip` to stay a zip, so the dataset
+  is uploaded as that zip inside an outer zip (the package builder writes it as
+  `code/upload/p3_code_bundle_upload.zip`). Upload the deps folder and the extract
+  the same way, as one zip of the folder, so that their sub-folders survive and the
+  per-dataset file cap is not hit.
+- **The deps dataset**, built locally once and uploaded unchanged by each account:
+  `python -m p3_ops.kaggle_deps build --python-version <Kaggle Python, e.g. 3.11>`
+  (first print `python --version` in a CPU Kaggle session). It downloads the
+  pinned wheels for that Python and Linux, packs the pinned D-FINE commit as a
+  git bundle and the COCO weights, and prints the manifest SHA-256 for
+  `DEPS_MANIFEST_SHA256`. Torch, torchvision and CUDA come from the Kaggle image
+  and are never reinstalled. Internet can stay **off** during training.
+- **P1's train/development extract**, unchanged (`python -m p1_data.handoff`,
+  `docs/p1_c01_v1_build.md` section 7; it prints the detector index SHA for
+  `P1_RELEASE_INDEX_SHA256` and the `extract_sha256.json` SHA that all three uploads
+  must share). Before uploading, and on any downloaded or attached copy, run
+  `python -m p1_data.handoff verify <folder>`: it re-hashes every file against
+  `extract_sha256.json` and prints only counts (match, missing, changed, not listed)
+  and the `extract_sha256.json` SHA-256; it exits 1 on any difference and refuses a
+  folder holding a symlink or junction. The trainer's data gate runs at the start of every session: the
+  release index must match `P1_RELEASE_INDEX_SHA256`; C01 must hold only v1 train/development rows;
+  C04, C05 and every C06 file must list only those IDs; the image folders must
+  hold exactly the files C04 lists, each matching its C04 SHA-256; the CLAHE store
+  (`c04.clahe`) must list the same images and agree with the C04 CLAHE columns; no
+  file anywhere in the extract may be missing from the index (apart from its declared
+  `other_files`: P1 index, NOTICE, C01 report, hash manifest); no symlink or junction
+  may appear anywhere in it; and the C04 pixel digest
+  must equal the 64-hex value on the index's `c04`. It prints
+  counts and the C04 pixel digest only, never image IDs. All three parts must
+  print the same pixel digest. Sealed splits, calibration rows, pair CSVs and
+  the mapping are never uploaded.
+
+### 7.5 Each session
+1. Session options: **GPU T4** (one GPU is used even on "T4 x2"; the notebook sets
+   `CUDA_VISIBLE_DEVICES=0`, training is one process). Pin the notebook to its
+   original environment after the first run and use the same Kaggle image on
+   all three accounts; every session records its `pip freeze` lines and lock list,
+   and the pinned packages are compared later (section 7.3).
+2. Attach the code bundle, the deps dataset and the extract. Set `PART`,
+   `STAGE` and `RUN_NUMBER`, and the four shared values posted for the stage
+   (`CODE_BUNDLE_MANIFEST_SHA256`, `DEPS_MANIFEST_SHA256`, `P1_RELEASE_INDEX_SHA256`,
+   `R7_APPROVAL_REF`).
+   Leave `GPU_OVERRIDE = None`: the trainer refuses anything but one Tesla T4
+   unless a reason is given, and records it.
+3. **Save Version → Save & Run All.** Each run is planned to fit one session
+   (512 about 6.4 h, 640 about 7.9 h, from synthetic T4 timing: time the first
+   real epochs). The trainer freezes checkpoints and evidence into
+   `/kaggle/working/p3-checkpoints/<run>/handoff_eNNNN` after every epoch and stops
+   cleanly before `SESSION_BUDGET_HOURS` (default 11 h of the 12 h limit), counted
+   from the notebook's start, so setup and the data gate are inside the budget.
+4. Download `/kaggle/working/p3-evidence/<run>/` unchanged and verify the printed
+   SHA-256 of `handoff_sha256.json` (the package's `tools/verify_download.py <run folder>
+   <printed SHA-256>` prints `OK`).
+
+### 7.6 Resume (failure guard only)
+A resumed run is flagged in its evidence (`resumed`, `sessions`, `stop_reasons`)
+and in the compare and select_size reports, because a resume is not bit-identical
+to an unbroken run. To resume on the **same account**: attach the stopped
+session's output, set `RESUME_RUN_DIR` to its `p3-evidence/<run>` folder and
+`RESUME_MANIFEST_SHA256` to the printed handoff SHA. If the session died before
+publishing, use the folder and SHA of the last `checkpoint handoff` line in its log
+(`p3-checkpoints/<run>/handoff_eNNNN`), if Kaggle saved that output. Each of these
+folders is frozen before its SHA is printed (a copy of the checkpoints, logs and
+evidence), and older `handoff_e*` folders are deleted only after the new folder's
+SHA is printed. So a kill at any point, even during the next checkpoint save, the
+next handoff or that deletion, leaves the folder of the last printed SHA intact
+(an older folder may be partly deleted: do not use it). Keep the same
+code bundle, deps dataset and extract. A planned split (for example a 640 run
+that does not fit) uses `STOP_AFTER_EPOCHS = 60`, then `None`.
+
+### 7.7 Retention
+Each account owner keeps the downloaded run folders outside synced folders, shares
+only the evidence R-7 lists with P3, sends development detections privately and
+keeps them out of the public repository, and records the chosen checkpoint's
+SHA-256 in D17. Within 14 days of the last approved run, each account owner
+deletes their datasets, notebooks with all saved versions and all outputs, and
+confirms the three deletions in the team chat.
 
 ## 8. GPU quota and limits (check the live numbers on Kaggle)
 - **Weekly GPU quota:** Kaggle gives a fixed number of GPU hours per week, historically around **30 h/week**. Your remaining hours are shown in the notebook's session panel and on your profile (*Settings / Quotas*). The counter resets once a week; hover it to see when.
 - **Session limit:** Kaggle lists **12 hours** per CPU or GPU notebook session. This is separate from the account's weekly GPU quota. [Kaggle Notebook technical specifications](https://www.kaggle.com/docs/notebooks#technical-specifications)
-- **P3 training plan:** Atul agreed to launch both sizes and reports a
-  30 h weekly quota, resetting Saturdays at 05:30 IST. Schedule after the
-  verified C01 v1 extract, D21/D24 approvals and agreed R-7 amendment.
-  If private output reattachment is approved, set `STOP_AFTER_EPOCHS = 60`
-  in the first session and verify the saved output and checkpoint hashes.
-  In the fresh session use the same run config and set
-  `STOP_AFTER_EPOCHS = None` to finish the configured 75 epochs.
+- **P3 training plan:** six runs at most (four 512 study arms plus the replicate in Stage 1, two finals in
+  Stage 2), spread over three accounts as in section 7.3. Each run fits one 12 h session; check each
+  account's weekly quota and its reset time on the quota page before scheduling.
 - **Idle interactive sessions** are stopped after a period of inactivity. Use *Save & Run All* for anything long.
 - Time with the accelerator switched on counts against the quota **even when idle**. Turn the GPU off (or stop the session) when you're just reading or editing.
 - `/kaggle/working` holds about 20 GB of output; `/kaggle/temp` is not saved.
@@ -200,6 +307,9 @@ separate synthetic recovery exercise or a separately approved setup.
 | `rclone sync failed: ... quota` | Drive is full: delete old runs in `tb_checkpoints/` |
 | `checkpoint seed X != requested seed Y` | You changed the seed of an existing run. Use the original seed or a new run name |
 | `CUDA out of memory` | Lower the batch size (see `docs/p3_dfine_feasibility.md` for the T4 limits) |
+| `Attach exactly one P3 code bundle (found 0)` | Kaggle unpacked the inner zip: upload the wrapped `p3_code_bundle_upload.zip` (7.4). `found 2`: remove the old bundle input |
+| `Set <NAME> to the approved value for this stage` | A shared value in the first cell is empty or not 64 hex characters (7.5.2) |
+| `... already exists: start a fresh session` | The setup cell ran twice in one session: Restart the session, then Save & Run All |
 | Clone asks for a password | Private repo without a `GITHUB_TOKEN` secret (0.3) |
 
 ---
@@ -225,7 +335,7 @@ so the `RCLONE_CONF` secret exists.
    in Cell 1. Run **Cells 1-3**, then **Cell 6** to resume from Drive. Cell 6
    uses a fresh local checkpoint folder to verify Drive recovery. Run **Cell 7**
    to collect the results.
-6. Copy everything Cell 7 prints (the table and the `KILLTEST_RESULT` lines) and paste it back to Claude Code,
+6. Copy everything Cell 7 prints (the table and the `KILLTEST_RESULT` lines) and send it to the P3 owner,
    or log it yourself: save it to a file and run
    `python -m p3_ops.kill_test_log --paste <file>` (shows the rows), then the same command with `--write`
    (appends them to the table below). Only a Part B row from Kaggle is written as a "Kaggle" row; Part A is a

@@ -108,11 +108,13 @@ def test_fitted_decisions_require_separate_review_and_lock():
                         "logit_tb": [-2.0, -1.0, 1.0, 2.0], "y": [0, 0, 1, 1]})
     temperature, d22 = fit_temperature_on_dev(dev)
     assert d22["locked"] is False and d22["locked_at"] is None
+    assert d22["reviewed_by"] is None and d22["guide_ack"] is False
 
-    cal = pd.DataFrame({"logit_tb": np.linspace(-2, 2, 20),
+    cal = pd.DataFrame({"split": ["calibration"] * 20, "logit_tb": np.linspace(-2, 2, 20),
                         "y": [1] * 10 + [0] * 10})
     _, _, d23 = fit_thresholds_on_calibration(cal, temperature)
     assert d23["locked"] is False and d23["locked_at"] is None
+    assert d23["reviewed_by"] is None and d23["guide_ack"] is False
 
 
 def test_three_binary_probabilities_remain_binary():

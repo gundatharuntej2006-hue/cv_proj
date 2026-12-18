@@ -19,7 +19,7 @@ class InputBlock(BaseModel):
 class GateBlock(BaseModel):
     quality_pass: bool = True
     quality_reasons: List[str] = Field(default_factory=list)
-    ood_score: float = 0.0
+    ood_score: Optional[float] = 0.0   # None when quality failed and the image was not scored
     ood_threshold: float = 0.241
     gate_pass: bool = True
     view: Optional[str] = None

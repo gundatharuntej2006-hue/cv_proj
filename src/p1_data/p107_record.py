@@ -138,19 +138,19 @@ def apply_to_ledgers(ledgers: dict[str, pd.DataFrame], records: pd.DataFrame, *,
     for name, ledger in ledgers.items():
         for candidate in ledger.candidate_id.astype(str):
             if candidate in owner:
-                raise RecordRejected(f"candidate {candidate} is in more than one ledger")
+                raise RecordRejected("a candidate is in more than one ledger")
             owner[candidate] = name
     updated = {name: ledger.copy() for name, ledger in ledgers.items()}
     problems = []
     for r in records.itertuples(index=False):
         name = owner.get(r.candidate_id)
         if name is None:
-            problems.append(f"{r.neutral_label}: candidate {r.candidate_id} is in no ledger")
+            problems.append(f"{r.neutral_label}: its candidate is in no ledger")
             continue
         ledger = updated[name]
         at = ledger.index[ledger.candidate_id.astype(str).eq(r.candidate_id)][0]
         if str(ledger.at[at, "duplicate_verdict"]) != PENDING:
-            problems.append(f"{r.candidate_id}: already recorded as {ledger.at[at, 'duplicate_verdict']}; "
+            problems.append(f"{r.neutral_label}: already recorded as {ledger.at[at, 'duplicate_verdict']}; "
                             "recorded verdicts are never overwritten")
             continue
         detail = (f"{batch} {r.neutral_label}: reviewer {r.reviewer_verdict} ({r.reviewer_reasons}); "

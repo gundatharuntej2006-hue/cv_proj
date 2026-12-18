@@ -53,15 +53,25 @@ class GateResult:
     ood_abstained: bool = field(default=False)
 
 
-def _bundle(bundle_dir=None):
-    """(OodBank, threshold) from the bundle, or None when there is no bundle on disk."""
+def _bundle(bundle_dir=None, sha256=None):
+    """(OodBank, threshold) from the bundle, or None when there is no bundle on disk.
+
+    `sha256` maps file names ("bundle.json", "bank.npz") to their expected SHA-256. When given,
+    the files must exist and match, or this raises ValueError instead of falling back to the stub.
+    """
     if os.environ.get("TB_P2_GATE_FORCE_STUB") == "1":
         return None
     d = Path(bundle_dir or BUNDLE_DIR)
-    key = str(d)
+    key = (str(d), tuple(sorted((sha256 or {}).items())))
     if key in _CACHE:
         return _CACHE[key]
     meta_p, bank_p = d / "bundle.json", d / "bank.npz"
+    if sha256:
+        import hashlib
+        for name, want in sha256.items():
+            f = d / name
+            if not f.is_file() or hashlib.sha256(f.read_bytes()).hexdigest() != want.lower():
+                raise ValueError(f"P2 gate bundle file {name} is missing or does not match its SHA-256")
     if not (meta_p.exists() and bank_p.exists()):
         return None
     import json
@@ -132,14 +142,14 @@ def _embedder():
     return _CACHE["embedder"]
 
 
-def gate(img512, embedding=None, bundle_dir=None):
+def gate(img512, embedding=None, bundle_dir=None, sha256=None):
     """R2. img512 is a uint8 512x512 image (grayscale or 3-channel).
 
     `embedding` is an optional precomputed C07-style embedding for this image (L2-normalised,
     as `embed.Embedder.embed` returns). Pass it to avoid a second backbone forward pass;
-    omit it and the gate embeds the image itself.
+    omit it and the gate embeds the image itself. `sha256`: see `_bundle`.
     """
-    b = _bundle(bundle_dir)
+    b = _bundle(bundle_dir, sha256)
 
     if b is None:
         qp, reasons = _stub_quality(img512)

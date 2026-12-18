@@ -36,7 +36,8 @@ second token cannot be issued by accident.
 verifies → it names this seal → its `config_sha` still matches → it has not expired → the
 seal is not already in the ledger → the weights on disk still match the seal → the
 authoritative P4 gate token (`tbcore.guard`, issued by `p4_eval.gate unlock internal_test`)
-exists and is unconsumed, and it is claimed atomically (an `O_EXCL` claim file, so of two
+matches the C01 hash, the frozen exclusions hash, and the eligible denominator. The validated
+token is claimed atomically (an `O_EXCL` claim file, so of two
 concurrent attempts only one proceeds) and marked consumed. Only then is the C01 manifest
 read, once; its SHA-256 must equal the one recorded in the seal, and `score_fn` is given
 exactly those bytes, so the scored manifest is the verified one and swapping the file
@@ -44,6 +45,24 @@ afterwards has no effect. A mismatch at this point spends the token and is logge
 failed attempt. Any failure raises `SealError` and returns nothing; there is deliberately
 no mode that hands back partial scores, because a number that escaped the gate is
 indistinguishable afterwards from one that passed it.
+
+The `score` command requires `--exclusions <frozen exclusions JSON>`. Use `--split <approved
+C01 v1 CSV>` to point it at the manifest used for the seal. The scorer removes both viewer
+and duplicate exclusions before inference, requires exactly one embedding per eligible case,
+and checks that the final prediction count matches the P4 denominator before writing metrics.
+
+The same scoring pass saves `runs/p4-sealed-scores/scores_<config_sha>.csv`, one row per eligible
+image, with `image_id`, `tb_label`, `active_tb_label`, `p_tb_raw` and `p_tb_cal`. The summary
+records `per_image_scores_sha256`. The CSV is gitignored, and the scorer refuses to overwrite an
+existing export. Run from a private local checkout and keep the CSV there.
+
+To generate aggregate Tables 12.1 and 12.2, run
+`py -3 scripts/p2_14_score_sealed.py tables --seal-id primary_v1` with the completed seal ID.
+The command reads the saved summary and CSV, checks the CSV hash and cohort counts, and uses
+the sealed model ID and temperature. It writes `t12_1_classification.csv` and
+`t12_2_calibration.csv` under `runs/p4-sealed-scores/tables_<config_sha>/`. Report generation
+uses the proposed D21 analysis IDs in [P4 open proposals](p4_open_proposals.md) and needs no
+tokens, key, C01 manifest, or inference. Confirm the analysis IDs before publishing the tables.
 
 **4. Ledger.** Every successful unsealing appends a row to
 `artifacts/p2/sealed/sealed_ledger.jsonl` with the seal id, config hash, timestamp, token
@@ -125,14 +144,16 @@ behaviour: the one-shot read should not be spendable before the thing being test
 
 ## For Person 4
 
-You hold the key. The two commands you run:
+Review the seal against the published C01 digest and locked records before issuing tokens.
 
 ```
+py -3 scripts/p2_14_score_sealed.py review-seal --seal-id primary_v1 --c01-sha256 <reviewed C01 SHA-256>
 py -3 scripts/p2_14_score_sealed.py issue --seal-id primary_v1 --ttl 24 --key-file <your key>
 py -3 scripts/p2_14_score_sealed.py status
 ```
 
-Before issuing, check the seal file (`artifacts/p2/sealed/seal_primary_v1.json`) — it is
-plain JSON — and confirm the thresholds in it are the ones you fitted and that the split hash
-is C01's. Issuing a token is the moment the test read becomes possible, so it is worth the
-minute.
+The reviewer checks the C01 digest, D14 weight hash, D22 temperature, and D23 thresholds without
+opening C01 or using a token. P2 can also create the model seal without opening C01 by supplying
+`--c01-sha256` to `seal`. The gate prerequisite check and the final scoring pass still verify
+the actual manifest. Follow the [P4 sealed-run order](p4_handover_kunal.md#5-sealed-run-readiness-and-execution)
+before issuing tokens.

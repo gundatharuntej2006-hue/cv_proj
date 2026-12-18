@@ -9,7 +9,7 @@
     "Fitted temperature scaling (bounded grid optimization)"
   ],
   "value": {
-    "temperature": 1.37,
+    "temperature": 0.8231,
     "method": "platt_temperature_scaling",
     "opt_loss": "binary_cross_entropy"
   },
@@ -20,9 +20,10 @@
   "data_used": [
     "development"
   ],
-  "reviewed_by": "",
+  "reviewed_by": "p3",
   "guide_ack": false,
-  "locked": false,
-  "locked_at": null,
-  "git_sha": null
+  "locked": true,
+  "locked_at": "2026-12-15",
+  "git_sha": "91d3e9736ba15eafb9c2e33d1f373bb9537fbc52",
+  "note": "Refit with p4_stats.fit_triage on C01 v1 development scores (642 images, 60 TB) of the D10-recipe classifier radino_regional_g12_max_bin (D14, head 2a9fe30b...). T = 0.8231 lowers NLL from 0.2289 to 0.2236; 10-bin ECE falls from 0.1014 to 0.0847. The earlier logit-adjusted head reached NLL 0.1988 and ECE 0.0531 at T = 1.1719: the D10 head ranks better (AUC 0.9454 vs 0.9382) but is less well calibrated, a limitation to report. The fit depends on the D08-D13 model choices; refit if any of them changes. Re-reviewed by P3 at 91d3e97. Every development image was seen by earlier provisional P2 models (artifacts/p2/c01_v1_rerun_ws/exposure_c01.md)."
 }

@@ -221,6 +221,17 @@ make -f mk/p4.mk PYTHON=python eval-tables
 
 # 5. Launch Streamlit Clinician Dashboard
 make run-app        # or: python -m streamlit run src/p1_app/dashboard.py
+#    Without provider settings every upload fails closed ("Not analysed"). To use the real
+#    R1/R2 providers, set all four variables (paths only; weights stay out of git):
+#      TB_P2_BUNDLE_V2=<dir with the v2 regional bundle.json + head.npz>   (classifier)
+#      TB_P2_GATE_BUNDLE=<dir with the gate bundle.json + bank.npz>        (quality/OOD gate)
+#      TB_P2_GATE_BUNDLE_SHA256=<SHA-256 of that bundle.json>
+#      TB_P2_GATE_BANK_SHA256=<SHA-256 of that bank.npz>
+#    The reviewed pair (C01 v1): artifacts/p2/bundle_v2_regional (classifier, D14) and
+#    artifacts/p2/gate_c01_v1 (gate, D13; its bundle.json records the bank.npz SHA-256 and how to rebuild it).
+#    No detector is wired yet. Temperature (D22) and triage thresholds (D23) are used only once
+#    each record passes the gate's checks (locked, reviewed, real commit, evidence on disk); until
+#    then each case shows an uncalibrated score and no TB / Refer / Not TB category.
 ```
 
 ---

@@ -1,0 +1,252 @@
+{
+ "created": "2026-12-12",
+ "reference": "full_clahe0",
+ "splits_file": "D:/tb-c01v1-private/data/splits/tbx11k_splits_v1.csv",
+ "splits_sha256": "66506f59892299bc608221002ed7a67a8465a89d4316de3c8e8d03f15b3d7fbf",
+ "uncertain_label_rows_excluded": 1,
+ "n_images": 6581,
+ "n_dev": 642,
+ "n_dev_tb": 60,
+ "seeds": [
+  17,
+  29,
+  43,
+  61,
+  79
+ ],
+ "n_boot": 2000,
+ "criterion": {
+  "select_at_specificity": 0.95,
+  "report_at_specificity": 0.7,
+  "tie_break": "auc",
+  "amended": "see docs/p2_selection_criterion_issue.md"
+ },
+ "variants": [
+  {
+   "variant": "full_clahe0",
+   "auc": 0.9952,
+   "seed_sd": 0.0,
+   "sens_at_95": 0.9667,
+   "sens_at_95_ci": [
+    0.8864,
+    0.9908
+   ],
+   "sens_at_70": 1.0,
+   "threshold_at_95": 0.438529,
+   "emb_file": "radino_tbx11k_full_clahe0_c04_v1.npz",
+   "emb_sha256": "11d9aaf14c1a5cd8b041b81be59bbdf589cfbff48d4662c1bbc3b47b6f7b499e",
+   "emb_source": "c04",
+   "preproc_version": "v1",
+   "delta_auc": 0.0,
+   "ci95": [
+    0.0,
+    0.0
+   ],
+   "verdict": "reference"
+  },
+  {
+   "variant": "full_clahe1",
+   "auc": 0.9863,
+   "seed_sd": 0.0003,
+   "sens_at_95": 0.9167,
+   "sens_at_95_ci": [
+    0.8193,
+    0.9639
+   ],
+   "sens_at_70": 1.0,
+   "threshold_at_95": 0.551694,
+   "emb_file": "radino_tbx11k_full_clahe1_v1.npz",
+   "emb_sha256": "916525c7233f3ae7e36802fbf7501fc00bd3ac7e1ca1503071973ed5182d3f75",
+   "emb_source": "c04",
+   "preproc_version": "v1",
+   "delta_auc": -0.0086,
+   "ci95": [
+    -0.0176,
+    -0.0019
+   ],
+   "verdict": "worse"
+  },
+  {
+   "variant": "crop_m0.00_clahe0",
+   "auc": 0.995,
+   "seed_sd": 0.0,
+   "sens_at_95": 0.9833,
+   "sens_at_95_ci": [
+    0.9114,
+    0.9971
+   ],
+   "sens_at_70": 1.0,
+   "threshold_at_95": 0.439814,
+   "emb_file": "radino_tbx11k_crop_m0.00_clahe0_v1.npz",
+   "emb_sha256": "c2ada72d71f789e6676aed058294557bd7e42cd9b27af0bf18ab3109111f3adf",
+   "emb_source": "c04",
+   "preproc_version": "v1",
+   "delta_auc": -0.0002,
+   "ci95": [
+    -0.0029,
+    0.0017
+   ],
+   "verdict": "no difference"
+  },
+  {
+   "variant": "crop_m0.00_clahe1",
+   "auc": 0.9863,
+   "seed_sd": 0.0003,
+   "sens_at_95": 0.9333,
+   "sens_at_95_ci": [
+    0.8407,
+    0.9738
+   ],
+   "sens_at_70": 1.0,
+   "threshold_at_95": 0.55875,
+   "emb_file": "radino_tbx11k_crop_m0.00_clahe1_v1.npz",
+   "emb_sha256": "e4730599f022ee603170ac4e606216a1bffe56c65d52a76f0c00bf16ae70a2ac",
+   "emb_source": "c04",
+   "preproc_version": "v1",
+   "delta_auc": -0.0087,
+   "ci95": [
+    -0.0177,
+    -0.0018
+   ],
+   "verdict": "worse"
+  },
+  {
+   "variant": "crop_m0.05_clahe0",
+   "auc": 0.9952,
+   "seed_sd": 0.0,
+   "sens_at_95": 0.9667,
+   "sens_at_95_ci": [
+    0.8864,
+    0.9908
+   ],
+   "sens_at_70": 1.0,
+   "threshold_at_95": 0.451085,
+   "emb_file": "radino_tbx11k_crop_m0.05_clahe0_v1.npz",
+   "emb_sha256": "4327e4f94cb1113a78932b2555cfda7dc39d0e65a79e7690bb7a45bcb83a84c9",
+   "emb_source": "c04",
+   "preproc_version": "v1",
+   "delta_auc": 0.0,
+   "ci95": [
+    -0.0013,
+    0.001
+   ],
+   "verdict": "no difference"
+  },
+  {
+   "variant": "crop_m0.05_clahe1",
+   "auc": 0.9861,
+   "seed_sd": 0.0002,
+   "sens_at_95": 0.9167,
+   "sens_at_95_ci": [
+    0.8193,
+    0.9639
+   ],
+   "sens_at_70": 1.0,
+   "threshold_at_95": 0.575655,
+   "emb_file": "radino_tbx11k_crop_m0.05_clahe1_v1.npz",
+   "emb_sha256": "5d40504d2ed54715a49f40f937dc133d63cb06067f9319e7bb63c6e03e40583f",
+   "emb_source": "c04",
+   "preproc_version": "v1",
+   "delta_auc": -0.009,
+   "ci95": [
+    -0.0185,
+    -0.002
+   ],
+   "verdict": "worse"
+  },
+  {
+   "variant": "crop_m0.10_clahe0",
+   "auc": 0.9953,
+   "seed_sd": 0.0,
+   "sens_at_95": 0.9833,
+   "sens_at_95_ci": [
+    0.9114,
+    0.9971
+   ],
+   "sens_at_70": 1.0,
+   "threshold_at_95": 0.46639,
+   "emb_file": "radino_tbx11k_crop_m0.10_clahe0_v1.npz",
+   "emb_sha256": "eaba300e236b9470d4b58e15ccd8eb7897f3634d3b528b9b995b30f6e3300e4e",
+   "emb_source": "c04",
+   "preproc_version": "v1",
+   "delta_auc": 0.0001,
+   "ci95": [
+    -0.0014,
+    0.0013
+   ],
+   "verdict": "no difference"
+  },
+  {
+   "variant": "crop_m0.10_clahe1",
+   "auc": 0.9854,
+   "seed_sd": 0.0002,
+   "sens_at_95": 0.9167,
+   "sens_at_95_ci": [
+    0.8193,
+    0.9639
+   ],
+   "sens_at_70": 1.0,
+   "threshold_at_95": 0.546865,
+   "emb_file": "radino_tbx11k_crop_m0.10_clahe1_v1.npz",
+   "emb_sha256": "84b7f0b5dffb4bdea933de1f5613b875b4317015cc622541d6291726628af20f",
+   "emb_source": "c04",
+   "preproc_version": "v1",
+   "delta_auc": -0.0096,
+   "ci95": [
+    -0.0192,
+    -0.0022
+   ],
+   "verdict": "worse"
+  },
+  {
+   "variant": "crop_m0.15_clahe0",
+   "auc": 0.9953,
+   "seed_sd": 0.0,
+   "sens_at_95": 0.9667,
+   "sens_at_95_ci": [
+    0.8864,
+    0.9908
+   ],
+   "sens_at_70": 1.0,
+   "threshold_at_95": 0.458199,
+   "emb_file": "radino_tbx11k_crop_m0.15_clahe0_v1.npz",
+   "emb_sha256": "787019db21fc24b14f6c70b5553ca53873210227030015b7f0e2d3853929d957",
+   "emb_source": "c04",
+   "preproc_version": "v1",
+   "delta_auc": 0.0002,
+   "ci95": [
+    -0.0012,
+    0.0013
+   ],
+   "verdict": "no difference"
+  },
+  {
+   "variant": "crop_m0.15_clahe1",
+   "auc": 0.9874,
+   "seed_sd": 0.0002,
+   "sens_at_95": 0.9167,
+   "sens_at_95_ci": [
+    0.8193,
+    0.9639
+   ],
+   "sens_at_70": 1.0,
+   "threshold_at_95": 0.556262,
+   "emb_file": "radino_tbx11k_crop_m0.15_clahe1_v1.npz",
+   "emb_sha256": "ade793d878ab23a7d51c7aad9e91bc93320529fa7da97db0ebc713a3ac3b6022",
+   "emb_source": "c04",
+   "preproc_version": "v1",
+   "delta_auc": -0.0078,
+   "ci95": [
+    -0.0158,
+    -0.0018
+   ],
+   "verdict": "worse"
+  }
+ ],
+ "selected": "crop_m0.10_clahe0",
+ "decided_by": "auc tie-break among ['crop_m0.10_clahe0', 'crop_m0.00_clahe0']",
+ "significantly_better_than_reference": [],
+ "skipped_not_embedded": [],
+ "elapsed_min": 2.5,
+ "note": "Selection on the development split only; calibration and internal_test are not read. Classifier evidence (RAD-DINO head); it says nothing about detector preprocessing."
+}

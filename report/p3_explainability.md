@@ -4,17 +4,37 @@
 overlap with incomplete annotations. It is **not** proof that an explanation is clinically correct (methodology
 section 10).*
 
+## Reviewed C01 v1 regional head
+
+The [P2 promotion](../artifacts/p2/bundle_v2_regional/promotion.json) supplies the
+D14 weighted-sampler head `2a9fe30b` for `radino_regional_g12_max_bin`.
+We checked all three [bundle digests](../docs/evidence/p3_d19_c01_hashes.json)
+against the promotion record using the committed LF digest for bundle.json.
+On deterministic synthetic patch tokens the absolute difference between the
+P3 and P2 ensemble logits was 2.38e-7. The largest absolute difference across
+the five seed scores was 9.54e-7. Gradients reached the patch tokens and were finite and nonzero.
+This isolates the scoring head. Real image preprocessing, encoder parity and heatmap
+quality still need development checks. The bundle retains its provisional flag.
+[Reproduction steps](../docs/p3_dec15_checks.md)
+
 ## Adapting Grad-CAM to a Vision Transformer
 
-The workflow below describes the original CLS classifier protocol. The proposed regional D19
-uses the served pre-fusion mean of the five seed-specific maximum region logits and maps the
-heatmap to the full 512 × 512 lungs-only input. It reuses the serving mask, feature precision,
-and regional pooling. First compare the differentiable target with the served logit on the
-same verified development images and record seed-specific peak-cell disagreement. Record the
-reviewed target layer, input mode, model ID and bundle hashes with the explanation evidence.
-Score parity, randomisation, peak memory, localisation, and guide review remain pending on
-the refrozen bundle.
-[Regional D19 protocol](../docs/p3_regional_protocol_draft.md)
+The C01 v1 classifier uses PSPNet masks to retain the lungs on the full 512 by 512
+canvas. The detector uses the full unmasked image under D24. For the regional
+classifier, each of five heads scores a 12 by 12 grid. Each head selects its
+highest logit, and the service averages those five logits before clinical fusion.
+The proposed Grad-CAM target follows that computation. Different heads may select
+different cells, so the peak of the averaged display map can differ from the
+regions that contributed to the score.
+
+The [regional protocol](../docs/p3_regional_protocol_draft.md) calls for matching
+the serving mask, feature precision and pooling, then comparing scores and peak
+cells on the same development images. The synthetic head check above does not
+establish image-level parity. The regional target still needs review before
+D19 can be locked. Randomisation, peak memory, localisation and guide review
+remain pending.
+
+### Original D19 protocol for the CLS classifier
 
 Grad-CAM was designed for convolutional networks, which produce a 2-D feature map. RAD-DINO is a Vision
 Transformer: each block outputs a list of tokens, namely one CLS token, possibly some register tokens, and one

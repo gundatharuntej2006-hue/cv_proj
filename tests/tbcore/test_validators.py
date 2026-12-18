@@ -1,6 +1,5 @@
 """Tests for tbcore contract validators and schemas."""
 
-import json
 from pathlib import Path
 import numpy as np
 import pandas as pd
@@ -80,13 +79,22 @@ def test_guard_access_control(tmp_path):
     with pytest.raises(SealedSplitAccessError):
         check_split_access("internal_test", token_dir=tmp_path)
 
-    # create a mock token
-    tok_file = tmp_path / "token_internal_test.json"
-    with open(tok_file, "w") as fp:
-        json.dump({"token_id": "tok_123", "split": "internal_test", "consumed": False}, fp)
+    # a gate-issued token (token file plus its gate_audit.jsonl line)
+    from tests.gate_tokens import write_gate_token
+    write_gate_token(tmp_path, "internal_test")
 
     assert check_split_access("internal_test", token_dir=tmp_path) is True
 
     # Default access consumes the token; even an explicit peek cannot reuse it.
     with pytest.raises(SealedSplitAccessError):
         check_split_access("internal_test", token_dir=tmp_path, consume_token=False)
+
+
+def test_csv_image_ids_stay_text(tmp_path):
+    """C01/C08 CSV readers keep IDs like "NA" and "001" as written; other empty cells stay missing."""
+    from tbcore.validators import _read_csv_text_ids
+    p = tmp_path / "ids.csv"
+    p.write_text("image_id,dup_of\nNA,\n001,x\n", encoding="utf-8")
+    df = _read_csv_text_ids(p)
+    assert df["image_id"].tolist() == ["NA", "001"]
+    assert df["dup_of"].isna().tolist() == [True, False]

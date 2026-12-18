@@ -31,12 +31,14 @@ D17_PATH = REPO / "decisions" / "p3_det_checkpoint.json"
 EVIDENCE_DIR = REPO / "artifacts" / "p3" / "det" / "lock"
 
 CRITERION = (
-    "The D-FINE detector checkpoint (training length) is the epoch with the highest development AP at IoU 0.50 "
-    "(p3_det.metrics.ap50 on the EMA weights, logged after every epoch in train_log.csv) within the fixed P3-06 "
-    "schedule of the D16-chosen input size, trained on the LOCKED D24 preprocessing; ties go to the earliest "
-    "epoch. Only train (training) and development (selection) are used. The checkpoint is that epoch's "
-    "ckpt_best.pt, identified by its SHA-256; inference uses its EMA weights. Its development AP50 is reported "
-    "with a 95% percentile bootstrap CI over images, stratified TB/non-TB (B and seed from D21)."
+    "The D-FINE detector checkpoint (training length) is the epoch with the highest development AP at IoU "
+    "0.50 (p3_det.metrics.ap50 on the EMA weights, as logged after every epoch in train_log.csv to five "
+    "decimal places) within the fixed 35-epoch flat-learning-rate P3-06 schedule of the D16-chosen input "
+    "size, trained on the same approved, LOCKED D24 preprocessing as the D16 runs; ties on the logged value "
+    "go to the earliest epoch. Only train (training) and development (selection) are used. The checkpoint "
+    "is that epoch's ckpt_best.pt, identified by its SHA-256; inference uses its EMA weights. Its "
+    "development AP50 is reported with a 95% percentile bootstrap CI over images, stratified TB/non-TB, "
+    "with B and seed from the guide-reviewed D21."
 )
 
 
@@ -122,6 +124,8 @@ def result(run_dir: Path, *, checkpoint: Path | None = None, lock: bool = False,
         raise Refused(f"{checkpoint} does not match the recorded SHA-256 of ckpt_best.pt")
 
     B, seed, source = bootstrap_settings()
+    if lock and source != "D21":
+        raise Refused("cannot lock D17: AP50 intervals require locked, guide-reviewed D21 settings")
     r = ap50(detections_from_c10(det_doc), load_gt(run_dir), B=B, seed=seed)
     if abs(r.value - ap_logged) > 1e-4:
         raise Refused(f"recomputed AP50 {r.value:.5f} != logged {ap_logged:.5f} for epoch {epoch}")
@@ -150,6 +154,7 @@ def result(run_dir: Path, *, checkpoint: Path | None = None, lock: bool = False,
     if lock:
         if dry_run or sha_rule is None:
             raise Refused("cannot lock: criterion commit not found (or dry run)")
+        dec.cite_stage2_review(doc, meta)
         doc.update(locked=True, locked_at=today or date.today().isoformat(), git_sha=dec.head_sha(path))
     dec.save(path, doc)
     return doc

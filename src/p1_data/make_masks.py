@@ -1,6 +1,13 @@
 """CLI: P1-08 lung masks for every C04 v0 image, validated before publishing (P1-08a code).
 
-    python -m p1_data.make_masks --c04-pixel-digest <hex> [--cache-dir DIR] [--force] [--limit N] [--resume]
+    python -m p1_data.make_masks --c04-pixel-digest <hex> [--version v0] [--cache-dir DIR] [--force]
+        [--limit N] [--resume]
+
+``--version`` (default ``v0``) names the C04 store the masks are made from and the folder they are
+written to (``data/processed/<version>/``). With the default, every path is as before; another
+version takes ``--c01`` explicitly and defaults the C04 manifest, the C04 report and the mask report
+to that version's names (``data/processed/<version>/manifest.parquet``,
+``artifacts/p1/c04_<version>_validation.json``, ``artifacts/p1/c05_masks_<version>_validation.json``).
 
 STATUS: P1-08a delivers this code with offline tests only. A real run needs the
 pretrained PSPNet weights already on disk (``load_pspnet`` never downloads them), and
@@ -20,7 +27,7 @@ Flow (validation-first and atomic, as for C04):
 4. Only then are they promoted: new outputs are moved into place; identical outputs are
    left untouched; different outputs are refused unless ``--force`` is given.
 
-If validation fails, nothing under ``data/processed/v0/`` and nothing at ``--report`` is
+If validation fails, nothing under ``data/processed/<version>/`` and nothing at ``--report`` is
 touched; the failing report goes to ``<report>.FAILED.json``. C04 is only ever read, and
 its manifest file hash is checked again at the end. Staging is removed, except as
 described for ``--resume`` below.
@@ -68,14 +75,15 @@ import pandas as pd
 from PIL import Image
 
 from p1_data.artifacts import (ArtifactConflict, atomic_write_bytes, atomic_write_text, environment,
-                               failed_report_path, say)
+                               failed_report_path, replace_path, say)
 from p1_data.segmentation import (CONNECTIVITY, MASK_SCHEMA_STATUS, MIN_COMPONENT_PX, SEG_MODEL, SEG_THRESHOLD,
                                   SEG_VERSION, SIZE, XRV_VERSION, combine, configure_determinism, load_pspnet,
                                   lung_masks, mask_measurements, measurements_from_stored)
 from p1_data.store import (ALLOWED_PNG_CHUNKS, STORE_VERSION, conform, encode_png, file_sha256,
-                           manifest_content_sha256, pixel_digest, pixel_sha256, png_chunk_types, store_pixel_hashes)
+                           manifest_content_sha256, pixel_digest, pixel_sha256, png_chunk_types, store_label,
+                           store_pixel_hashes)
 
-STORE_REL = Path("data") / "processed" / STORE_VERSION
+STORE_REL = Path("data") / "processed" / STORE_VERSION  # the default (v0) paths
 MASK_MANIFEST_REL = STORE_REL / "lung_masks.parquet"
 DETERMINISM_PER_SPLIT = 50  # provisional sample size: 50 per split (200 for four splits)
 DICE_REVIEW_THRESHOLD = 0.999  # provisional; reported only if masks are not bit-identical
@@ -106,8 +114,12 @@ MASK_COLUMNS = list(MASK_DRAFT_SCHEMA)
 _MEASURED = ("lung_area_frac", "n_components", "lung_x0", "lung_y0", "lung_x1", "lung_y1", "edges_touched")
 
 
-def mask_rel_path(dataset: str, image_id: str) -> str:
-    return f"data/processed/{STORE_VERSION}/{dataset}/masks/{image_id}.png"
+def mask_rel_path(dataset: str, image_id: str, version: str = STORE_VERSION) -> str:
+    return f"data/processed/{version}/{dataset}/masks/{image_id}.png"
+
+
+def mask_manifest_rel(version: str = STORE_VERSION) -> Path:
+    return Path("data") / "processed" / version / "lung_masks.parquet"
 
 
 def conform_masks(frame: pd.DataFrame) -> pd.DataFrame:
@@ -131,12 +143,12 @@ def read_c04_image(project_root: Path, rel_path: str, expected_sha256: str) -> n
     """Read one C04 PNG, refusing it if its bytes no longer match the C04 manifest."""
     data = _contained(project_root, rel_path).read_bytes()
     if hashlib.sha256(data).hexdigest() != expected_sha256:
-        raise ValueError(f"C04 image {rel_path} does not match its manifest sha256_img512")
+        raise ValueError("a C04 image does not match its manifest sha256_img512")  # no file name: it is the image ID
     with Image.open(io.BytesIO(data)) as image:
         image.load()
         array = np.asarray(image)
     if array.dtype != np.uint8 or array.shape != (SIZE, SIZE):
-        raise ValueError(f"C04 image {rel_path} is not uint8[512,512]")
+        raise ValueError("a C04 image is not uint8[512,512]")  # no file name: it is the image ID
     return array
 
 
@@ -180,7 +192,7 @@ def _reuse_staged(record_path: Path, target: Path, expected: dict[str, object]) 
 
 def build_masks(c04: pd.DataFrame, *, model: Any, weights_sha256: str, c04_root: str | Path,
                 out_root: str | Path, resume_dir: str | Path | None = None,
-                stats: dict[str, int] | None = None) -> pd.DataFrame:
+                stats: dict[str, int] | None = None, version: str = STORE_VERSION) -> pd.DataFrame:
     """Segment every C04 ``ok`` image from ``c04_root``; write masks under ``out_root``.
 
     With ``resume_dir``, each finished image also gets a per-image record there (written
@@ -194,7 +206,7 @@ def build_masks(c04: pd.DataFrame, *, model: Any, weights_sha256: str, c04_root:
     rows: list[dict[str, object]] = []
     ok = c04[c04.decode_status.astype(str) == "ok"]
     for row in ok.itertuples(index=False):
-        rel = mask_rel_path(str(row.dataset), str(row.image_id))
+        rel = mask_rel_path(str(row.dataset), str(row.image_id), version)
         target = _contained(out_root, rel)
         identity = {"image_id": str(row.image_id), "split": str(row.split), "mask_path": rel,
                     "seg_model": SEG_MODEL, "seg_weights_sha256": weights_sha256,
@@ -238,8 +250,8 @@ def _dice(a: np.ndarray, b: np.ndarray) -> float:
 
 
 def validate_masks(manifest: pd.DataFrame, c04: pd.DataFrame, c01: pd.DataFrame, *, out_root: str | Path,
-                   c04_root: str | Path, model: Any = None, determinism_ids: list[str] | None = None
-                   ) -> dict[str, object]:
+                   c04_root: str | Path, model: Any = None, determinism_ids: list[str] | None = None,
+                   version: str = STORE_VERSION) -> dict[str, object]:
     """Check the mask manifest against the draft schema, C04, C01 and the mask files.
 
     With ``model`` and ``determinism_ids``, those images are re-segmented and must give
@@ -268,7 +280,7 @@ def validate_masks(manifest: pd.DataFrame, c04: pd.DataFrame, c01: pd.DataFrame,
     check("split equals C01 split", joined.split_x.astype(str).eq(joined.split_y).all())
 
     datasets = dict(zip(ok.image_id.astype(str), ok.dataset.astype(str)))
-    check("mask_path pattern", all(p == mask_rel_path(datasets.get(i, "?"), i)
+    check("mask_path pattern", all(p == mask_rel_path(datasets.get(i, "?"), i, version)
                                    for p, i in zip(manifest.mask_path.astype(str), manifest.image_id.astype(str))))
     check("hashes are 64 lowercase hex",
           all(manifest[c].astype(str).str.fullmatch(_HEX64.pattern).all()
@@ -312,15 +324,15 @@ def validate_masks(manifest: pd.DataFrame, c04: pd.DataFrame, c01: pd.DataFrame,
         if any((not np.isclose(float(listed[k]), float(recomputed[k]))) if k == "lung_area_frac"
                else int(listed[k]) != int(recomputed[k]) for k in _MEASURED):
             measure_problems.append(row.image_id)
-    check("mask files exist, hash matches, uint8[512,512] mode L", not file_problems, file_problems[:20] or None)
-    check("mask PNGs carry no metadata chunks (IHDR/IDAT/IEND only)", not chunk_problems, chunk_problems[:20] or None)
-    check("mask values in {0,255} and pixel hash matches", not value_problems, value_problems[:20] or None)
-    check("measurements recompute from the stored mask", not measure_problems, measure_problems[:20] or None)
+    check("mask files exist, hash matches, uint8[512,512] mode L", not file_problems, {"count": len(file_problems)} if file_problems else None)
+    check("mask PNGs carry no metadata chunks (IHDR/IDAT/IEND only)", not chunk_problems, {"count": len(chunk_problems)} if chunk_problems else None)
+    check("mask values in {0,255} and pixel hash matches", not value_problems, {"count": len(value_problems)} if value_problems else None)
+    check("measurements recompute from the stored mask", not measure_problems, {"count": len(measure_problems)} if measure_problems else None)
 
-    mask_dirs = {out_root / f"data/processed/{STORE_VERSION}/{d}/masks" for d in set(datasets.values())}
+    mask_dirs = {out_root / f"data/processed/{version}/{d}/masks" for d in set(datasets.values())}
     on_disk = {p.relative_to(out_root).as_posix() for d in mask_dirs if d.is_dir() for p in d.glob("*")}
     orphans = sorted(on_disk - set(manifest.mask_path.astype(str)))
-    check("no orphan files in the mask directory", not orphans, orphans[:20] or None)
+    check("no orphan files in the mask directory", not orphans, {"count": len(orphans)} if orphans else None)
 
     determinism = None
     if model is not None and determinism_ids is not None:
@@ -336,7 +348,7 @@ def validate_masks(manifest: pd.DataFrame, c04: pd.DataFrame, c01: pd.DataFrame,
         determinism = {"sample_size": len(determinism_ids), "bit_identical": len(determinism_ids) - len(mismatched),
                        "min_dice_if_not_identical": min(dices) if dices else None,
                        "dice_review_threshold": DICE_REVIEW_THRESHOLD}
-        check("determinism: re-segmented sample is bit-identical", not mismatched, mismatched[:20] or None)
+        check("determinism: re-segmented sample is bit-identical", not mismatched, {"count": len(mismatched)} if mismatched else None)
 
     return {
         "schema_status": MASK_SCHEMA_STATUS, "seg_version": SEG_VERSION, "n_rows": int(len(manifest)),
@@ -398,10 +410,10 @@ def promote(staged_dir: Path, staged_manifest: Path, final_dir: Path, final_mani
     try:
         for current, backup in ((final_dir, backup_dir), (final_manifest, backup_manifest)):
             if current.exists():
-                os.replace(current, backup)
+                replace_path(current, backup)
                 moved.append((backup, current))
         final_dir.parent.mkdir(parents=True, exist_ok=True)
-        os.replace(staged_dir, final_dir)
+        replace_path(staged_dir, final_dir)
         placed_dir = True
         atomic_write_bytes(final_manifest, staged_manifest.read_bytes())
         placed_manifest = True
@@ -411,7 +423,7 @@ def promote(staged_dir: Path, staged_manifest: Path, final_dir: Path, final_mani
         if placed_manifest:
             final_manifest.unlink(missing_ok=True)
         for backup, current in moved:
-            os.replace(backup, current)
+            replace_path(backup, current)
         raise
     shutil.rmtree(backup_dir, ignore_errors=True)
     backup_manifest.unlink(missing_ok=True)
@@ -491,13 +503,16 @@ def main(argv: list[str] | None = None, *, segmenter: Any = None, weights_sha256
     without them the pretrained PSPNet is loaded from an existing local weights file."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--project-root", type=Path, default=Path("."))
-    parser.add_argument("--c01", type=Path, default=Path("data/splits/tbx11k_splits_v0.csv"))
-    parser.add_argument("--c04-manifest", type=Path, default=STORE_REL / "manifest.parquet")
-    parser.add_argument("--c04-report", type=Path, default=Path("artifacts/p1/c04_v0_validation.json"),
-                        help="C04 validation report holding the expected manifest_content_sha256")
+    parser.add_argument("--version", default=STORE_VERSION,
+                        help="C04 store version the masks are made from and written beside (default v0)")
+    parser.add_argument("--c01", type=Path, help="default data/splits/tbx11k_splits_v0.csv (v0 only)")
+    parser.add_argument("--c04-manifest", type=Path, help="default data/processed/<version>/manifest.parquet")
+    parser.add_argument("--c04-report", type=Path,
+                        help="C04 validation report holding the expected manifest_content_sha256 "
+                             "(default artifacts/p1/c04_<version>_validation.json)")
     parser.add_argument("--c04-pixel-digest", required=True,
                         help="expected C04 raw-pixel digest (docs/p1_c04_v0_pixel_digest_note.md)")
-    parser.add_argument("--report", type=Path, default=Path("artifacts/p1/c05_masks_v0_validation.json"))
+    parser.add_argument("--report", type=Path, help="default artifacts/p1/c05_masks_<version>_validation.json")
     parser.add_argument("--cache-dir", type=Path, default=None,
                         help="directory that already holds the PSPNet weights (never downloaded)")
     parser.add_argument("--threads", type=int, default=1)
@@ -513,6 +528,17 @@ def main(argv: list[str] | None = None, *, segmenter: Any = None, weights_sha256
     args = parser.parse_args(argv)
     if args.limit is not None and args.force:
         parser.error("--force cannot be used with --limit: a limited run never publishes")
+    try:
+        store_label(args.version)
+    except ValueError as exc:
+        parser.error(str(exc))
+    if args.c01 is None:
+        if args.version != STORE_VERSION:
+            parser.error(f"--version {args.version} needs --c01 (the C01 file that store was built from)")
+        args.c01 = Path("data/splits/tbx11k_splits_v0.csv")
+    args.c04_manifest = args.c04_manifest or Path("data") / "processed" / args.version / "manifest.parquet"
+    args.c04_report = args.c04_report or Path(f"artifacts/p1/c04_{args.version}_validation.json")
+    args.report = args.report or Path(f"artifacts/p1/c05_masks_{args.version}_validation.json")
 
     project = args.project_root.resolve()
     c04_path = project / args.c04_manifest
@@ -528,7 +554,7 @@ def main(argv: list[str] | None = None, *, segmenter: Any = None, weights_sha256
     observed_content = manifest_content_sha256(c04)
     observed_pixels = pixel_digest(store_pixel_hashes(c04, project))
     if observed_content != expected_content or observed_pixels != args.c04_pixel_digest:
-        say("C04 v0 does not match its recorded hashes "
+        say(f"C04 {args.version} does not match its recorded hashes "
             f"(content {'ok' if observed_content == expected_content else 'MISMATCH'}, "
             f"pixels {'ok' if observed_pixels == args.c04_pixel_digest else 'MISMATCH'}); nothing was segmented",
             stream=sys.stderr)
@@ -538,19 +564,19 @@ def main(argv: list[str] | None = None, *, segmenter: Any = None, weights_sha256
         segmenter, weights_sha256 = load_pspnet(args.cache_dir)
     elif not weights_sha256:
         parser.error("an injected segmenter needs weights_sha256")
-    configure_determinism(args.threads)
     ok_rows = c04[c04.decode_status.astype(str) == "ok"]
     run_c04 = c04 if args.limit is None else ok_rows.head(args.limit)
-    if not args.resume:
-        return _run(args, project, c04_path, c04, c01, c04_file_hash_before, dataset_dirs, observed_content,
-                    observed_pixels, segmenter, weights_sha256, ok_rows, run_c04)
-    try:
-        with _ResumeLock(project / "data" / "processed" / f".staging-masks-{SEG_VERSION}-resume.lock"):
+    with configure_determinism(args.threads):  # torch settings restored when the build ends
+        if not args.resume:
             return _run(args, project, c04_path, c04, c01, c04_file_hash_before, dataset_dirs, observed_content,
                         observed_pixels, segmenter, weights_sha256, ok_rows, run_c04)
-    except ResumeLocked as exc:
-        say(str(exc), stream=sys.stderr)
-        return 4
+        try:
+            with _ResumeLock(project / "data" / "processed" / f".staging-masks-{SEG_VERSION}-resume.lock"):
+                return _run(args, project, c04_path, c04, c01, c04_file_hash_before, dataset_dirs,
+                            observed_content, observed_pixels, segmenter, weights_sha256, ok_rows, run_c04)
+        except ResumeLocked as exc:
+            say(str(exc), stream=sys.stderr)
+            return 4
 
 
 def _run(args: argparse.Namespace, project: Path, c04_path: Path, c04: pd.DataFrame, c01: pd.DataFrame,
@@ -592,15 +618,16 @@ def _run(args: argparse.Namespace, project: Path, c04_path: Path, c04: pd.DataFr
     try:
         started = time.perf_counter()
         manifest = build_masks(run_c04, model=segmenter, weights_sha256=weights_sha256, c04_root=project,
-                               out_root=staging, resume_dir=resume_dir, stats=build_stats)
+                               out_root=staging, resume_dir=resume_dir, stats=build_stats, version=args.version)
         segment_seconds = time.perf_counter() - started
         if resume_info is not None:
             resume_info.update(build_stats)
-        staged_manifest = staging / MASK_MANIFEST_REL
+        manifest_rel = mask_manifest_rel(args.version)
+        staged_manifest = staging / manifest_rel
         staged_manifest.parent.mkdir(parents=True, exist_ok=True)
         conform_masks(manifest).to_parquet(staged_manifest, index=False)
         report = validate_masks(manifest, run_c04, c01, out_root=staging, c04_root=project, model=segmenter,
-                                determinism_ids=determinism_sample(run_c04))
+                                determinism_ids=determinism_sample(run_c04), version=args.version)
         persisted_ok = (mask_manifest_content_sha256(pd.read_parquet(staged_manifest))
                         == mask_manifest_content_sha256(manifest))
         report["checks"].append({"check": "persisted manifest re-reads with identical content", "pass": persisted_ok})
@@ -614,10 +641,11 @@ def _run(args: argparse.Namespace, project: Path, c04_path: Path, c04: pd.DataFr
             "c04_manifest_file": args.c04_manifest.as_posix(),
             "c04_manifest_content_sha256": observed_content, "c04_pixel_digest": observed_pixels,
             "c01_file": args.c01.as_posix(), "c01_sha256": file_sha256(project / args.c01),
-            "mask_manifest_file": MASK_MANIFEST_REL.as_posix(),
+            "mask_manifest_file": manifest_rel.as_posix(),
             "mask_manifest_content_sha256": mask_manifest_content_sha256(manifest),
             "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "coverage_note": ("Covers the C04 v0 images only (8,400 TBX11K train+val in the real store); "
+            "coverage_note": (f"Covers the C04 {args.version} images only "
+                              "(8,400 TBX11K train+val in the real store); "
                               "the 2,800 official test images are missing and are not represented."),
             "reproducibility": {**environment(), "packages_segmentation": _package_versions()},
             "descriptive": describe(manifest),
@@ -650,17 +678,17 @@ def _run(args: argparse.Namespace, project: Path, c04_path: Path, c04: pd.DataFr
         if args.limit is not None:
             report["publish"] = f"not published: limited run (--limit {args.limit})"
         else:
-            rel_dir = Path(mask_rel_path(dataset_dirs[0], "x")).parent
+            rel_dir = Path(mask_rel_path(dataset_dirs[0], "x", args.version)).parent
             try:
                 report["publish"] = promote(staging / rel_dir, staged_manifest, project / rel_dir,
-                                            project / MASK_MANIFEST_REL, force=args.force)
+                                            project / manifest_rel, force=args.force)
             except ArtifactConflict as exc:
                 say(str(exc), stream=sys.stderr)
                 if args.resume:  # validated masks: keep them so a rerun with --force needs no segmentation
                     keep_staging = True
                     say("staged masks kept; rerun with --resume --force to publish them", stream=sys.stderr)
                 return 2
-            report["mask_manifest_file_sha256"] = file_sha256(project / MASK_MANIFEST_REL)
+            report["mask_manifest_file_sha256"] = file_sha256(project / manifest_rel)
     except BaseException:
         keep_staging = args.resume  # interrupted: keep per-image results for a later --resume
         raise

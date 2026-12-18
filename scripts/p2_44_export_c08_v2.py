@@ -21,6 +21,11 @@ The bundle must have been built on the same C01 file (bundle.json splits_sha256)
 another split version can hold these development images in its training set. A bundle that records no
 splits_sha256 (built before p2_37 recorded it) is accepted only with the provisional C01 it was built on.
 
+The bundle may have been built on a P1 handoff extract (train + development rows cut from the full C01).
+To score calibration rows from the full C01, pass the extract as --bundle-splits: its SHA-256 must be the
+bundle's splits_sha256, its header must match, and its rows must be exactly the full C01's rows of the
+splits it keeps. The other splits' rows are then outside the head's training data.
+
 Errors report counts, never image IDs.
 """
 import argparse
@@ -66,7 +71,33 @@ def bundle_logits(X, W, b):
     return np.mean([S.score(Xr, W[i], b[i], "max") for i in range(len(W))], axis=0)
 
 
-def export(bundle, splits, split, out, caches, allow_calibration=False, c01_sha256=None, labels_out=None):
+def check_cut_from(full, cut, cut_sha256):
+    """The bundle's C01 `cut` must be the full C01 restricted to the splits `cut` keeps, row for row."""
+    import csv
+    if sha(cut) != cut_sha256:
+        raise SystemExit("--bundle-splits is not the C01 the bundle was built on (sha256 %s, bundle records %s)"
+                         % (sha(cut), cut_sha256))
+
+    def rows(path):
+        with open(path, newline="", encoding="utf-8") as f:
+            r = list(csv.reader(f))
+        return r[0], [tuple(x) for x in r[1:] if x]
+
+    full_head, full_rows = rows(full)
+    cut_head, cut_rows = rows(cut)
+    if full_head != cut_head or "split" not in cut_head:
+        raise SystemExit("--bundle-splits header differs from %s" % Path(full).name)
+    k = cut_head.index("split")
+    kept = {x[k] for x in cut_rows}
+    want = sorted(x for x in full_rows if x[k] in kept)
+    if len(set(cut_rows)) != len(cut_rows) or sorted(cut_rows) != want:
+        raise SystemExit("--bundle-splits is not %s cut to %s: %d rows there, %d matching rows here"
+                         % (Path(full).name, "/".join(sorted(kept)), len(cut_rows), len(want)))
+    return sorted(kept)
+
+
+def export(bundle, splits, split, out, caches, allow_calibration=False, c01_sha256=None, labels_out=None,
+           bundle_splits=None):
     import pandas as pd
     import pyarrow as pa
     import pyarrow.parquet as pq
@@ -89,9 +120,16 @@ def export(bundle, splits, split, out, caches, allow_calibration=False, c01_sha2
         raise SystemExit("the bundle records no splits_sha256, so it was built on the provisional C01; %s "
                          "(sha256 %s) is a different split and its %s rows can be the head's training "
                          "images. Build a bundle on this C01 first (p2_37 --splits)" % (Path(splits).name, s_sha, split))
+    cut_from = None
     if built_on is not None and built_on != s_sha:
-        raise SystemExit("the bundle was built on C01 %s, not on %s (sha256 %s); its %s rows can be the "
-                         "head's training images" % (built_on, Path(splits).name, s_sha, split))
+        if bundle_splits is None:
+            raise SystemExit("the bundle was built on C01 %s, not on %s (sha256 %s); its %s rows can be the "
+                             "head's training images. If the bundle's C01 is a handoff extract cut from this "
+                             "file, pass it as --bundle-splits" % (built_on, Path(splits).name, s_sha, split))
+        kept = check_cut_from(splits, bundle_splits, built_on)
+        if split in kept:
+            raise SystemExit("score %s from the bundle's own C01, not the full file" % split)
+        cut_from = {"bundle_splits_sha256": built_on, "bundle_splits_kept": kept}
     with np.load(Path(bundle) / "head.npz") as z:
         W, b = z["W"].astype(np.float32), z["b"].astype(np.float32)
 
@@ -130,6 +168,8 @@ def export(bundle, splits, split, out, caches, allow_calibration=False, c01_sha2
                              "decisions/p2_model_registry.json (D14), which still lists the global head",
             "model_sha_convention": "full SHA-256 of the bundle's head.npz (all five seeds); seed = first seed",
             "parquet_sha256": sha(out)}
+    if cut_from:
+        side.update(cut_from)
     if labels_out:
         side["labels"] = write_labels(rows, split, labels_out)
     Path(str(out) + ".json").write_text(json.dumps(side, indent=1) + "\n", encoding="utf-8")
@@ -164,9 +204,11 @@ def main(argv=None):
                     help="regional feature npz (repeatable); default: the TBX11K train+development cache")
     ap.add_argument("--out", required=True)
     ap.add_argument("--labels-out", default=None, help="also write the label join file for P4's D22 fit")
+    ap.add_argument("--bundle-splits", default=None,
+                    help="the handoff extract C01 the bundle was built on, when --splits is the full C01 it was cut from")
     a = ap.parse_args(argv)
     side = export(a.bundle, a.splits, a.split, a.out, a.cache or [REG_CACHE], a.allow_calibration, a.c01_sha256,
-                  labels_out=a.labels_out)
+                  labels_out=a.labels_out, bundle_splits=a.bundle_splits)
     print("wrote %s (%d rows, parquet sha256 %s)" % (a.out, side["rows"], side["parquet_sha256"]))
     return 0
 

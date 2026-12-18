@@ -1,6 +1,7 @@
 import hashlib
 import json
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -10,6 +11,16 @@ from torch import nn
 
 from p3_xai import regional
 from p3_xai.regional import RegionalClassifier
+
+
+def test_regional_parity_hashes_match_d14_and_promoted_bundle():
+    root = Path(__file__).resolve().parents[2]
+    bundle = root / "artifacts/p2/bundle_v2_regional"
+    registry = json.loads((root / "decisions/p2_model_registry.json").read_text(encoding="utf-8"))
+    expected = json.loads((root / "docs/evidence/p3_d19_c01_hashes.json").read_text(encoding="utf-8"))
+    assert expected["head.npz"] == registry["value"]["radino_regional_g12_max_bin"]
+    assert expected == {name: hashlib.sha256((bundle / name).read_bytes()).hexdigest()
+                        for name in regional.PARITY_BUNDLE_FILES}
 
 
 class Backbone(nn.Module):
@@ -158,7 +169,7 @@ def test_regional_export_writes_reportable_summary_with_locked_d21(tmp_path, mon
         return read_settings(decision)
     monkeypatch.setattr(stats, "approved_bootstrap_settings", settings)
     monkeypatch.setattr(export_c11, "approved_bootstrap_settings", settings)
-    with pytest.raises(RuntimeError, match="placeholder git_sha"):
+    with pytest.raises(RuntimeError, match="invalid git_sha"):
         regional.export_development(tmp_path, "v2", None, tmp_path / "c11")
     record["git_sha"] = "a" * 40
     decision.write_text(json.dumps(record), encoding="utf-8")
@@ -183,3 +194,20 @@ def test_regional_export_writes_reportable_summary_with_locked_d21(tmp_path, mon
     assert summary["bootstrap"] == {"B": 30, "seed": 42, "source": "D21"}
     assert summary["c11_sha256"] == hashlib.sha256(table.read_bytes()).hexdigest()
     assert summary["models"]["v2"]["pointing_accuracy"]["value"] == 1
+
+
+def test_head_check_requires_verified_bundle(tmp_path):
+    rng = np.random.default_rng(2)
+    seeds = [17, 29, 43, 61, 79]
+    np.savez(tmp_path / "head.npz", seeds=seeds, W=rng.normal(size=(5, 1, 768)), b=np.zeros((5, 1)))
+    digest = hashlib.sha256((tmp_path / "head.npz").read_bytes()).hexdigest()
+    model = dict(model_id="radino_regional_g12_max_bin", grid=12, aggregator="max",
+                 weight_sha256=digest, seeds=seeds)
+    (tmp_path / "bundle.json").write_text(json.dumps({"model": model}))
+    (tmp_path / "fusion.json").write_text("{}")
+    hashes = {name: hashlib.sha256((tmp_path / name).read_bytes()).hexdigest()
+              for name in regional.PARITY_BUNDLE_FILES}
+    assert regional.check_head(tmp_path, hashes)["finite_nonzero_gradients"]
+    (tmp_path / "head.npz").write_bytes(b"changed")
+    with pytest.raises(ValueError, match="SHA-256"):
+        regional.check_head(tmp_path, hashes)

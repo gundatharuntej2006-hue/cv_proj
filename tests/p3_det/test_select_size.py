@@ -41,7 +41,8 @@ def make_run(root: Path, size: int, quality: float, *, epochs=3, seed=0, prep=No
     prep = prep or {"margin": 0.1, "clahe": False, "provisional": False}
     (d / "run_meta.json").write_text(json.dumps({
         "run_name": f"dfine_s_{size}", "run_dir": d.name, "input_size": size, "seed": seed,
-        "schedule_hash": sched, "preprocessing": prep, "config": {"schedule": {"epochs": epochs}}}))
+        "schedule_hash": sched, "preprocessing": prep, "config": {"schedule": {"epochs": epochs}},
+        "environments": [T4]}))
     n_logged = epochs if finished else epochs - 1
     (d / "train_log.csv").write_text("epoch,train_loss,dev_ap50\n" + "".join(f"{e},1.0,0.1\n" for e in range(n_logged)))
     (d / "dev_ground_truth.json").write_text(json.dumps({"images": GT}))
@@ -134,6 +135,18 @@ def test_refuses_lock_on_provisional_and_without_commit(env):
         ss.compare(r512, r640, path=env["path"], evidence_dir=env["ev"])
 
 
+def test_refuses_lock_while_d21_is_unlocked(env, monkeypatch):
+    r512, r640 = make_run(env["root"], 512, 0.5), make_run(env["root"], 640, 0.6)
+    monkeypatch.setattr(ss, "bootstrap_settings", lambda: (20, 0, "default"))
+    with pytest.raises(ss.Refused, match="D21 is unlocked"):
+        run_compare(env, r512, r640, lock=True)
+    doc, code = run_compare(env, r512, r640)                 # dry run still allowed, stays unlocked
+    assert code == 0 and doc["locked"] is False and doc["value"]["input_size"] in (512, 640)
+    monkeypatch.setattr(ss, "bootstrap_settings", lambda: (20, 0, "D21"))
+    with pytest.raises(ss.Refused, match="criterion commit not found"):   # past the D21 rule
+        run_compare(env, r512, r640, lock=True)
+
+
 def test_refuses_changed_criterion(env):
     doc = json.loads(env["path"].read_text())
     doc["criterion_preregistered"] += " (edited later)"
@@ -171,3 +184,28 @@ def test_training_refused_while_feasibility_values_are_null():
         pytest.skip("feasibility values already filled in")
     with pytest.raises(ValueError, match="p3_dfine_feasibility.md"):
         require_trainable(cfg)
+
+
+def _with_environment(run: Path, sessions: list[dict]) -> Path:
+    doc = json.loads((run / "run_meta.json").read_text())
+    doc["environments"] = sessions
+    doc["sessions"] = [{} for _ in sessions]
+    (run / "run_meta.json").write_text(json.dumps(doc))
+    return run
+
+
+T4 = {"gpu": "Tesla T4", "torch": "2.6.0", "cuda": "12.4", "cudnn": 90100, "pip_freeze_sha256": "f" * 64,
+      "lock_packages": ["scipy"], "seed_util": "tbcore.seed.set_all", "cudnn_deterministic": True,
+      "cudnn_benchmark": False}
+
+
+def test_refuses_different_environments_unless_a_reason_is_recorded(env):
+    r512 = _with_environment(make_run(env["root"], 512, 0.5), [T4])
+    r640 = _with_environment(make_run(env["root"], 640, 0.6), [T4, dict(T4, cuda="12.8")])
+    with pytest.raises(ss.Refused, match="not comparable: they differ in cuda"):
+        run_compare(env, r512, r640)
+    doc, code = run_compare(env, r512, r640, environment_override="noted in review")
+    assert code == 0 and doc["value"]["environment_override"] == "noted in review"
+    assert doc["value"]["resumed_runs"] == ["640"]
+    evidence = json.loads((env["ev"] / "d16_comparison.json").read_text())
+    assert evidence["environment"]["runs"]["640"]["cuda"] == {"mixed": ["12.4", "12.8"]}

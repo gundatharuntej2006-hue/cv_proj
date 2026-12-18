@@ -1,0 +1,11 @@
+method,seed,dev_auc_best_epoch
+logit_adjusted,17,0.93817
+logit_adjusted,29,0.9378
+logit_adjusted,43,0.93883
+logit_adjusted,61,0.9386
+logit_adjusted,79,0.93817
+weighted_sampler,17,0.93981
+weighted_sampler,29,0.94505
+weighted_sampler,43,0.94562
+weighted_sampler,61,0.94138
+weighted_sampler,79,0.94568

@@ -1,0 +1,26 @@
+{
+ "registry_version": "v1",
+ "c01_sha256": "66506f59892299bc608221002ed7a67a8465a89d4316de3c8e8d03f15b3d7fbf",
+ "models": [
+  {
+   "model_id": "radino_regional_g12_max_bin",
+   "weight_path": "artifacts/p2/bundle_v2_regional/head.npz",
+   "weight_sha256": "2a9fe30be5e149905134cc01296ef55050c84f301e0426f9bbd07f22b2b09a26",
+   "bundle_json_sha256": "ba6e640df632081a66975e5cc570cd799e1244b03438b9fe762fbe4aa5aad794",
+   "fusion_sha256": "b8bfb6d60020e410beaeef85284505a2a7e65ec9c881fac7b2ba165bf2a3cc6f",
+   "trained_on": "C01 v1 train, 3239 rows (sick non-TB excluded)",
+   "dev_auc_seed_mean": 0.9454,
+   "training_recipe": "D10: weighted sampler, max 120 epochs, early stopping on development AUC (patience 15), train log prior odds added to the bias",
+   "produced_by": "scripts/p2_45_rerun_on_c01.py (artifacts/p2/c01_v1_rerun_ws/rerun_manifest.json)"
+  },
+  {
+   "model_id": "effb3_full_clahe0_bin",
+   "weight_path": "effb3_full_clahe0_bin_best.pt (outside git)",
+   "weight_sha256": "470d9b1c73d9a193c8995b55c4b01ce318964c4d8e8b6257e34db019720c3b72",
+   "trained_on": "C01 v1 train, 5939 rows (539 TB), full image, CLAHE off",
+   "dev_auc": 0.9999,
+   "role": "baseline (D12), not served",
+   "produced_by": "scripts/p2_12_train_effnet_kaggle.py (artifacts/p2/cls/d12_effnet_kaggle_run.json)"
+  }
+ ]
+}

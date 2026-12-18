@@ -243,6 +243,43 @@ def test_p2_45_promote_crash_never_serves_an_unattested_fusion_block(tmp_path, m
         api_v2._BUNDLES.clear()
 
 
+def test_every_v2_loader_refuses_what_api_v2_refuses(tmp_path, monkeypatch):
+    """The same crash-window state through pipeline_v2.load_bundle_v2 and serve_v2's loader (which
+    p2_38 / p2_40 also use): the unattested fusion.json is never served, the head still is, and a
+    head or recorded fusion that does not match bundle.json is refused outright."""
+    from p2_cls import pipeline_v2 as P
+    S = _load("serve_v2_hd", "serve_v2.py")
+    run, served = _run(tmp_path, fusion=True), tmp_path / "served"
+    _bundle(served, 2.0, fusion=False)
+    real = R45.os.replace
+
+    def crash(a, b):
+        if Path(b).name == "bundle.json":
+            raise OSError("power cut")
+        return real(a, b)
+
+    monkeypatch.setattr(R45.os, "replace", crash)
+    with pytest.raises(OSError):
+        R45.promote(run, "a" * 64, served)
+    monkeypatch.setenv("P2_BUNDLE", str(served))
+    for b in (P.load_bundle_v2(served), S._bundle()):
+        assert b["fusion"] is None and b["fusion_refused"] and b["W"].shape == (5, 1, 4)
+    S._V2["bundle"] = None
+
+    bad_head, bad_fusion = tmp_path / "bad_head", tmp_path / "bad_fusion"
+    _bundle(bad_head, 1.0)
+    np.savez(bad_head / "head.npz", W=np.full((5, 1, 4), 9.0, np.float32), b=np.zeros((5, 1), np.float32))
+    _bundle(bad_fusion, 1.0)
+    (bad_fusion / "fusion.json").write_text(json.dumps({"tag": 9.0}))
+    for d, why in ((bad_head, "weight_sha256"), (bad_fusion, "fusion_sha256")):
+        with pytest.raises(ValueError, match=why):
+            P.load_bundle_v2(d)
+        monkeypatch.setenv("P2_BUNDLE", str(d))
+        with pytest.raises(ValueError, match=why):
+            S._bundle()
+        S._V2["bundle"] = None
+
+
 # ------------------------------------------------------------------ p2_48: non-finite or empty inputs
 D48 = _load("p2_48_hd", "p2_48_d13_ood_gate.py")
 

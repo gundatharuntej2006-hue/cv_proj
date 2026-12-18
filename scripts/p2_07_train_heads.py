@@ -118,9 +118,10 @@ def main():
                   "best_epochs": [r.best_epoch for r in results], "variant": variant},
         "evidence": [str(out)],
         "data_used": ["train", a.eval_split],
-        "reviewed_by": "p4", "guide_ack": False, "locked": False,
+        "reviewed_by": "", "guide_ack": False, "locked": False,
     }
-    dec = ROOT / "decisions" / "p2_training_recipe.json"
+    # a draft next to the scores: decisions/ is changed only through review
+    dec = out.parent / "d10_training_recipe_DRAFT.json"
     dec.parent.mkdir(parents=True, exist_ok=True)
     json.dump(d10, open(dec, "w", encoding="utf-8"), indent=1)
     print("wrote %s (D10, locked=false pending P2-08/P2-09)" % dec)

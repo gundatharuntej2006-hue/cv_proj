@@ -1,0 +1,379 @@
+{
+  "release_id": "tbx11k-r1",
+  "checks": [
+    {
+      "check": "index has the top-level fields",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "check": "status is provisional, or approved with approvers",
+      "pass": true,
+      "detail": {
+        "status": "provisional",
+        "approved_by": []
+      }
+    },
+    {
+      "check": "index has entries",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "check": "each contract once (C06: once per split and margin)",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "check": "files map lists every entry's path and SHA-256 (the detector's release keys)",
+      "pass": true,
+      "detail": {
+        "missing": [],
+        "extra_or_different": []
+      }
+    },
+    {
+      "check": "C01 data/splits/tbx11k_splits_v1.csv: entry fields",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "check": "C01 data/splits/tbx11k_splits_v1.csv: SHA-256 matches",
+      "pass": true,
+      "detail": {
+        "index": "05b67b4d0464860603fd9eb6d19cb766bc859139c146eb4a49229353ac9c8d7c",
+        "file": "05b67b4d0464860603fd9eb6d19cb766bc859139c146eb4a49229353ac9c8d7c"
+      }
+    },
+    {
+      "check": "C01 data/splits/tbx11k_splits_v1.csv: rows match",
+      "pass": true,
+      "detail": {
+        "index": 8400,
+        "file": 8400
+      }
+    },
+    {
+      "check": "C01 data/splits/tbx11k_splits_v1.csv: rows_by_split matches",
+      "pass": true,
+      "detail": {
+        "index": {
+          "calibration": 869,
+          "development": 642,
+          "excluded_duplicate": 77,
+          "internal_test": 872,
+          "train": 5940
+        },
+        "file": {
+          "calibration": 869,
+          "development": 642,
+          "excluded_duplicate": 77,
+          "internal_test": 872,
+          "train": 5940
+        }
+      }
+    },
+    {
+      "check": "C01 data/splits/tbx11k_splits_v1.csv: frozen_rows_sha256 matches",
+      "pass": true,
+      "detail": {
+        "index": "611123a7fc02c24a6f0f9963fe3d3993439452f6a704619f92b9e16a63d0fbfc",
+        "file": "611123a7fc02c24a6f0f9963fe3d3993439452f6a704619f92b9e16a63d0fbfc"
+      }
+    },
+    {
+      "check": "C01 data/splits/tbx11k_splits_v1.csv: pixel digest links to this release's C04",
+      "pass": true,
+      "detail": {
+        "built_from_c04": "18893327ca295bea4f85e2c06ae8530df913d013c29d1d2b35281d4761f853e4",
+        "value": "not_applicable"
+      }
+    },
+    {
+      "check": "C01 data/splits/tbx11k_splits_v1.csv: C01 build report is named (required for a non-mock release)",
+      "pass": true,
+      "detail": {
+        "validation_report": {
+          "path": "artifacts/p1/c01_v1_report.json",
+          "sha256": "8a64c49c7fbaf4c4c59fef8939a7e12c0d732b13a7b32b86d82c7d5bea2ab467"
+        }
+      }
+    },
+    {
+      "check": "C01 data/splits/tbx11k_splits_v1.csv: validation report SHA-256 matches",
+      "pass": true,
+      "detail": {
+        "index": "8a64c49c7fbaf4c4c59fef8939a7e12c0d732b13a7b32b86d82c7d5bea2ab467",
+        "file": "8a64c49c7fbaf4c4c59fef8939a7e12c0d732b13a7b32b86d82c7d5bea2ab467"
+      }
+    },
+    {
+      "check": "C01 data/splits/tbx11k_splits_v1.csv: C01 build report passed and names this file",
+      "pass": true,
+      "detail": {
+        "all_pass": true,
+        "report_sha256": "05b67b4d0464860603fd9eb6d19cb766bc859139c146eb4a49229353ac9c8d7c",
+        "file_sha256": "05b67b4d0464860603fd9eb6d19cb766bc859139c146eb4a49229353ac9c8d7c",
+        "report_frozen_rows": "611123a7fc02c24a6f0f9963fe3d3993439452f6a704619f92b9e16a63d0fbfc",
+        "file_frozen_rows": "611123a7fc02c24a6f0f9963fe3d3993439452f6a704619f92b9e16a63d0fbfc"
+      }
+    },
+    {
+      "check": "C04 data/processed/v1/manifest.parquet: entry fields",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "check": "C04 data/processed/v1/manifest.parquet: SHA-256 matches",
+      "pass": true,
+      "detail": {
+        "index": "ecabfe9d311a700e6c084bdc5a88207d064788f6507cada5bb77f916c5c8a45a",
+        "file": "ecabfe9d311a700e6c084bdc5a88207d064788f6507cada5bb77f916c5c8a45a"
+      }
+    },
+    {
+      "check": "C04 data/processed/v1/manifest.parquet: rows match",
+      "pass": true,
+      "detail": {
+        "index": 8323,
+        "file": 8323
+      }
+    },
+    {
+      "check": "C04 data/processed/v1/manifest.parquet: content SHA-256 matches",
+      "pass": true,
+      "detail": {
+        "index": "eaabdcfb55d49fdcb4da5704b133f3a3b343ad75ba9fd386e2e724524c7c0fe6",
+        "file": "eaabdcfb55d49fdcb4da5704b133f3a3b343ad75ba9fd386e2e724524c7c0fe6"
+      }
+    },
+    {
+      "check": "C04 data/processed/v1/manifest.parquet: built_from C01 is this release's file",
+      "pass": true,
+      "detail": {
+        "built_from": "05b67b4d0464860603fd9eb6d19cb766bc859139c146eb4a49229353ac9c8d7c",
+        "entry": "05b67b4d0464860603fd9eb6d19cb766bc859139c146eb4a49229353ac9c8d7c"
+      }
+    },
+    {
+      "check": "C04 data/processed/v1/manifest.parquet: pixel digest is a hash, or unavailable with a reason",
+      "pass": true,
+      "detail": {
+        "value": "18893327ca295bea4f85e2c06ae8530df913d013c29d1d2b35281d4761f853e4"
+      }
+    },
+    {
+      "check": "C04 data/processed/v1/manifest.parquet: PNG files present and byte-identical to sha256_img512",
+      "pass": true,
+      "detail": {
+        "checked": 8323,
+        "unreadable": 0,
+        "changed": 0
+      }
+    },
+    {
+      "check": "C04 data/processed/v1/manifest.parquet: pixel digest recomputed from the PNGs",
+      "pass": true,
+      "detail": {
+        "index": "18893327ca295bea4f85e2c06ae8530df913d013c29d1d2b35281d4761f853e4",
+        "recomputed": "18893327ca295bea4f85e2c06ae8530df913d013c29d1d2b35281d4761f853e4"
+      }
+    },
+    {
+      "check": "C04 data/processed/v1-clahe/manifest.parquet: entry fields",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "check": "C04 data/processed/v1-clahe/manifest.parquet: SHA-256 matches",
+      "pass": true,
+      "detail": {
+        "index": "d78ffb4bb560bbca04fd6433c69247198aa3f2da0db78966f413d51ba748d9de",
+        "file": "d78ffb4bb560bbca04fd6433c69247198aa3f2da0db78966f413d51ba748d9de"
+      }
+    },
+    {
+      "check": "C04 data/processed/v1-clahe/manifest.parquet: rows match",
+      "pass": true,
+      "detail": {
+        "index": 8323,
+        "file": 8323
+      }
+    },
+    {
+      "check": "C04 data/processed/v1-clahe/manifest.parquet: content SHA-256 matches",
+      "pass": true,
+      "detail": {
+        "index": "6a2a52b1f00b125d59283eb64b77b15eb73a50cf7fb8d306fee2b7573819ecaa",
+        "file": "6a2a52b1f00b125d59283eb64b77b15eb73a50cf7fb8d306fee2b7573819ecaa"
+      }
+    },
+    {
+      "check": "C04 data/processed/v1-clahe/manifest.parquet: built_from C01 is this release's file",
+      "pass": true,
+      "detail": {
+        "built_from": "05b67b4d0464860603fd9eb6d19cb766bc859139c146eb4a49229353ac9c8d7c",
+        "entry": "05b67b4d0464860603fd9eb6d19cb766bc859139c146eb4a49229353ac9c8d7c"
+      }
+    },
+    {
+      "check": "C04 data/processed/v1-clahe/manifest.parquet: pixel digest is a hash, or unavailable with a reason",
+      "pass": true,
+      "detail": {
+        "value": "3d4f9f233cecc7294143083bfce0a6defe94936f36c89e563ddafe16adfd3ae8"
+      }
+    },
+    {
+      "check": "C04 data/processed/v1-clahe/manifest.parquet: PNG files present and byte-identical to sha256_img512",
+      "pass": true,
+      "detail": {
+        "checked": 8323,
+        "unreadable": 0,
+        "changed": 0
+      }
+    },
+    {
+      "check": "C04 data/processed/v1-clahe/manifest.parquet: pixel digest recomputed from the PNGs",
+      "pass": true,
+      "detail": {
+        "index": "3d4f9f233cecc7294143083bfce0a6defe94936f36c89e563ddafe16adfd3ae8",
+        "recomputed": "3d4f9f233cecc7294143083bfce0a6defe94936f36c89e563ddafe16adfd3ae8"
+      }
+    },
+    {
+      "check": "C06 data/boxes/v1/coco_train_full.json: entry fields",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "check": "C06 data/boxes/v1/coco_train_full.json: SHA-256 matches",
+      "pass": true,
+      "detail": {
+        "index": "d23364041215d6657ec14dca18e11cc7494e04e8af5a500030cc2d046fa560f3",
+        "file": "d23364041215d6657ec14dca18e11cc7494e04e8af5a500030cc2d046fa560f3"
+      }
+    },
+    {
+      "check": "C06 data/boxes/v1/coco_train_full.json: rows match",
+      "pass": true,
+      "detail": {
+        "index": 5939,
+        "file": 5939
+      }
+    },
+    {
+      "check": "C06 data/boxes/v1/coco_train_full.json: boxes match",
+      "pass": true,
+      "detail": {
+        "index": 803,
+        "file": 803
+      }
+    },
+    {
+      "check": "C06 data/boxes/v1/coco_train_full.json: built_from C01 is this release's file",
+      "pass": true,
+      "detail": {
+        "built_from": "05b67b4d0464860603fd9eb6d19cb766bc859139c146eb4a49229353ac9c8d7c",
+        "entry": "05b67b4d0464860603fd9eb6d19cb766bc859139c146eb4a49229353ac9c8d7c"
+      }
+    },
+    {
+      "check": "C06 data/boxes/v1/coco_train_full.json: built_from C04 is this release's file",
+      "pass": true,
+      "detail": {
+        "built_from": "ecabfe9d311a700e6c084bdc5a88207d064788f6507cada5bb77f916c5c8a45a",
+        "entry": "ecabfe9d311a700e6c084bdc5a88207d064788f6507cada5bb77f916c5c8a45a"
+      }
+    },
+    {
+      "check": "C06 data/boxes/v1/coco_train_full.json: pixel digest links to this release's C04",
+      "pass": true,
+      "detail": {
+        "built_from_c04": "18893327ca295bea4f85e2c06ae8530df913d013c29d1d2b35281d4761f853e4",
+        "value": "not_applicable"
+      }
+    },
+    {
+      "check": "C06 data/boxes/v1/coco_development_full.json: entry fields",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "check": "C06 data/boxes/v1/coco_development_full.json: SHA-256 matches",
+      "pass": true,
+      "detail": {
+        "index": "caaeeaa6fdb1e4a2044ded4a576a9ea295d05586ba701228a9bbc16e066fea2f",
+        "file": "caaeeaa6fdb1e4a2044ded4a576a9ea295d05586ba701228a9bbc16e066fea2f"
+      }
+    },
+    {
+      "check": "C06 data/boxes/v1/coco_development_full.json: rows match",
+      "pass": true,
+      "detail": {
+        "index": 642,
+        "file": 642
+      }
+    },
+    {
+      "check": "C06 data/boxes/v1/coco_development_full.json: boxes match",
+      "pass": true,
+      "detail": {
+        "index": 99,
+        "file": 99
+      }
+    },
+    {
+      "check": "C06 data/boxes/v1/coco_development_full.json: built_from C01 is this release's file",
+      "pass": true,
+      "detail": {
+        "built_from": "05b67b4d0464860603fd9eb6d19cb766bc859139c146eb4a49229353ac9c8d7c",
+        "entry": "05b67b4d0464860603fd9eb6d19cb766bc859139c146eb4a49229353ac9c8d7c"
+      }
+    },
+    {
+      "check": "C06 data/boxes/v1/coco_development_full.json: built_from C04 is this release's file",
+      "pass": true,
+      "detail": {
+        "built_from": "ecabfe9d311a700e6c084bdc5a88207d064788f6507cada5bb77f916c5c8a45a",
+        "entry": "ecabfe9d311a700e6c084bdc5a88207d064788f6507cada5bb77f916c5c8a45a"
+      }
+    },
+    {
+      "check": "C06 data/boxes/v1/coco_development_full.json: pixel digest links to this release's C04",
+      "pass": true,
+      "detail": {
+        "built_from_c04": "18893327ca295bea4f85e2c06ae8530df913d013c29d1d2b35281d4761f853e4",
+        "value": "not_applicable"
+      }
+    },
+    {
+      "check": "expected C01 SHA-256 (from the handoff) matches the index",
+      "pass": true,
+      "detail": {
+        "expected": "05b67b4d0464860603fd9eb6d19cb766bc859139c146eb4a49229353ac9c8d7c",
+        "index": "05b67b4d0464860603fd9eb6d19cb766bc859139c146eb4a49229353ac9c8d7c"
+      }
+    },
+    {
+      "check": "notice SHA-256 matches",
+      "pass": true,
+      "detail": {
+        "index": "1e4af010a4d0bc539be2ba32a25324453fcf6bcf160526e181d6c18ee0316e56",
+        "file": "1e4af010a4d0bc539be2ba32a25324453fcf6bcf160526e181d6c18ee0316e56"
+      }
+    },
+    {
+      "check": "notice carries the TBX11K attribution and licence statements",
+      "pass": true,
+      "detail": []
+    },
+    {
+      "check": "no image ID in the index or the notice",
+      "pass": true,
+      "detail": null
+    }
+  ],
+  "all_pass": true,
+  "index_sha256": "0ecdbfabcd0b03c83697c7912667c526deffb27f54669cd2d04b556de86c2baf",
+  "verified_utc": "2026-12-11T09:39:29Z"
+}

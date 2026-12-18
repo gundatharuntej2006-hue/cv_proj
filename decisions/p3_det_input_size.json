@@ -2,21 +2,66 @@
   "decision_id": "D16",
   "owner": "p3",
   "title": "Detector input size (512 vs 640)",
-  "criterion_preregistered": "The D-FINE TB-lesion detector input size is chosen between 512 and 640 by development AP at IoU 0.50 (methodology section 7), computed with p3_det.metrics.ap50 (pycocotools-equivalent, full 512-image coordinates, all original ground-truth boxes, D21) on each run's FINAL-epoch EMA weights. Both runs use configs identical except input size (same schedule hash: seed, epochs, batch size, learning rates, augmentation) and the LOCKED D08/D09 preprocessing; runs on provisional preprocessing are not eligible. The size with the higher point estimate is kept; an exact tie keeps 512 (native TBX11K resolution). 95% CIs: percentile bootstrap over development images, stratified TB/non-TB, B and seed from D21 (default B=2000, seed 0); the paired bootstrap CI of AP50(640) - AP50(512) is reported and does not change the rule. Contingency: if the chosen size has development AP50 < 0.05, D16 is not locked, tuning stops, and the detector contingency is raised with P4 (negative result reported, link rule disabled, Grad-CAM as the main localisation evidence).",
-  "preregistered_at": "2026-10-08",
+  "criterion_preregistered": "The D-FINE TB-lesion detector input size is chosen between 512 and 640 by development AP at IoU 0.50 (methodology section 7), computed with p3_det.metrics.ap50 (pycocotools-equivalent, full 512-image coordinates, all original ground-truth boxes) on each run's FINAL-epoch EMA weights. Both runs use configs identical except input size (same schedule hash: seed, 35 epochs, batch size, flat learning-rate schedule and augmentation) and the same approved, LOCKED D24 detector preprocessing; runs on provisional preprocessing, and D24 study arms, are not eligible. The size with the higher point estimate is kept; an exact tie keeps 512 (native TBX11K resolution). 95% CIs: percentile bootstrap over development images, stratified TB/non-TB, with B and seed from the guide-reviewed D21; the paired bootstrap CI of AP50(640) - AP50(512) is reported and does not change the rule. Contingency: if the chosen size has development AP50 < 0.05, D16 is not locked, tuning stops, and the detector contingency is raised with P4 (negative result reported, link rule disabled, Grad-CAM as the main localisation evidence).",
+  "preregistered_at": "2026-12-12",
   "candidates": [
     512,
     640
   ],
-  "value": {},
-  "evidence": [],
+  "value": {
+    "input_size": 512,
+    "ap50_512": {
+      "value": 0.73307,
+      "ci_low": 0.63938,
+      "ci_high": 0.82576,
+      "n_images": 642,
+      "n_tb_images": 60,
+      "n_non_tb_images": 582,
+      "n_boxes": 99
+    },
+    "ap50_640": {
+      "value": 0.72492,
+      "ci_low": 0.62304,
+      "ci_high": 0.82417,
+      "n_images": 642,
+      "n_tb_images": 60,
+      "n_non_tb_images": 582,
+      "n_boxes": 99
+    },
+    "ap50_640_minus_512": {
+      "value": -0.00815,
+      "ci_low": -0.08647,
+      "ci_high": 0.06532
+    },
+    "seed": 0,
+    "schedule_hash": "sha256:9dac43fb579e165a484fe22c09bca48ad0230d8269a032655b1d536b7c5b2ecd",
+    "preprocessing": {
+      "margin": null,
+      "clahe": false,
+      "provisional": false
+    },
+    "criterion_commit": "cd25af98873e998a0f624e36ceb238c4ce2f58a4",
+    "contingency": {
+      "threshold_ap50": 0.05,
+      "triggered": false
+    },
+    "environment_override": null,
+    "resumed_runs": []
+  },
+  "evidence": [
+    "artifacts/p3/det/select_size/d16_comparison.json",
+    "docs/team_decisions_2026-12-11.md",
+    "docs/p3_stage2_review.md",
+    "artifacts/p3/det/stage2_handoff.json"
+  ],
   "data_used": [
     "train",
     "development"
   ],
   "reviewed_by": "p4",
   "guide_ack": false,
-  "locked": false,
-  "locked_at": null,
-  "git_sha": null
+  "locked": true,
+  "locked_at": "2026-12-15",
+  "git_sha": "1b69571548ea5b3bd84a2a8b45e608193b537584",
+  "note": "Stage 2 re-registration against D24 lock a6fb35862aa82031b6b343f0e6f6d6ad67ab3773. The previous D08/D09 rule is superseded under the P4 decision history disposition. The criterion was registered before eligible final runs. D21 supplies the confidence interval settings. Kunal (P4) confirmed cd25af9 as the 35-epoch rule after exclusive boundary 9f05682. See the pre-run team agreement (8486d34) and Atul's verified handoff in docs/p3_stage2_review.md. Part C used R7 ref 30cb80f and Part B used e885465."
 }

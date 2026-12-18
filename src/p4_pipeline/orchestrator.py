@@ -37,6 +37,13 @@ def _finite_number(value: Any, field: str) -> float:
     return float(value)
 
 
+def _score_or_none(value: Any, field: str) -> Optional[float]:
+    """A quality-rejected image is not scored: the gate reports NaN (or None) instead of a score."""
+    if value is None or (isinstance(value, float) and math.isnan(value)):
+        return None
+    return _finite_number(value, field)
+
+
 def _probability(value: Any, field: str) -> float:
     probability = _finite_number(value, field)
     if not 0 <= probability <= 1:
@@ -66,10 +73,10 @@ class TriagePipelineOrchestrator:
 
     def __init__(
         self,
-        temperature: float = 1.37,
-        t_lower: float = 0.18,
-        t_upper: float = 0.83,
-        det_conf_threshold: float = 0.42,
+        temperature: float = 1.0,
+        t_lower: Optional[float] = None,
+        t_upper: Optional[float] = None,
+        det_conf_threshold: Optional[float] = None,
         r1_module: Optional[Any] = None,
         r2_cls_module: Optional[Any] = None,
         r2_gate_module: Optional[Any] = None,
@@ -78,9 +85,11 @@ class TriagePipelineOrchestrator:
         r3_detector_input_provider: Optional[Any] = None,
     ):
         self.temperature = float(temperature)
-        self.t_lower = float(t_lower)
-        self.t_upper = float(t_upper)
-        self.det_conf_threshold = float(det_conf_threshold)
+        # None = no triage thresholds (D23 not locked): cases keep their score but get no category
+        self.t_lower = None if t_lower is None else float(t_lower)
+        self.t_upper = None if t_upper is None else float(t_upper)
+        # No built-in numbers: T = 1.0 is no scaling; thresholds come only from locked D18/D22/D23
+        self.det_conf_threshold = None if det_conf_threshold is None else float(det_conf_threshold)
         self.scaler = TemperatureScaler(temperature=self.temperature)
 
         self.r1 = r1_module
@@ -196,12 +205,15 @@ class TriagePipelineOrchestrator:
                 if not all(isinstance(flag, (bool, np.bool_)) for flag in (gate.quality_pass, gate.gate_pass)):
                     raise ValueError("R2 gate flags must be Boolean")
                 reasons = getattr(gate, "reasons", getattr(gate, "quality_reasons", []))
+                quality_pass = bool(gate.quality_pass)
                 gate_block = GateBlock.model_validate(
                     {
-                        "quality_pass": bool(gate.quality_pass),
-                        "gate_pass": bool(gate.gate_pass) and bool(gate.quality_pass),
+                        "quality_pass": quality_pass,
+                        "gate_pass": bool(gate.gate_pass) and quality_pass,
                         "quality_reasons": reasons,
-                        "ood_score": _finite_number(gate.ood_score, "ood_score"),
+                        # only a quality-passed image must carry a real OOD score
+                        "ood_score": (_finite_number(gate.ood_score, "ood_score") if quality_pass
+                                      else _score_or_none(gate.ood_score, "ood_score")),
                         "ood_threshold": _finite_number(gate.ood_threshold, "ood_threshold"),
                         "view": getattr(gate, "view", None),
                     },
@@ -306,6 +318,8 @@ class TriagePipelineOrchestrator:
                         raise ValueError("Locked R3 detector requires its D24 input provider")
                 else:
                     threshold = self.det_conf_threshold
+                    if threshold is None:
+                        raise ValueError("No detector confidence threshold (D18 not locked)")
                 det_img, det_crop = img512, crop_box
                 if self.r3_detector_input_provider is not None:
                     det_img, det_crop = self.r3_detector_input_provider(img512)
@@ -336,16 +350,18 @@ class TriagePipelineOrchestrator:
         # -------------------------------------------------------------------
         # Step 6: Triage & Link Rule
         # -------------------------------------------------------------------
-        tr = triage_case(p_cal, n_lesions, self.t_lower, self.t_upper)
-        triage_block = TriageBlock(
-            t_lower=self.t_lower,
-            t_upper=self.t_upper,
-            category_pre_link=str(tr["category_pre_link"]),
-            link_fired=bool(tr["link_fired"]),
-            category_final=str(tr["category_final"]),
-            screen_positive=bool(tr["screen_positive"]),
-            operating_point="locked_default",
-        )
+        triage_block = None
+        if self.t_lower is not None and self.t_upper is not None:
+            tr = triage_case(p_cal, n_lesions, self.t_lower, self.t_upper)
+            triage_block = TriageBlock(
+                t_lower=self.t_lower,
+                t_upper=self.t_upper,
+                category_pre_link=str(tr["category_pre_link"]),
+                link_fired=bool(tr["link_fired"]),
+                category_final=str(tr["category_final"]),
+                screen_positive=bool(tr["screen_positive"]),
+                operating_point="locked_default",
+            )
 
         # -------------------------------------------------------------------
         # Step 7: Explainability (R3)

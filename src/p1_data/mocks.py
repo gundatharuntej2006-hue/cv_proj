@@ -39,7 +39,6 @@ import argparse
 import hashlib
 import io
 import json
-import math
 from pathlib import Path
 
 import numpy as np
@@ -48,6 +47,7 @@ from PIL import Image
 
 from p1_data import store
 from p1_data.artifacts import atomic_write_bytes
+from p1_data.lung_roi import crop_for_margin  # the P1 crop geometry, shared with the real C05 build
 
 SEED = 20260921
 SIZE = 512
@@ -161,15 +161,6 @@ def _mask(lung: tuple[int, int, int, int]) -> np.ndarray:
     mask[y0:y1, x0:mid - 8] = 255
     mask[y0:y1, mid + 8:x1] = 255
     return mask
-
-
-def crop_for_margin(lung: tuple[int, int, int, int], margin: float) -> tuple[int, int, int, int]:
-    """Illustrative only (TA-22 draft, D09 pending): expand by ``margin`` of the lung box
-    size on each side, floor the start, ceil the end, clamp to the half-open frame."""
-    x0, y0, x1, y1 = lung
-    mx, my = margin * (x1 - x0), margin * (y1 - y0)
-    return (max(0, math.floor(x0 - mx)), max(0, math.floor(y0 - my)),
-            min(SIZE, math.ceil(x1 + mx)), min(SIZE, math.ceil(y1 + my)))
 
 
 def c05_frame() -> pd.DataFrame:

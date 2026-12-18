@@ -1,0 +1,24 @@
+{
+ "decision": "D07",
+ "split": "development",
+ "c01_sha256": "66506f59892299bc608221002ed7a67a8465a89d4316de3c8e8d03f15b3d7fbf",
+ "store": "C04 v1 img512 (P1 handoff extract)",
+ "thresholds": {
+  "blank_std": 0.02,
+  "dark_mean": 0.12,
+  "bright_mean": 0.88,
+  "saturated_frac": 0.5,
+  "min_side": 256,
+  "max_aspect": 1.6
+ },
+ "n": 642,
+ "rejected": 0,
+ "rate": 0.0,
+ "ci95": [
+  0.0,
+  0.0059
+ ],
+ "by_reason": {},
+ "limit": 0.01,
+ "within_limit": true
+}
