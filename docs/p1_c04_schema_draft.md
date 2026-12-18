@@ -32,7 +32,7 @@ Every field is required: it is non-null in every row. "Empty" means the empty st
 |---|---|---|
 | `image_id` | string | Unique; matches `[A-Za-z0-9_-]{1,64}`; equals the C01 `image_id` |
 | `dataset` | string | One of `tbx11k`, `shenzhen`, `montgomery`, `fallback` (v0 has only `tbx11k`) |
-| `split` | string | One of `train`, `development`, `calibration`, `internal_test`, `challenge_test`; equals the C01 `split` |
+| `split` | string | One of `train`, `development`, `calibration`, `internal_test`, `challenge_test`, `external_test`; equals the C01 `split` (C02 `split` for Shenzhen/Montgomery rows, which live in the separate `external_manifest.parquet` written by `p1_data.external_store` under the P4 `external_test` token) |
 | `src_rel_path` | string | POSIX path relative to the raw root; equals the C01 `rel_path`; must stay inside the root |
 | `src_sha256` | string | 64 lowercase hex characters; SHA-256 of the raw source bytes |
 | `src_format` | string | One of `png`, `jpg`, `dicom`, `unknown` |

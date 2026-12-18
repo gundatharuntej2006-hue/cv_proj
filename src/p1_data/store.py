@@ -44,7 +44,8 @@ CLAHE_PARAMS = {"function": "p1_data.ingest.apply_clahe", "library": "opencv cre
 _VERSION = re.compile(r"v\d+(?:\.\d+)?")
 SCHEMA_STATUS = "DRAFT / PENDING ALL-TEAM APPROVAL"
 DATASETS = ("tbx11k", "shenzhen", "montgomery", "fallback")
-SPLITS = ("train", "development", "calibration", "internal_test", "challenge_test")
+# external_test: Shenzhen/Montgomery rows (C02), written only by p1_data.external_store under the P4 token.
+SPLITS = ("train", "development", "calibration", "internal_test", "challenge_test", "external_test")
 SRC_FORMATS = ("png", "jpg", "dicom", "unknown")
 DECODE_STATUSES = ("ok", "unreadable")
 _ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
