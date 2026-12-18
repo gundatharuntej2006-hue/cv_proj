@@ -1,0 +1,19 @@
+{
+ "contract": "C08",
+ "split": "calibration",
+ "rows": 869,
+ "model_id": "radino_regional_g12_max_bin",
+ "head_sha256": "2a9fe30be5e149905134cc01296ef55050c84f301e0426f9bbd07f22b2b09a26",
+ "splits_file": "tbx11k_splits_v1.csv",
+ "splits_sha256": "05b67b4d0464860603fd9eb6d19cb766bc859139c146eb4a49229353ac9c8d7c",
+ "score": "seed-mean of per-seed max region logit; p_tb_raw = sigmoid(logit_tb), not calibrated",
+ "model_status": "provisional; outside D14 until registered",
+ "model_id_note": "radino_regional_g12_max_bin is the served v2 head; it is not yet an entry in decisions/p2_model_registry.json (D14), which still lists the global head",
+ "model_sha_convention": "full SHA-256 of the bundle's head.npz (all five seeds); seed = first seed",
+ "parquet_sha256": "ea896863cef6836d4c5d452d84958ef2746892c2c459f9ab1439d2ce21fa36d0",
+ "bundle_splits_sha256": "66506f59892299bc608221002ed7a67a8465a89d4316de3c8e8d03f15b3d7fbf",
+ "bundle_splits_kept": [
+  "development",
+  "train"
+ ]
+}

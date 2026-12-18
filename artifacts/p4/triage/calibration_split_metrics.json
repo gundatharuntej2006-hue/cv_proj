@@ -1,0 +1,34 @@
+{
+  "decision_id": "D23",
+  "split": "calibration",
+  "model_id": "radino_regional_g12_max_bin",
+  "n": 869,
+  "n_tb": 97,
+  "temperature": 0.8231,
+  "t_lower": 0.1929,
+  "t_upper": 0.7996,
+  "alpha": 0.1,
+  "target_precision": 0.8,
+  "min_upper_count": 10,
+  "classifier_only_sensitivity_at_t_lower": 0.9175257731958762,
+  "n_at_or_above_t_upper": 80,
+  "precision_at_t_upper": 0.8,
+  "note": "Classifier-only calibration figures; the detector link rule is not applied.",
+  "inputs": {
+    "c08": {
+      "path": "c08_calibration.parquet",
+      "sha256": "ea896863cef6836d4c5d452d84958ef2746892c2c459f9ab1439d2ce21fa36d0"
+    },
+    "c01": {
+      "path": "tbx11k_splits_v1.csv",
+      "sha256": "05b67b4d0464860603fd9eb6d19cb766bc859139c146eb4a49229353ac9c8d7c"
+    },
+    "temperature_fit": {
+      "path": "dev_temperature_fit.json",
+      "sha256": "01eced210c64792e9bedd681006f4201885d0eaf953e608747ca081a5ce9e819"
+    }
+  },
+  "code_git_sha": "e0c876598ed767e77fc7743e3540f7412a5274b7",
+  "created_at": "2026-12-17T20:52:49.602726+00:00",
+  "source_metrics_sha256": "237d5436443c9970d3a0e72ee7a43b5be245a257a3efd332e5925473950c3f71"
+}
