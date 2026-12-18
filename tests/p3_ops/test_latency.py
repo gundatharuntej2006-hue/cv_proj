@@ -67,6 +67,81 @@ def test_rows_have_required_columns_and_counts():
     assert "| Stage | Median (ms) | p95 (ms) | n |" in md and "PASS" in md and "1 not analysed" in md
 
 
+def _zero_default(status, total, wall, **ran):
+    """A C14 TimingBlock: every stage present, 0 ms for those the case never reached."""
+    return {"case_id": "c_x", "status": status, "total": total, "wall_clock": wall,
+            **{s: ran.get(s, 0) for s in latency.STAGES if s != "total"}}
+
+
+def test_stages_a_case_never_reached_are_not_counted_as_zero_ms():
+    analysed = [_zero_default("ANALYSED", 600, 650, standardise=10, gate=30, classify=150, detect=50, explain=360)
+                for _ in range(4)]
+    rejected = _zero_default("REJECTED_GATE", 40, 45, standardise=10, gate=30)
+    unreadable = _zero_default("UNREADABLE", 5, 6, standardise=5)
+    s = latency.summarise("gpu", analysed + [rejected, unreadable], "m", "x")
+    by = {r["stage"]: r for r in s.rows}
+    assert by["classify"]["n"] == by["detect"]["n"] == by["explain"]["n"] == by["segment"]["n"] == 4
+    assert by["classify"]["median_ms"] == 150.0                          # no 0 ms from the stopped cases
+    assert by["gate"]["n"] == 5 and by["standardise"]["n"] == 6
+    assert by["total"]["n"] == by["wall_clock"]["n"] == 6                  # every measured image still counts
+    assert s.n_not_analysed == 2
+
+
+def test_resummarise_rebuilds_the_summary_from_the_per_image_file(tmp_path):
+    analysed = [_zero_default("ANALYSED", 600 + i, 650 + i, standardise=10, gate=30, classify=150, detect=50,
+                              explain=360) for i in range(3)]
+    rejected = _zero_default("REJECTED_GATE", 40, 45, standardise=10, gate=30)
+    s = latency.summarise("cpu", analysed + [rejected], "fixture machine", "f" * 40, today="2026-12-18",
+                          peak_rss_gb=3.12, c01_version="v1")
+    paths = latency.write_outputs(s, analysed + [rejected], tmp_path)
+    with open(paths["summary"], newline="") as f:                          # an old summary counting the 0 ms
+        rows = list(csv.DictReader(f))
+    for row in rows:
+        row["n"] = "4"
+    with open(paths["summary"], "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=latency.SUMMARY_FIELDS)
+        w.writeheader()
+        w.writerows(rows)
+    per_image = paths["per_image"].read_bytes()
+
+    again = latency.resummarise("cpu", tmp_path)
+    by = {r["stage"]: r for r in again.rows}
+    assert by["classify"]["n"] == 3 and by["total"]["n"] == 4 and again.n_not_analysed == 1
+    assert (again.machine, again.peak_rss_gb) == ("fixture machine", 3.12)
+    assert {r["git_sha"] for r in again.rows} == {"f" * 40} and {r["c01_version"] for r in again.rows} == {"v1"}
+    assert {r["date"] for r in again.rows} == {"2026-12-18"}
+    assert paths["per_image"].read_bytes() == per_image                    # never rewritten
+    assert "| classify | 150 | 150 | 3 |" in paths["markdown"].read_text(encoding="utf-8")
+    paths["summary"].rename(tmp_path / "e6_gpu.csv")                       # a CPU summary under the GPU name
+    paths["per_image"].rename(tmp_path / "e6_gpu_per_image.csv")
+    with pytest.raises(ValueError, match="gpu summary"):
+        latency.resummarise("gpu", tmp_path)
+
+
+def test_cpu_mode_hides_cuda_with_minus_one_in_a_fresh_process():
+    # An empty string deletes the variable on Windows and leaves CUDA visible.
+    code = ("import os; from p3_ops import latency; latency._force_mode('cpu'); "
+            "print(repr(os.environ.get('CUDA_VISIBLE_DEVICES')))")
+    env = {**__import__("os").environ, "PYTHONPATH": str(REPO / "src")}
+    env.pop("CUDA_VISIBLE_DEVICES", None)
+    out = __import__("subprocess").run([sys.executable, "-c", code], env=env, capture_output=True, text=True,
+                                       timeout=300)
+    assert out.returncode == 0, out.stderr[-2000:]
+    assert out.stdout.strip().splitlines()[-1] == "'-1'"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="the pyarrow-after-torch crash is Windows-only")
+@pytest.mark.parametrize("package", ["p3_det", "p3_xai", "p3_ops"])
+def test_p3_packages_load_pyarrow_before_anything_imports_torch(package):
+    code = (f"import sys; import {package}; "
+            "print('pyarrow.parquet' in sys.modules, 'pandas' in sys.modules, 'torch' in sys.modules)")
+    env = {**__import__("os").environ, "PYTHONPATH": str(REPO / "src")}
+    out = __import__("subprocess").run([sys.executable, "-c", code], env=env, capture_output=True, text=True,
+                                       timeout=300)
+    assert out.returncode == 0, out.stderr[-2000:]
+    assert out.stdout.split() == ["True", "True", "False"]
+
+
 # --- smoke on 5 fixture inputs ----------------------------------------------------------------------
 
 def fake_run_batch():

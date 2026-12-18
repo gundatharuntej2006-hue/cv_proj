@@ -41,6 +41,8 @@ STAGES = ("standardise", "gate", "segment", "classify", "detect", "explain", "to
 TARGET_MS = {"gpu": 2000.0, "cpu": 10000.0}
 N_WARMUP, N_MEASURE, SEED = 3, 100, 0
 RAM_BUDGET_GB = 8.0
+# Stages a case reaches before stopping (R4 order: standardise -> gate -> segment -> classify -> detect -> explain).
+STAGES_RUN = {"ANALYSED": STAGES[:-1], "REJECTED_GATE": ("standardise", "gate"), "UNREADABLE": ("standardise",)}
 SUMMARY_FIELDS = ["mode", "stage", "median_ms", "p95_ms", "n", "machine", "date", "git_sha", "c01_version",
                   "peak_rss_gb"]
 
@@ -67,12 +69,24 @@ class Summary:
     machine: str
 
 
+def stages_run(record: dict) -> dict:
+    """Stage timings with the stages a case never reached set to None.
+
+    C14's TimingBlock defaults every stage to 0 ms, so a rejected or unreadable case would otherwise
+    count as a 0 ms classify/detect/explain and inflate n. Total and wall-clock always count.
+    """
+    ran = STAGES_RUN.get(record.get("status"), ())
+    return {stage: (record.get(stage) if stage in ran or stage == "total" else None) for stage in STAGES} | \
+        {"wall_clock": record.get("wall_clock")}
+
+
 def summarise(mode: str, per_image: list[dict], machine: str, git_sha: str, today: str | None = None,
               peak_rss_gb: float | None = None, *, c01_version: str | None = None) -> Summary:
     today = today or date.today().isoformat()
+    timed = [stages_run(r) for r in per_image]
     rows = []
     for stage in (*STAGES, "wall_clock"):
-        med, p95, n = median_p95([r.get(stage) for r in per_image])
+        med, p95, n = median_p95([r.get(stage) for r in timed])
         rows.append({"mode": mode, "stage": stage, "median_ms": round(med, 1), "p95_ms": round(p95, 1), "n": n,
                      "machine": machine, "date": today, "git_sha": git_sha, "c01_version": c01_version,
                      "peak_rss_gb": peak_rss_gb})
@@ -282,7 +296,8 @@ def _force_mode(mode: str) -> None:
     if mode == "cpu":
         if "torch" in sys.modules:
             raise RuntimeError("CPU mode must disable CUDA before torch is imported; run in a fresh process")
-        os.environ["CUDA_VISIBLE_DEVICES"] = ""
+        # "-1", not "": on Windows assigning an empty string deletes the variable, leaving CUDA visible.
+        os.environ["CUDA_VISIBLE_DEVICES"] = "-1"
         os.environ["TB_DET_DEVICE"] = os.environ["TB_XAI_DEVICE"] = "cpu"
     import torch
     if mode == "gpu" and not torch.cuda.is_available():
@@ -305,6 +320,32 @@ def write_outputs(s: Summary, per_image: list[dict], out_dir: Path = OUT_DIR) ->
         w.writerows(per_image)
     paths["markdown"].write_text(table_markdown(s) + "\n", encoding="utf-8")
     return paths
+
+
+def resummarise(mode: str, out_dir: Path) -> Summary:
+    """Rebuild e6_<mode>.csv/.md from a run's own per-image file, keeping its recorded provenance.
+
+    The per-image file is read, never rewritten. Use it to apply a summary fix without re-timing.
+    """
+    def number(value: str):
+        return float(value) if value not in (None, "") else None
+
+    with open(out_dir / f"e6_{mode}.csv", newline="") as f:
+        recorded = list(csv.DictReader(f))
+    with open(out_dir / f"e6_{mode}_per_image.csv", newline="") as f:
+        per_image = [{"status": r["status"], **{k: number(r.get(k)) for k in (*STAGES, "wall_clock")}}
+                     for r in csv.DictReader(f)]
+    if not recorded or {r["mode"] for r in recorded} != {mode}:
+        raise ValueError(f"e6_{mode}.csv does not hold a {mode} summary")
+    first = recorded[0]
+    s = summarise(mode, per_image, first["machine"], first["git_sha"], today=first["date"],
+                  peak_rss_gb=number(first.get("peak_rss_gb")), c01_version=first.get("c01_version") or None)
+    with open(out_dir / f"e6_{mode}.csv", "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=SUMMARY_FIELDS)
+        w.writeheader()
+        w.writerows(s.rows)
+    (out_dir / f"e6_{mode}.md").write_text(table_markdown(s) + "\n", encoding="utf-8")
+    return s
 
 
 def run(mode: str, *, inputs: Sequence[Path] | None = None, run_batch: Callable | None = None,
@@ -346,7 +387,12 @@ def main(argv=None) -> int:
     ap.add_argument("--orchestrator-factory", metavar="MODULE:CALLABLE",
                     help="Create the fully configured R4 orchestrator after setting CPU/GPU mode")
     ap.add_argument("--out-dir", type=Path, required=True, help="Output directory on non-synced local storage")
+    ap.add_argument("--resummarise", action="store_true",
+                    help="Rebuild the summary CSV/Markdown in --out-dir from its per-image CSV; no timing")
     a = ap.parse_args(argv)
+    if a.resummarise:
+        print(table_markdown(resummarise(a.mode, a.out_dir)))
+        return 0
     s = run(a.mode, orchestrator_factory=a.orchestrator_factory, out_dir=a.out_dir)
     print(table_markdown(s))
     return 0
