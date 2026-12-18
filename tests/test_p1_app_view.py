@@ -77,12 +77,14 @@ def test_missing_triage_or_unknown_category_is_not_presented_as_a_verdict():
     assert v.level == "info" and "Unrecognised" in v.headline
 
 
-def test_dashboard_uses_only_r4_and_has_no_threshold_controls():
+def test_dashboard_uses_only_r4_and_the_only_threshold_control_is_the_what_if_page():
     from p1_app import dashboard
     source = inspect.getsource(dashboard)
     assert "from p4_pipeline.api import run_case" in source
     assert "triage_orchestrator" not in source and "orchestrator" not in source.split('"""', 2)[2]
-    assert "slider" not in source
+    # P1-14: one slider, on the Operating point page only; run_case never receives a threshold
+    assert source.count("st.slider(") == 1 and "st.slider(" in inspect.getsource(dashboard.thresholds_page)
+    assert "run_case(tmp)" in inspect.getsource(dashboard.analyse)
     assert view.PROVIDERS_REVIEWED is False  # banner stays until P4 reviews the providers
 
 

@@ -3,12 +3,15 @@
     streamlit run src/p1_app/dashboard.py
 
 Every case goes through ``p4_pipeline.api.run_case`` (R4), and the dashboard shows the returned
-``CaseResult`` (C14) through ``p1_app.view``. It never calls pipeline internals, and it does not let the
-user change thresholds: those come from the locked decisions and are shown read-only.
+``CaseResult`` (C14) through ``p1_app.view``. It never calls pipeline internals. Thresholds come from the
+locked decisions and are shown read-only; the Operating point page (P1-14) previews a different lower
+threshold with R4's own triage rule and can log that as a ``user_override`` (R3 ``log_case``), but it never
+changes a stored result.
 Results are only as real as the R4 providers behind ``run_case`` (P4 review pending). Panels for outputs
 that R4 does not return (a lung mask image, an explanation overlay) say so; they never show an example.
 
-Layout ("Clinic"): a sidebar with four pages, each with one job: Upload -> Results -> Case -> About & safety.
+Layout ("Clinic"): a sidebar with pages, each with one job: Upload -> Results -> Case -> Operating point ->
+About & safety.
 The 3D lungs on the Upload page (``web/lung3d.html``) are a procedural illustration, never patient data, and
 ``web/fx.html`` only adds pointer tilt and lighting; neither touches results.
 """
@@ -31,9 +34,10 @@ import streamlit as st
 from PIL import Image
 
 from p1_app.styles import CSS
-from p1_app.view import (NOT_ANALYSED, NOT_REVIEWED_BANNER, PROVIDER_HEADLINE, PROVIDERS_REVIEWED,
-                         SCORE_ONLY_HEADLINE, STATUS,
-                         CaseView, counts, locked_thresholds, summarise, worklist)
+from p1_app.view import (CURVE_NOTE, NOT_ANALYSED, NOT_LOCKED_NOTE, NOT_REVIEWED_BANNER, PROVIDER_HEADLINE,
+                         PROVIDERS_REVIEWED, REPO, SCORE_ONLY_HEADLINE, STATUS,
+                         CaseView, OperatingPoint, counts, curve_at, load_curve, locked_operating_point,
+                         locked_thresholds, override_record, summarise, what_if, worklist)
 from tbcore.disclaimer import DISCLAIMER_TEXT, SCOPE_HONESTY_TEXT, WHO_TARGET_INFO
 
 
@@ -51,7 +55,7 @@ STAGE_WORD = {"ok": "returned", "warn": "check", "fail": "stopped here", "skippe
 STAGE_GLYPH = {"ok": "✓", "warn": "!", "fail": "✕", "skipped": "–", "missing": "?"}
 NO_VERDICT = {"UNREADABLE": "Unreadable", "REJECTED_GATE": "Rejected by gate"}
 PAGES = {"upload": ("Upload", ":material/upload:"), "results": ("Results", ":material/checklist:"),
-         "about": ("About & safety", ":material/verified_user:")}
+         "thresholds": ("Operating point", ":material/tune:"), "about": ("About & safety", ":material/verified_user:")}
 ROW_COLS = "36px minmax(0,1fr) 128px 130px 78px 92px 22px"
 DASH = "—"
 LOGO = ('<svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M11 3v7.5c0 '
@@ -94,14 +98,31 @@ def store() -> Store:
 
 
 def go(page: str, case: str | None = None) -> None:
+    if st.session_state.get("page") != page or case is not None:
+        # P1-15: Streamlit keeps the scroll position across pages, so a case opened from far down the
+        # worklist used to open below its verdict card. Ask for one scroll to the top.
+        st.session_state["scroll_req"] = st.session_state.get("scroll_req", 0) + 1
     st.session_state["page"] = page
     if case is not None:
         st.session_state["open_case"] = case
 
 
+def scroll_to_top() -> None:
+    """Run once per page change: scroll the main area back to the top (same-origin script, no network)."""
+    n = st.session_state.get("scroll_req", 0)
+    if n == st.session_state.get("scroll_done", 0):
+        return
+    st.session_state["scroll_done"] = n
+    from streamlit.components.v1 import html as component_html
+    with st.container(key="tb-fx-scroll"):
+        component_html(f"<script>/* {n} */ try {{ const m = window.parent.document.querySelector("
+                       "'[data-testid=\"stMain\"]'); if (m) m.scrollTo({top: 0}); } catch (e) {}</script>", height=0)
+
+
 def clear() -> None:
     store().clear()
     st.session_state.pop("thumbs", None)
+    st.session_state.pop("pdfs", None)
     st.session_state["open_case"] = None
     st.session_state["upload_gen"] = st.session_state.get("upload_gen", 0) + 1
     go("upload")
@@ -689,6 +710,29 @@ def result_json(v: CaseView) -> str:
         "timing_ms": v.timing_ms, "provenance": v.provenance, "disclaimer": v.disclaimer}, indent=2)
 
 
+def build_pdf(name: str, data: bytes, v: CaseView) -> bytes | None:
+    """The R3 one-page case report (``p3_ops.api.make_pdf_with_original``) as bytes, or None if R3 cannot
+    build it. The original goes in as the 512x512 greyscale R4 reads (none for DICOM); the PDF is written to a
+    temporary folder that is removed before this returns."""
+    if v.result is None:
+        return None
+    try:
+        from p3_ops.api import make_pdf_with_original
+        img = original_image(name, data)
+        arr = np.asarray(img.convert("L").resize((512, 512))) if img is not None else None
+        with tempfile.TemporaryDirectory(prefix="p1_pdf_") as folder:
+            return Path(make_pdf_with_original(v.result, image=arr, out_path=Path(folder) / "case.pdf")).read_bytes()
+    except (ImportError, ValueError, OSError):
+        return None
+
+
+def case_pdf(k: str, name: str, data: bytes, v: CaseView) -> bytes | None:
+    cache = st.session_state.setdefault("pdfs", {})
+    if k not in cache:
+        cache[k] = build_pdf(name, data, v)
+    return cache[k]
+
+
 def case_page() -> None:
     s = store()
     keys, rows = ordered(s)
@@ -701,20 +745,20 @@ def case_page() -> None:
     name, v, data = s[k]
 
     st.button("Results", key="back", icon=":material/arrow_back:", type="tertiary", on_click=go, args=("results",))
-    head, act = st.columns([1.5, 1.25], vertical_alignment="bottom")
+    head, act = st.columns([1.2, 1.55], vertical_alignment="bottom")
     with head:
         _html(f'<div class="tb-case-h"><h1>{esc(name)}</h1><div class="tb-crumb">Case ID <code>{esc(v.case_id)}'
               f'</code></div></div>')
     with act:
         with st.container(key="tb-pager"):
-            p1, p2, p3, dl = st.columns([.42, 1, .42, 2.1], gap="small", vertical_alignment="center")
+            p1, p2, p3, pdf, dl = st.columns([.42, 1, .42, 1.45, 1.05], gap="small", vertical_alignment="center")
             p1.button("", key="prev", icon=":material/chevron_left:", help="Previous case", disabled=pos == 0,
                       on_click=go, args=("case", order[max(pos - 1, 0)]))
             p2.markdown(f'<div class="tb-pos">Case {pos + 1} of {len(order)}</div>', unsafe_allow_html=True)
             p3.button("", key="next", icon=":material/chevron_right:", help="Next case",
                       disabled=pos == len(order) - 1, on_click=go, args=("case", order[min(pos + 1, len(order) - 1)]))
             safe = re.sub(r"[^A-Za-z0-9_.-]", "_", v.case_id) or "case"
-            dl.download_button("Download result (JSON)", data=result_json(v), file_name=f"{safe}.json",
+            dl.download_button("JSON", data=result_json(v), file_name=f"{safe}.json",
                                mime="application/json", icon=":material/download:", width="stretch",
                                help="This case's dashboard view as JSON. Not a clinical report.")
 
@@ -731,6 +775,125 @@ def case_page() -> None:
     with right:
         _html(verdict_card(v) + findings_card(v) + figures_card(v) + workflow_card(len(s), v)
               + '<div class="tb-caveat">ⓘ Decision support only — not a diagnosis.</div>')
+    # Filled in last so the case itself appears first; R3 builds the PDF once per case in this session.
+    report = case_pdf(k, name, data, v)
+    pdf.download_button("PDF report", data=report or b"", file_name=f"{safe}_report.pdf",
+                        mime="application/pdf", icon=":material/picture_as_pdf:", width="stretch",
+                        type="primary", key="pdf", disabled=report is None,
+                        help="One-page case report (R3): result, thresholds, versions, disclaimer and scope."
+                        if report else "R3 could not build a PDF for this case.")
+
+
+# ---------------------------------------------------------------------------- operating point page (P1-14)
+
+OP_ROOT = REPO  # where the D23 record and the C13 curve are read from (tests point it at a temporary folder)
+
+
+def reset_lower(t_lower: float) -> None:
+    st.session_state["thr-lower"] = t_lower
+    st.session_state.pop("override-msg", None)
+
+
+def log_overrides(views: list[CaseView], t_lower: float, t_upper: float) -> None:
+    """Write one C15 line per triaged case with operating_point="user_override" (R3 log_case). Logs copies:
+    the stored results and their category_final are not touched."""
+    from p3_ops.api import LogError, log_case
+    done = 0
+    try:
+        for v in views:
+            if what_if(v, t_lower, t_upper) is not None:
+                log_case(override_record(v, t_lower, t_upper), "user_override")
+                done += 1
+        st.session_state["override-msg"] = ("ok", f"Override logged for {plural(done, 'case')} at lower "
+                                                  f"threshold {t_lower:.4f} (operating point: user override).")
+    except (LogError, OSError, ValueError) as exc:
+        st.session_state["override-msg"] = ("error", f"Override not logged after {plural(done, 'case')}: {exc}")
+
+
+def curve_chart(curve, op: OperatingPoint, t: float):
+    import altair as alt
+    import pandas as pd
+    long = curve.melt(id_vars="t_lower", value_vars=["sensitivity", "specificity"], var_name="measure",
+                      value_name="value")
+    lines = alt.Chart(long).mark_line(strokeWidth=2.5).encode(
+        x=alt.X("t_lower:Q", title="Lower threshold"), y=alt.Y("value:Q", title="Calibration split",
+                                                                 axis=alt.Axis(format="%"), scale=alt.Scale(domain=[0, 1])),
+        color=alt.Color("measure:N", title=None, scale=alt.Scale(range=[STATUS["TB"]["color"], "#136f5f"])),
+        strokeDash=alt.StrokeDash("measure:N", title=None, scale=alt.Scale(range=[[1, 0], [6, 3]])),
+        tooltip=[alt.Tooltip("t_lower:Q", format=".4f"), "measure:N", alt.Tooltip("value:Q", format=".1%")])
+    marks = pd.DataFrame({"t_lower": [op.t_lower, t], "label": ["Locked D23", "What-if"]})
+    rules = alt.Chart(marks).mark_rule(strokeWidth=2).encode(
+        x="t_lower:Q", strokeDash=alt.condition(alt.datum.label == "What-if", alt.value([4, 3]), alt.value([1, 0])),
+        color=alt.value("#3f4655"), tooltip=["label:N", alt.Tooltip("t_lower:Q", format=".4f")])
+    text = alt.Chart(marks).mark_text(align="left", dx=4, dy=-6, fontWeight="bold").encode(
+        x="t_lower:Q", y=alt.value(12), text="label:N", color=alt.value("#3f4655"))
+    return (lines + rules + text).properties(height=280)
+
+
+def thresholds_page() -> None:
+    s = store()
+    views = [s[k][1] for k in s]
+    op = locked_operating_point(OP_ROOT)
+    with st.container(key="tb-narrow"):
+        _html(page_head("Operating point", "The locked triage thresholds, and what moving the lower one would "
+                        "change. Stored results never change here.", eyebrow="Thresholds · D23") + review_note())
+        if op is None:
+            _html(f'<div class="tb-soft is-light"><div><b>No locked operating point yet</b>{esc(NOT_LOCKED_NOTE)}'
+                  '</div></div>')
+            return
+        st.session_state.setdefault("thr-lower", op.t_lower)
+        with st.container(key="tb-thr-ctl"):
+            t = st.slider("Lower threshold (what-if)", min_value=0.0, max_value=float(op.t_upper), step=0.0001,
+                          format="%.4f", key="thr-lower",
+                          help="Cases below it are Not TB, between it and the upper threshold Refer. Only a "
+                               "preview: the locked value is D23.")
+            changed = abs(t - op.t_lower) > 1e-9
+            st.button("Back to the locked D23 value", key="thr-reset", icon=":material/lock:", on_click=reset_lower,
+                      args=(op.t_lower,), disabled=not changed)
+        _html(f'<div class="tb-thr tb-stagger">'
+              f'<div class="tb-tilt" style="{tone(STATUS["NOT_TB"])}"><small>Locked lower · D23</small>'
+              f'<b>{op.t_lower:.4f}</b>{LOCK} default</div>'
+              f'<div class="tb-tilt" style="{tone(STATUS["REFER"] if changed else STATUS["NOT_TB"])}"><small>What-if lower'
+              f'</small><b>{t:.4f}</b>{"preview only" if changed else "same as locked"}</div>'
+              f'<div class="tb-tilt" style="{tone(STATUS["TB"])}"><small>Upper · D23</small><b>{op.t_upper:.4f}</b>'
+              f'{LOCK} fixed</div></div>')
+
+        curve = load_curve(op, OP_ROOT)
+        _html('<div class="tb-h2">Calibration split (C13)</div>')
+        if curve is None:
+            _html(f'<div class="tb-soft is-light"><div><b>Operating curve not in the repository yet</b>D23 names '
+                  f'<code>{esc(op.curve_path)}</code>; sensitivity and specificity appear once P4 commits it.'
+                  '</div></div>')
+        else:
+            at_lock, at_t = curve_at(curve, op.t_lower), curve_at(curve, t)
+            figs = [("Sensitivity at locked", at_lock["sensitivity"]), ("Specificity at locked", at_lock["specificity"]),
+                    ("Sensitivity at what-if", at_t["sensitivity"]), ("Specificity at what-if", at_t["specificity"])]
+            _html('<div class="tb-figs">' + "".join(
+                f'<div class="tb-fig tb-tilt"><div class="k">{esc(k)}</div><div class="v">{val * 100:.1f}%</div></div>'
+                for k, val in figs) + '</div>'
+                  f'<p class="tb-small">{esc(CURVE_NOTE)} n = {at_lock["n_tb"]} TB and {at_lock["n_non_tb"]} not TB. '
+                  f'What-if figures are read from the nearest C13 row (lower {at_t["t_lower"]:.4f}).</p>')
+            st.altair_chart(curve_chart(curve, op, t), width="stretch")
+
+        triaged = [(s[k][0], v) for k, v in zip(s, views) if what_if(v, t, op.t_upper) is not None]
+        _html('<div class="tb-h2">This session</div>')
+        if not triaged:
+            _html('<div class="tb-soft is-light"><div><b>No triaged cases in this session</b>Analyse X-rays to see '
+                  'how their category would change at the what-if threshold.</div></div>')
+            return
+        rows = [{"File": name, "Stored category": STATUS[v.category]["label"],
+                 "What-if category": STATUS[what_if(v, t, op.t_upper)]["label"],
+                 "Changes": "yes" if what_if(v, t, op.t_upper) != v.category else ""} for name, v in triaged]
+        st.dataframe(rows, hide_index=True, width="stretch")
+        n_changed = sum(r["Changes"] == "yes" for r in rows)
+        _html(f'<p class="tb-small">{plural(n_changed, "case")} would change category. The stored categories above '
+              'stay as R4 returned them.</p>')
+        st.button(f"Log this override for {plural(len(triaged), 'case')}", key="thr-log", icon=":material/edit_note:",
+                  disabled=not changed, on_click=log_overrides, args=([v for _, v in triaged], t, op.t_upper),
+                  help="Writes one prediction-log line per case with operating point 'user override'.")
+        msg = st.session_state.get("override-msg")
+        if msg:
+            (st.success if msg[0] == "ok" else st.error)(msg[1])
 
 
 # ---------------------------------------------------------------------------- about page
@@ -805,12 +968,20 @@ def main() -> None:
         st.iframe(WEB / "fx.html", height=1)  # bundled page; container hidden
     s = store()
     page = st.session_state.setdefault("page", "upload")
-    if page not in ("upload", "results", "case", "about") or (page in ("results", "case") and not s):
+    if page not in ("upload", "results", "case", "thresholds", "about") or (page in ("results", "case") and not s):
         page = st.session_state["page"] = "upload"
     sidebar(page, len(s))
-    {"upload": upload_page, "results": results_page, "case": case_page, "about": about_page}[page]()
-    disclaimer = next(iter(s.values()))[1].disclaimer if s else DISCLAIMER_TEXT
-    _html(f'<footer class="tb-foot"><b>Decision support only</b> · {esc(disclaimer)}</footer>')
+    {"upload": upload_page, "results": results_page, "case": case_page, "thresholds": thresholds_page,
+     "about": about_page}[page]()
+    scroll_to_top()
+    _html(footer(next(iter(s.values()))[1].disclaimer if s else DISCLAIMER_TEXT))
+
+
+def footer(disclaimer: str) -> str:
+    """Shown under every page (P1-15): the decision-support disclaimer and the scope-honesty text, both from
+    the single source in tbcore.disclaimer."""
+    return (f'<footer class="tb-foot" role="contentinfo"><b>Decision support only</b> · {esc(disclaimer)}'
+            f'<span class="tb-scope">{esc(SCOPE_HONESTY_TEXT)}</span></footer>')
 
 
 if __name__ == "__main__":

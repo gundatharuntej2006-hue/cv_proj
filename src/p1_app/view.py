@@ -7,7 +7,9 @@ operating thresholds are read-only (they come from the locked decisions, not fro
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from tbcore.disclaimer import DISCLAIMER_TEXT
 from tbcore.enums import CaseStatus
@@ -64,6 +66,8 @@ class CaseView:
     stages: list[dict[str, str]] = field(default_factory=list)
     score: float | None = None          # classifier score as returned, NOT calibrated: only when R4 returns no
                                         # triage block (D22/D23 not locked); never used for a category
+    result: dict | None = field(default=None, repr=False)  # the C14 CaseResult as returned (JSON form), kept
+                                        # only so an operating-point override can be logged (P1-14); never edited
 
     @property
     def style(self) -> dict[str, object]:
@@ -187,7 +191,7 @@ def summarise(result: CaseResult) -> CaseView:
     """Build the dashboard view of one case. Never raises on a well-formed CaseResult."""
     base = dict(case_id=result.case_id, status=result.status.value, provenance=_provenance(result),
                 timing_ms=result.timing_ms.model_dump(), disclaimer=result.disclaimer or DISCLAIMER_TEXT,
-                stages=pipeline_stages(result))
+                stages=pipeline_stages(result), result=result.model_dump(mode="json"))
 
     if _stopped_by_provider(result):
         return CaseView(level="info", headline=PROVIDER_HEADLINE,
@@ -281,3 +285,84 @@ def counts(views: list[CaseView]) -> dict[str, int]:
     for v in views:
         out[v.category if v.category in STATUS else "NONE"] += 1
     return out
+
+
+# ---------------------------------------------------------------------------- P1-14 operating point viewer
+# The locked operating point comes only from the D23 record; the calibration-split sensitivity/specificity
+# only from C13 (P4). A what-if category is computed with R4's own rule (p4_stats.triage.triage_case) and is
+# never written back into a stored result; logging an override writes a *copy* with
+# operating_point="user_override" through R3 log_case (C15).
+
+REPO = Path(__file__).resolve().parents[2]
+D23_RECORD = "decisions/p4_triage_thresholds.json"
+C13_DEFAULT = "artifacts/p4/triage/operating_curve_calibration_v1.parquet"
+NOT_LOCKED_NOTE = ("D23 (triage thresholds) is not locked yet, so there is no operating point to show. "
+                   "This page fills in once P4 locks D23.")
+CURVE_NOTE = ("Calibration split, classifier only: the detector link rule is not applied, so these figures are "
+              "not the full-system sensitivity and specificity.")
+
+
+@dataclass(frozen=True)
+class OperatingPoint:
+    t_lower: float
+    t_upper: float
+    curve_path: str            # C13 path, relative to the repo root
+
+
+def locked_operating_point(root: str | Path = REPO) -> OperatingPoint | None:
+    """D23 thresholds if the record is locked and both values are set, otherwise None."""
+    path = Path(root) / D23_RECORD
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    value = record.get("value") or {}
+    lo, hi = value.get("t_lower"), value.get("t_upper")
+    if record.get("locked") is not True or lo is None or hi is None:
+        return None
+    curve = next((str(e) for e in record.get("evidence", [])
+                  if str(e).endswith(".parquet") and "curve" in Path(str(e)).name), C13_DEFAULT)
+    return OperatingPoint(float(lo), float(hi), str(curve))
+
+
+def load_curve(op: OperatingPoint, root: str | Path = REPO):
+    """The C13 operating curve named by D23, validated, or None if the file is not there yet."""
+    from tbcore.validators import ContractValidationError, validate_c13_operating_curve
+
+    try:
+        curve = validate_c13_operating_curve(Path(root) / op.curve_path)
+    except ContractValidationError:
+        return None
+    return curve.sort_values("t_lower").reset_index(drop=True)
+
+
+def curve_at(curve, t_lower: float) -> dict[str, float | int]:
+    """The C13 row nearest to ``t_lower`` (the grid step is 0.01; the locked value is an exact row)."""
+    row = curve.iloc[int((curve["t_lower"] - t_lower).abs().to_numpy().argmin())]
+    return {"t_lower": float(row["t_lower"]), "sensitivity": float(row["sensitivity"]),
+            "specificity": float(row["specificity"]), "refer_rate": float(row["refer_rate"]),
+            "tb_rate": float(row["tb_rate"]), "n_tb": int(row["n_tb"]), "n_non_tb": int(row["n_non_tb"])}
+
+
+def what_if(v: CaseView, t_lower: float, t_upper: float) -> str | None:
+    """The category this case would get at ``t_lower`` under R4's rule, or None if it has no
+    calibrated probability (no triage block, rejected or unreadable). Never stored."""
+    if v.category is None or v.probability is None:
+        return None
+    from p4_stats.triage import triage_case
+    return str(triage_case(v.probability, v.n_lesions or 0, t_lower, t_upper)["category_final"])
+
+
+def override_record(v: CaseView, t_lower: float, t_upper: float) -> dict:
+    """A copy of the case's CaseResult with the what-if triage and operating_point="user_override", for
+    R3 log_case. The stored result (``v.result``) is not changed."""
+    if v.result is None or what_if(v, t_lower, t_upper) is None:
+        raise ValueError("only a case with a triage category can carry an override")
+    from p4_stats.triage import triage_case
+    copy = json.loads(json.dumps(v.result))
+    tr = triage_case(v.probability, v.n_lesions or 0, t_lower, t_upper)
+    copy["triage"] = {**copy["triage"], "t_lower": float(t_lower), "t_upper": float(t_upper),
+                      "category_pre_link": tr["category_pre_link"], "link_fired": bool(tr["link_fired"]),
+                      "category_final": tr["category_final"], "screen_positive": bool(tr["screen_positive"]),
+                      "operating_point": "user_override"}
+    return copy
