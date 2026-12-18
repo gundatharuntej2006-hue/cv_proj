@@ -422,6 +422,32 @@ def test_boxes_are_drawn_on_the_upload_in_the_d24_frame():
     assert (np.asarray(img) == 0).all()                                     # the upload itself is not changed
 
 
+def test_viewer_applies_exif_rotation_like_the_detector_input(tmp_path):
+    # A phone photo stored landscape with EXIF orientation 6 (rotate 90 degrees clockwise to view): the
+    # viewer, the regions tab and the PDF must show it as standardise() hands it to R4, or boxes land wrong.
+    import io
+
+    from p1_app import dashboard
+    from p1_data.ingest import standardise
+
+    a = np.full((100, 200), 20, dtype=np.uint8)
+    a[10:40, 10:60] = 240                                        # bright block, top-left as stored
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    buf = io.BytesIO()
+    Image.fromarray(a).save(buf, format="JPEG", quality=95, exif=exif.tobytes())
+    (tmp_path / "phone.jpg").write_bytes(buf.getvalue())
+
+    shown = dashboard.original_image("phone.jpg", buf.getvalue())
+    assert shown.size == (100, 200)                              # upright: 100 wide, 200 tall
+    seen = np.asarray(shown.convert("L").resize((512, 512), Image.Resampling.BILINEAR), dtype=float)
+    std = standardise(tmp_path / "phone.jpg")
+    assert std.status == "OK"
+    model = std.img512.astype(float)
+    assert np.corrcoef(seen.ravel(), model.ravel())[0, 1] > 0.95  # same orientation as the detector input
+    assert dashboard.preview_src("phone.jpg", buf.getvalue()) is not None
+
+
 def test_box_drawing_clips_to_the_image_and_draws_nothing_without_boxes():
     img = Image.fromarray(np.full((100, 200), 50, dtype=np.uint8))
     out = np.asarray(view.draw_boxes(img, [{"xyxy": [-20, 400, 600, 700], "score": 0.5}]))

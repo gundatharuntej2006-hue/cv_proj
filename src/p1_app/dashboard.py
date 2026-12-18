@@ -31,7 +31,7 @@ from pathlib import Path
 
 import numpy as np
 import streamlit as st
-from PIL import Image
+from PIL import Image, ImageOps
 
 from p1_app.styles import CSS
 from p1_app.view import (CURVE_NOTE, NOT_ANALYSED, NOT_LOCKED_NOTE, NOT_REVIEWED_BANNER, PROVIDER_HEADLINE,
@@ -209,7 +209,7 @@ def thumb(key: str, name: str, data: bytes) -> str:
         markup = '<span class="tb-thumb is-dcm" aria-hidden="true">DCM</span>'
         if Path(name).suffix.lower() != ".dcm":
             try:
-                img = Image.open(BytesIO(data)).convert("L")
+                img = open_upload(data).convert("L")
                 img.thumbnail((112, 112))
                 buf = BytesIO()
                 img.save(buf, format="PNG")
@@ -262,7 +262,7 @@ def preview_src(name: str, data: bytes, size: int = 640) -> str | None:
     if Path(name).suffix.lower() == ".dcm":
         return None
     try:
-        img = Image.open(BytesIO(data)).convert("L")
+        img = open_upload(data).convert("L")
         img.thumbnail((size, size))
         buf = BytesIO()
         img.save(buf, format="PNG")
@@ -626,11 +626,17 @@ def heatmap_image(path: str) -> Image.Image | None:
         return None
 
 
+def open_upload(data: bytes) -> Image.Image:
+    """The upload as R4 sees it: EXIF orientation applied, as ``p1_data.ingest.standardise`` does, so a
+    rotated phone photo is shown the right way up and the detector boxes (D24 frame) land where they belong."""
+    return ImageOps.exif_transpose(Image.open(BytesIO(data)))
+
+
 def original_image(name: str, data: bytes) -> Image.Image | None:
     if Path(name).suffix.lower() == ".dcm":
         return None
     try:
-        return Image.open(BytesIO(data))
+        return open_upload(data)
     except Exception:  # unreadable uploads have no preview; the result card says why
         return None
 
