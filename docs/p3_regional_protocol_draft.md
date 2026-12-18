@@ -1,18 +1,17 @@
-# Regional explainability migration - draft for P2/P4/guide review
+# Regional explainability protocol for development validation
 
-Status: draft only. This does not amend or lock D19 and contains no measured result.
+P4 approved development validation. The [registered rule](../decisions/p3_gradcam_config.json) is unlocked.
 
 The original work plan specifies a cropped CLS-based classifier with calibrated probabilities.
 P2's later service uses lungs-only full-frame features, a 12x12 regional head and development
 logit operating points. The original Grad-CAM protocol cannot be claimed unchanged.
 
-## D19 amendment for review, 18 December 2026
+## D19 amendment, 18 December 2026
 
-The D19 record still describes the original CLS model. Preserve that history.
-Kunal should confirm which commit begins the amended rule and how B4 will check it.
-Record the reviewer and the agreed rule in Git before collecting formal results.
+Kunal (P4) approved the exclusive D19 boundary `67ec435`. The rule-only
+commit `f4d019b` preserves prior versions in Git history.
 Atul previously tried one public image. Treat this as a disclosed feasibility check.
-No approval, development outcome or guide acknowledgement is implied here.
+The approval covers the rule. Results require a separate review.
 
 1. Use the provider from Atul's commit `2a4f25a`. Explain output 1 of
    `[0, logit]` before calibration or fusion. Each of five seeds selects its
@@ -24,9 +23,9 @@ No approval, development outcome or guide acknowledgement is implied here.
    Apply Grad-CAM with ReLU, bilinear resize to 512 by 512 and min-max scaling
    over the full frame. Save float16 values. A constant map yields zeros.
 4. Compare the float32 provider with served GPU scores over readable development
-   images. Proposed absolute logit tolerance is 0.02 per case, following P2's
+   images. The approved absolute logit tolerance is 0.02 per case, following P2's
    integration test. Report the maximum difference and seed-region disagreements.
-   Resolve failed comparisons before interpretation. Review this tolerance in advance.
+   Resolve failed comparisons before interpretation.
 5. Keep the original seed 0 stratified 10 TB and 10 non-TB development sample.
    Reinitialise all five weight and bias buffers with a fresh PyTorch linear layer
    (768 inputs, 5 outputs, default initialization, seed 0). Repeat with the same
@@ -38,14 +37,13 @@ No approval, development outcome or guide acknowledgement is implied here.
    Keep per-case outputs private. Link aggregate evidence and the reviewed model
    digest in D19. Verify the review, history and guide requirements before lock.
 
-## Proposed reproducible target
+## Reproducible target
 
 - Use the served v2 bundle `artifacts/p2/bundle_v2_regional/` and model
   `radino_regional_g12_max_bin` from [D14](../decisions/p2_model_registry.json).
   Verify the [three hashes](evidence/p3_d19_c01_hashes.json) before use.
   The weighted-sampler head replaces the earlier logit-adjusted head.
-  Obtain P4 review of the D19 history boundary and commit the regional rule
-  before collecting results. The D18 boundary applies only to D18.
+  The D18 boundary applies only to D18.
 - Prepare the same full512 lungs-only image as `pipeline_v2.lungs_only`; do not apply the
   detector preprocessing. D24 applies to the detector only.
 - Reproduce pooling and normalisation. Quantify differences from GPU float16 serving.

@@ -59,6 +59,9 @@ def test_d18_boundary_is_exclusive_and_does_not_apply_to_d19(tmp_path, monkeypat
     def history(p, *, since=None):
         if since is None:
             return [old, *active]
+        if p.name == "p3_gradcam_config.json":
+            assert since == "67ec4351688e38a98ed5fc49742ba406704b6e07"
+            return []
         assert p == path and since == "e7ba134e13f2e233d70f758a5e6288045f38499f"
         return active
 
@@ -68,6 +71,40 @@ def test_d18_boundary_is_exclusive_and_does_not_apply_to_d19(tmp_path, monkeypat
     assert d.criterion_commit(path, "rule") == rule.sha
     assert not d.verify_order(path.with_name("p3_gradcam_config.json"))[0]
     for invalid in ([], [result], [old, rule], [rule, old],
+                    [rule, d.Commit("later", "", "", None, False, False)]):
+        active[:] = invalid
+        assert not d.verify_order(path)[0]
+
+
+def test_legacy_writer_cannot_replace_the_registered_regional_rule():
+    from p3_xai import sanity
+
+    with pytest.raises(d.Refused, match="Legacy CLS writer"):
+        sanity.write_d19({}, object(), None, dry_run=True)
+
+
+def test_d19_registration_requires_the_reviewed_rule_after_its_own_boundary(tmp_path, monkeypatch):
+    path = tmp_path / "decisions/p3_gradcam_config.json"
+    monkeypatch.setattr(d, "REPO", tmp_path)
+    monkeypatch.setattr(d, "_rel_in_repo", lambda p: (tmp_path, p.relative_to(tmp_path).as_posix()))
+    legacy = d.Commit("old", "", "", "CLS", True, True)
+    rule = d.Commit("f4d019b76b78fec8313058018515637b487918bc", "", "", "regional", False, False)
+    result = d.Commit("later", "", "", "regional", True, False)
+    active = [rule]
+
+    def history(p, *, since=None):
+        if since is None:
+            return [legacy, *active]
+        assert p == path and since == "67ec4351688e38a98ed5fc49742ba406704b6e07"
+        return active
+
+    monkeypatch.setattr(d, "history", history)
+    assert d.verify_order(path)[0]
+    assert d.criterion_commit(path, "regional") == rule.sha
+    assert d.criterion_commit(path, "CLS") is None
+    active.append(result)
+    assert d.verify_order(path)[0]
+    for invalid in ([], [result], [legacy, rule], [rule, legacy],
                     [rule, d.Commit("later", "", "", None, False, False)]):
         active[:] = invalid
         assert not d.verify_order(path)[0]

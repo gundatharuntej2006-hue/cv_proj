@@ -34,9 +34,10 @@ regions that contributed to the score.
 The [regional protocol](../docs/p3_regional_protocol_draft.md) calls for matching
 the serving mask and pooling, then comparing scores and peak
 cells on the same development images. The synthetic head check above does not
-establish image-level parity. The regional target still needs review before
-D19 can be locked. Randomisation, peak memory, localisation and guide review
-remain pending.
+establish image-level parity. P4 approved the [regional rule](../decisions/p3_gradcam_config.json)
+for development validation. The rule-only commit `f4d019b` follows the exclusive
+D19 boundary `67ec435`. Randomisation, peak memory, localisation and guide review
+remain pending. D19 stays unlocked until the validation evidence is reviewed.
 
 ### Original D19 protocol for the CLS classifier
 

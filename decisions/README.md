@@ -30,8 +30,8 @@ Generated from the JSON files by `scripts/p4_decisions_index.py`; `tests/test_p4
 | **D16** | `p3_det_input_size.json` | P3 | Detector input size (512 vs 640) | train, development | LOCKED | `1b69571548ea` | p4 |
 | **D17** | `p3_det_checkpoint.json` | P3 | Detector training length / checkpoint | train, development | LOCKED | `1b69571548ea` | p4 |
 | **D18** | `p3_det_conf_threshold.json` | P3 | Detector confidence threshold | development | LOCKED | `f6ada6321b74` | p4 |
-| **D19** | `p3_gradcam_config.json` | P3 | Grad-CAM configuration (target layer, reshape rule, target class, crop->512 mapping) | development | unlocked | none | pending |
-| **D20** | `p3_licences.json` | P3 | Third-party licences: D-FINE, pytorch-grad-cam, RT-DETRv2 (extension) | none | unlocked | none | pending |
+| **D19** | `p3_gradcam_config.json` | P3 | Regional Grad-CAM for RAD-DINO V2 on the full 512x512 frame | development | unlocked | none | p4 |
+| **D20** | `p3_licences.json` | P3 | Third-party licences: D-FINE, pytorch-grad-cam, RT-DETRv2 (extension) | none | unlocked | none | p4 |
 | **D21** | `p4_analysis_plan.json` | P4 | Statistical Analysis Protocol and Governance Plan | none | LOCKED | `3fe5d3973e5e` | p4 |
 | **D22** | `p4_temperature.json` | P4 | Temperature Scaling Parameter | development | LOCKED | `91d3e9736ba1` | p3 |
 | **D23** | `p4_triage_thresholds.json` | P4 | Triage Decision Thresholds | calibration | unlocked | none | pending |

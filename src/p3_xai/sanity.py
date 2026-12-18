@@ -6,7 +6,7 @@
 For each of 20 development images (seeded: 10 TB + 10 non-TB, readable, full frame for V2) the Grad-CAM heatmap of the trained classifier is compared with the heatmap of a
 copy whose head (and, reported too, head + last block) is re-initialised. Spearman correlation is
 computed over the pixels INSIDE the crop (outside both maps are zero by construction, which would
-inflate it). Pass (D19, committed 7a812a7): mean |Spearman| (head re-initialised) < 0.5; the maximum
+inflate it). Pass (regional D19, f4d019b): mean |Spearman| (head re-initialised) < 0.5; the maximum
 |Spearman| and every per-image value are reported too. The absolute value is used because a signed rule
 would pass an inverted heatmap, which still depends on the weights. A constant randomised map gives an
 undefined correlation; it is counted as 0 (no dependence left) and reported separately.
@@ -135,6 +135,8 @@ def write_d19(results: dict, module, results_path: Path, *, lock: bool = False, 
     if _is_stub(module) and not dry_run:
         raise dec.Refused(f"classifier is P2's stub / a stand-in: its sanity result is '{NOT_EVIDENCE_LABEL}' and is never "
                           "written into D19")
+    if path.resolve() == D19_PATH.resolve():
+        raise dec.Refused("Legacy CLS writer cannot update the registered regional D19")
     doc = dec.load_for_result(path, CRITERION)
     sha = dec.criterion_commit(path, CRITERION)
     if sha is None and not dry_run:

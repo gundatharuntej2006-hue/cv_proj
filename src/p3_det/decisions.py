@@ -29,6 +29,8 @@ STAGE2_HISTORY_BOUNDARY = "9f05682ff20c50c5bede0d60adf69e85fc3e863d"  # exclusiv
 STAGE2_RULE = "cd25af98873e998a0f624e36ceb238c4ce2f58a4"
 D18_HISTORY_BOUNDARY = "e7ba134e13f2e233d70f758a5e6288045f38499f"  # exclusive
 D18_RULE = "b9585216a9d311e42915922be345d0655c845a39"
+D19_HISTORY_BOUNDARY = "67ec4351688e38a98ed5fc49742ba406704b6e07"  # exclusive, D19 only
+D19_RULE = "f4d019b76b78fec8313058018515637b487918bc"
 STAGE2_LEGACY_RULES = {
     "decisions/p3_det_input_size.json": "dbccc8d46010fbaa5cda5a3cda714708309dc1f3",
     "decisions/p3_det_checkpoint.json": "e7ba134e13f2e233d70f758a5e6288045f38499f",
@@ -165,6 +167,11 @@ def _registration_history(path: Path, commits: list[Commit]) -> list[Commit]:
             if not active or active[0].sha != D18_RULE or active[0].has_result or active[0].locked:
                 return []
             return active
+        if rel == "decisions/p3_gradcam_config.json" and top == REPO:
+            active = history(path, since=D19_HISTORY_BOUNDARY)
+            if not active or active[0].sha != D19_RULE or active[0].has_result or active[0].locked:
+                return []
+            return active
         legacy_rule = STAGE2_LEGACY_RULES.get(rel)
         if any(c.sha == legacy_rule for c in commits):
             active = history(path, since=STAGE2_HISTORY_BOUNDARY)
@@ -215,7 +222,7 @@ def verify_order(path: Path) -> tuple[bool, str]:
     criteria = {c.criterion for c in h if c.criterion}
     if not h:
         verdict = "FAIL: expected the registered rule immediately after the approved boundary"
-    elif h[0].sha in (STAGE2_RULE, D18_RULE) and any(not c.criterion for c in h):
+    elif h[0].sha in (STAGE2_RULE, D18_RULE, D19_RULE) and any(not c.criterion for c in h):
         verdict = "FAIL: missing criterion in active history"
     elif first_rule is None:
         verdict = "FAIL: no commit with the rule alone (rule and result were committed together)"
