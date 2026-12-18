@@ -35,7 +35,7 @@ button [data-testid="stMarkdownContainer"] p { color: inherit; }
 .st-key-tb-narrow { max-width: 860px; margin: 0 auto; width: 100%; }
 .tb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 code { font-family: var(--tb-mono); }
-.st-key-tb-fx { display: none !important; }
+.st-key-tb-fx, .st-key-tb-fx-scroll { display: none !important; }
 hr.tb-rule { border: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--tb-line), transparent); margin: 2rem 0 1.2rem; }
 
 @keyframes tb-rise { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
@@ -480,6 +480,8 @@ section[data-testid="stSidebar"] .stButton button:focus-visible { outline: 2px s
 /* ---------------------------------------------------------------- footer, responsive, reduced motion */
 .tb-foot { border-top: 1px solid var(--tb-line); margin-top: 3rem; padding-top: 1.1rem; color: var(--tb-muted); font-size: .84rem; }
 .tb-foot b { color: var(--tb-ink); font-weight: 650; }
+.tb-foot .tb-scope { display: block; margin-top: .45rem; font-size: .78rem; line-height: 1.5; max-width: 980px; }
+.st-key-tb-thr-ctl { margin-top: 1.1rem; }
 @media (max-width: 1100px) {
   .tb-legend { grid-template-columns: 1fr 1fr; }
   .tb-proc { grid-template-columns: 1fr; }
