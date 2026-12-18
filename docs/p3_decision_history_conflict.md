@@ -64,7 +64,10 @@ It does not establish approval of this amendment. The threshold grid, selection
 rule, checkpoint, evidence checks and named reviewer requirement are unchanged.
 This amendment applies only to D18.
 
-## D19 remains open
+## D19 regional registration, 18 December 2026
 
-The original Grad-CAM D19 also predates the regional P2 model. Its replacement needs a stated target score,
-preprocessing, layer, sanity rule and measured VRAM; do not treat the adapter code as a locked protocol.
+Kunal (P4) approved the regional amendment for development validation and the
+full-frame V2 orchestrator. The exclusive boundary is `67ec435` for D19 alone.
+The first D19 commit after it, `f4d019b`, contains the rule with no result,
+evidence or lock. B4 retains earlier versions as legacy history. Atul's prior
+public-image trial was a feasibility check. Formal evidence needs review before lock.

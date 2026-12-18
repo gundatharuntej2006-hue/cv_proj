@@ -5,7 +5,8 @@ Everything model-specific is found by INSPECTING the module from P2's R2 classif
 * backbone config  - the submodule with a ``config`` that has ``patch_size`` (Hugging Face DINOv2 /
                      RAD-DINO), or a timm ViT (``num_prefix_tokens``, ``patch_embed.patch_size``).
 * prefix tokens    - 1 CLS + ``config.num_register_tokens`` (0 when absent), or timm ``num_prefix_tokens``.
-* target layer     - ``norm1`` (attention-input LayerNorm) of the LAST block of the longest block list
+* V2 target        - P2's explicit final block and token reshape for regional pooling.
+* legacy target    - ``norm1`` (attention-input LayerNorm) of the LAST block of the longest block list
                      (HF ``backbone.encoder.layer``, timm ``blocks``). Not the block output: with a
                      CLS-pooled head, patch tokens there get zero gradient (see D19 and the tests).
 * input spec       - ``module.preprocess(crop_uint8) -> tensor[1,3,H,W]`` if P2 provides it; otherwise
@@ -15,6 +16,7 @@ Everything model-specific is found by INSPECTING the module from P2's R2 classif
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Callable
 
@@ -77,7 +79,13 @@ def _backbone_config(module: nn.Module):
 
 
 def find_target_layer(module: nn.Module) -> tuple[str, nn.Module]:
-    """norm1 of the last block of the longest list of transformer blocks."""
+    """Regional patch pooling uses the block output. Legacy CLS pooling uses norm1."""
+    target = getattr(module, "target_layer", None)
+    if target is not None:
+        for name, layer in module.named_modules():
+            if layer is target:
+                return name, layer
+        raise ValueError("P2 target layer is outside the classifier")
     best = None
     for name, m in module.named_modules():
         if isinstance(m, nn.ModuleList) and len(m) and all(hasattr(b, "norm1") for b in m):
@@ -90,6 +98,8 @@ def find_target_layer(module: nn.Module) -> tuple[str, nn.Module]:
 
 
 def last_block(module: nn.Module) -> nn.Module:
+    if getattr(module, 'target_layer', None) is not None:
+        return module.target_layer
     name, _ = find_target_layer(module)
     return module.get_submodule(name.rsplit(".", 1)[0])
 
@@ -118,15 +128,17 @@ def inspect_classifier(module: nn.Module) -> tuple[ClassifierSpec, nn.Module, nn
     layer_name, layer = find_target_layer(module)
     if hasattr(module, "preprocess"):
         prep = module.preprocess
-        hw = tuple(prep(np.zeros((64, 64), np.uint8)).shape[-2:])
+        probe = prep(np.zeros((512, 512), np.uint8))
+        hw = tuple(probe.shape[-2:])
     else:
         hw, prep = _default_preprocess(module)
+        probe = prep(np.zeros(hw, np.uint8))
     if hw[0] % patch or hw[1] % patch:
         raise RuntimeError(f"input {hw} is not a multiple of the patch size {patch}")
     wrapped = LogitsOnly(module).eval()
     dev = next(module.parameters()).device
     with torch.no_grad():
-        k = int(wrapped(prep(np.zeros((hw[0], hw[1]), np.uint8)).to(dev)).shape[1])
+        k = int(wrapped(probe.to(dev)).shape[1])
     if hasattr(module, "tb_index"):
         tb = int(module.tb_index)
     elif k == 1:
@@ -177,6 +189,22 @@ def to_canvas(cam_input: np.ndarray, crop_box) -> np.ndarray:
     return out.astype(np.float16)
 
 
+@contextmanager
+def _tensor_target(layer):
+    # GradCAM registers gradient hooks on tensors only. HF blocks can return
+    # (hidden_states, ...). Observe that same tensor without changing the tuple.
+    tap = nn.Identity()
+
+    def capture(_layer, _args, output):
+        tap(output[0] if isinstance(output, (tuple, list)) else output)
+
+    handle = layer.register_forward_hook(capture)
+    try:
+        yield tap
+    finally:
+        handle.remove()
+
+
 class GradCamExplainer:
     """Grad-CAM per D19 on one classifier module; reuse it across calls (hooks are set per call)."""
 
@@ -188,9 +216,12 @@ class GradCamExplainer:
     def __call__(self, img512: np.ndarray, crop_box) -> np.ndarray:
         from pytorch_grad_cam import GradCAM
         from pytorch_grad_cam.utils.model_targets import ClassifierOutputTarget
-        with torch.enable_grad():
+        reshape = getattr(self.module, "reshape_transform", None)
+        if reshape is not None and tuple(crop_box) != (0, 0, 512, 512):
+            raise ValueError("Regional explanations require the full 512x512 frame")
+        with torch.enable_grad(), _tensor_target(self.layer) as target:
             x = self.spec.preprocess(crop_gray(img512, crop_box)).to(self.device).requires_grad_(True)
-            with GradCAM(model=self.model, target_layers=[self.layer], reshape_transform=make_reshape(self.spec)) as cam:
+            with GradCAM(model=self.model, target_layers=[target], reshape_transform=reshape or make_reshape(self.spec)) as cam:
                 g = cam(input_tensor=x, targets=[ClassifierOutputTarget(self.spec.tb_index)])[0]
         return to_canvas(g, crop_box)
 
@@ -201,13 +232,33 @@ def randomised_copy(module: nn.Module, scope: str = "head", seed: int = 0) -> nn
     import copy
     m = copy.deepcopy(module)
     backbone_name, _, _ = _backbone_config(m)
-    torch.manual_seed(seed)
+    device = next(m.parameters()).device
+    with torch.random.fork_rng(devices=[device.index] if device.type == "cuda" else []):
+        torch.random.default_generator.manual_seed(seed)
+        if device.type == "cuda":
+            torch.cuda.default_generators[device.index].manual_seed(seed)
+        _reset_copy(m, backbone_name, scope)
+    return m
+
+
+def _reset_copy(m, backbone_name, scope):
     n = 0
+    if "W" in m._buffers and "b" in m._buffers:
+        # P2 V2 stores one linear classifier per seed as frozen buffers.
+        if m.W.ndim != 3 or m.W.shape[1] != 1 or m.b.shape != m.W.shape[:2]:
+            raise ValueError("Unexpected regional head shape")
+        fresh = nn.Linear(m.W.shape[-1], m.W.shape[0])
+        with torch.no_grad():
+            m.W.copy_(fresh.weight[:, None, :])
+            m.b.copy_(fresh.bias[:, None])
+        n += 1
     for name, sub in m.named_modules():
         inside_backbone = backbone_name and (name == backbone_name or name.startswith(backbone_name + "."))
         if not inside_backbone and sub is not m and hasattr(sub, "reset_parameters"):
             sub.reset_parameters()
             n += 1
+    if n == 0:
+        raise RuntimeError("found no head parameters outside the backbone to re-initialise")
     if scope == "head+last_block":
         for sub in last_block(m).modules():
             if hasattr(sub, "reset_parameters"):
@@ -215,6 +266,3 @@ def randomised_copy(module: nn.Module, scope: str = "head", seed: int = 0) -> nn
                 n += 1
     elif scope != "head":
         raise ValueError(scope)
-    if n == 0:
-        raise RuntimeError("found no head parameters outside the backbone to re-initialise")
-    return m

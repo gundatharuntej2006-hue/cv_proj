@@ -26,16 +26,16 @@
         "training_source": "COCO, as listed in the pinned upstream README",
         "licence": "Apache-2.0",
         "licence_evidence": "https://github.com/Peterande/D-FINE/issues/357",
-        "terms_status": "Upstream licence evidence recorded. Project review and guide acknowledgement pending.",
+        "terms_status": "P4 verified the training bundle SHA-256 against this COCO-only checkpoint and reviewed the upstream Apache-2.0 confirmation at 67ec435. Separate guide acknowledgement pending.",
         "objects365_weights": "Outside the proposed initialization"
       },
       "dataset_terms": {
-        "tbx11k": "The publisher's project page states CC BY 4.0. P1 recorded CC BY-NC-SA 2.0 in core annotation metadata as separate evidence.",
+        "tbx11k": "D05 treats TBX11K as CC BY-NC-SA 2.0 because the project page states CC BY 4.0 and annotation metadata states CC BY-NC-SA 2.0. Require non-commercial use, attribution and share-alike for derived outputs.",
         "project_page": "https://mmcheng.net/tb/#terms-of-use",
         "p1_evidence": "docs/p1_licence_evidence_2026-12-03.md",
         "ta17_decision": "decisions/p1_licences.json",
-        "project_scope": "P4 conditionally approved on-device use of the verified core train/development inputs on Atul's laptop. P1 must verify the release index and include attribution and licence notices.",
-        "external_upload": "Separate written R-7 approval required"
+        "project_scope": "The 2026-12-11 R-7 agreement covers private Kaggle runs A, B and C on the three account holders' own accounts. Only P1's C01 v1 train/development extract, code and dependencies were authorised. Stage 2 references: Part B (640) e885465 and Part C (512) 30cb80f. See docs/team_decisions_2026-12-11.md and docs/p3_stage2_review.md.",
+        "external_upload": "Private datasets only within the approved R-7 scope. Transfer the extract in person by pendrive and delete the pendrive copy after upload. No sealed splits, calibration data, pair lists or mappings. No permission for other uploads."
       },
       "notes": "The code licence SHA-256 is for the pinned Git blob with LF line endings. The Windows CRLF copy hashes differently. The configured P3-06 initialization is the COCO-only release asset recorded above. The weight and dataset evidence do not change the code licence verdict."
     },
@@ -67,12 +67,16 @@
     "docs/evidence/p3_licences/dfine_issue_357.md",
     "docs/evidence/p3_licences/tbx11k_terms_of_use.md",
     "docs/p1_licence_evidence_2026-12-03.md",
-    "docs/evidence/p3_licences/README.md"
+    "docs/evidence/p3_licences/README.md",
+    "decisions/p1_licences.json",
+    "docs/team_decisions_2026-12-11.md",
+    "docs/p3_stage2_review.md",
+    "docs/p3_stage1_review_2026-12-12.md"
   ],
   "data_used": [
     "none"
   ],
-  "reviewed_by": "",
+  "reviewed_by": "p4",
   "guide_ack": false,
   "locked": false,
   "locked_at": null,

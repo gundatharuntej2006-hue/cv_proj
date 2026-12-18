@@ -23,16 +23,21 @@ The C01 v1 classifier uses PSPNet masks to retain the lungs on the full 512 by 5
 canvas. The detector uses the full unmasked image under D24. For the regional
 classifier, each of five heads scores a 12 by 12 grid. Each head selects its
 highest logit, and the service averages those five logits before clinical fusion.
-The proposed Grad-CAM target follows that computation. Different heads may select
+The [V2 provider](../src/p2_cls/api_v2.py) exposes that logit at output 1.
+The [Grad-CAM implementation](../src/p3_xai/gradcam.py) uses the last transformer
+block because its patch outputs contribute directly to the regional head.
+Heatmaps cover the full 512 by 512 frame. The provider uses float32 while GPU
+serving uses float16. The difference still needs measurement on development images. Different heads may select
 different cells, so the peak of the averaged display map can differ from the
 regions that contributed to the score.
 
 The [regional protocol](../docs/p3_regional_protocol_draft.md) calls for matching
-the serving mask, feature precision and pooling, then comparing scores and peak
+the serving mask and pooling, then comparing scores and peak
 cells on the same development images. The synthetic head check above does not
-establish image-level parity. The regional target still needs review before
-D19 can be locked. Randomisation, peak memory, localisation and guide review
-remain pending.
+establish image-level parity. P4 approved the [regional rule](../decisions/p3_gradcam_config.json)
+for development validation. The rule-only commit `f4d019b` follows the exclusive
+D19 boundary `67ec435`. Randomisation, peak memory, localisation and guide review
+remain pending. D19 stays unlocked until the validation evidence is reviewed.
 
 ### Original D19 protocol for the CLS classifier
 

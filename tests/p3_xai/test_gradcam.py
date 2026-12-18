@@ -249,15 +249,15 @@ def test_vram_peak_explain_rtx4050(img):
     if not torch.cuda.is_available():
         pytest.skip("no CUDA GPU")
     try:
-        from p2_cls.api import classifier_module
-        module, source = classifier_module(), "p2_cls.api.classifier_module()"
+        from p2_cls.api_v2 import classifier_module
+        module, source = classifier_module(), "p2_cls.api_v2.classifier_module()"
     except ImportError:
         module, source = StandInRadDino(full_size=True), "stand-in RAD-DINO architecture (ViT-B/14, 518 px)"
     e = GradCamExplainer(module.cuda())
-    e(img, CROP)                                                            # warm-up
+    e(img, [0, 0, 512, 512])                                                            # warm-up
     torch.cuda.synchronize()
     torch.cuda.reset_peak_memory_stats()
-    e(img, CROP)
+    e(img, [0, 0, 512, 512])
     torch.cuda.synchronize()
     peak = torch.cuda.max_memory_reserved() / 1e9
     rec = {"peak_gb": round(peak, 3), "peak_allocated_gb": round(torch.cuda.max_memory_allocated() / 1e9, 3),

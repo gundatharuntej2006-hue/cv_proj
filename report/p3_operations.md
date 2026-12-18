@@ -2,6 +2,15 @@
 
 *Owner: P3. Reviewer: P4.*
 
+## Verification status
+
+The [development factory](../src/p3_ops/verified_pipeline.py) adds the V2
+explanation provider to the configured R4 pipeline. It rejects an analysed case
+if detector or explanation output is missing. A real public sample showing
+the link flag requires locked D23. GPU and CPU E6 results remain pending.
+Detector-only timing cannot establish end-to-end latency.
+See the [run instructions](../docs/p3_v2_handoff.md).
+
 ## Per-case PDF report
 
 `make_pdf` produces a one-page A4 report for each case [src/p3_ops/pdf_report.py]. It contains:
