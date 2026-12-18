@@ -1,4 +1,4 @@
-"""One-shot P3 C10/C11 export under an existing P4 gate token.
+"""One-shot sealed scoring under an existing P4 gate token.
 
 Never run this during development. All D01-D23 must already be locked by their
 owners. The internal split has been exposed in an earlier P2 rehearsal: this
@@ -31,7 +31,12 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def run(split, *, dataset="tbx11k", model_id, full_model_id=None, paths=None, out_root=None, token_dir=None,
-        regional_bundle=None):
+        regional_bundle=None, exclusions=None, exclusions_sha256=None):
+    combined = exclusions is not None or exclusions_sha256 is not None
+    if combined and (exclusions is None or exclusions_sha256 is None or regional_bundle is None):
+        raise ValueError("Combined scoring requires reviewed exclusions, their SHA-256 and the regional bundle")
+    if combined and split not in ("internal_test", "challenge_test"):
+        raise ValueError("Combined scoring supports the C01 internal and challenge splits")
     model_ids = [model_id] + ([full_model_id] if full_model_id else [])
     if any(not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", mid) for mid in model_ids):
         raise ValueError("Unsafe model id")
@@ -43,20 +48,29 @@ def run(split, *, dataset="tbx11k", model_id, full_model_id=None, paths=None, ou
         raise PermissionError("Sealed export refuses mock and unlocked-model modes")
     if split not in ("internal_test", "challenge_test", "external_test"):
         raise ValueError("A sealed split is required")
-    code_paths = ["src", "decisions", "contracts"]
+    code_paths = ["src", "decisions", "contracts"] + ([".gitignore"] if combined else [])
     dirty = subprocess.run(["git", "-C", str(ROOT), "diff", "--quiet", "HEAD", "--", *code_paths]).returncode
     untracked = subprocess.check_output(["git", "-C", str(ROOT), "ls-files", "--others", "--exclude-standard",
                                         "--", *code_paths], text=True).strip()
     if dirty or untracked:
         raise PermissionError("Commit reviewed code and decisions before a sealed run; token SHA must identify the code")
     paths = paths or DataPaths.default(require_release=True)
-    out_root = Path(out_root or ROOT / "artifacts/p3")
+    if combined:
+        private_root = ROOT / "runs" / "p4-sealed-combined"
+        out_root = Path(out_root or private_root)
+        if out_root.resolve() != private_root:
+            raise ValueError("Combined outputs must stay in the local runs/p4-sealed-combined directory")
+        output_base = private_root
+        out_root = output_base / split
+    else:
+        out_root = Path(out_root or ROOT / "artifacts/p3")
     gate = Path(token_dir or ROOT / "artifacts/p4/gate")
     if split == "challenge_test":
-        prior = json.loads((out_root / "sealed/internal_test.json").read_text())
+        prior_path = (output_base / "internal_test" if combined else out_root) / "sealed/internal_test.json"
+        prior = json.loads(prior_path.read_text())
         if prior.get("status") != "complete":
             raise PermissionError("Complete internal_test before challenge_test")
-    shared.validate_gate()
+    decisions = shared.validate_gate()
     from p3_xai.export_c11 import check_registry, p2_provider
     if check_registry(model_ids).startswith("unverified"):
         raise PermissionError("A real D14 model registry is required")
@@ -90,40 +104,64 @@ def run(split, *, dataset="tbx11k", model_id, full_model_id=None, paths=None, ou
     if split != "challenge_test" and not paths.full_boxes(split).is_file():
         raise FileNotFoundError("All original full-image boxes are required for sealed localisation")
     sha = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
+    evaluation = None
+    if combined:
+        from p4_eval.combined_sealed import CombinedEvaluation
+
+        evaluation = CombinedEvaluation(split, paths, model_id, regional_bundle, decisions,
+                                        exclusions, exclusions_sha256)
+        if out_root.exists() or out_root.is_symlink():
+            raise FileExistsError("Combined output directory already exists for this split")
     audit_path = out_root / "sealed" / f"{split}.json"
     if audit_path.exists():
         raise FileExistsError("A P3 sealed run record already exists; no repeat evaluation")
-    audit_path.parent.mkdir(parents=True, exist_ok=True)
-    with shared.sealed_scope(dataset, split, gate, sha) as token:
+    expected_token_fields = evaluation.token_fields if combined else None
+    with shared.sealed_scope(dataset, split, gate, sha, expected_token_fields=expected_token_fields) as token:
+        if combined:
+            out_root.mkdir(parents=True, exist_ok=False)
+        audit_path.parent.mkdir(parents=True, exist_ok=True)
         audit = {"status": "started", "split": split, "dataset": dataset, "git_sha": sha,
                  "token_id": token["token_id"], "detector": info, "xai_model_id": model_id,
                  "explanation_spec": explanation_specs[model_id], "explanation_specs": explanation_specs}
+        if combined:
+            audit.update(evaluation.token_fields)
         audit_path.write_text(json.dumps(audit, indent=2), encoding="utf-8")
         try:
-            images, skipped = split_images(paths, split, dataset, margin, clahe)
+            labels = evaluation.cohort() if combined else None
+            cohort = {"image_ids": list(labels)} if combined else {}
+            images, skipped = split_images(paths, split, dataset, margin, clahe, **cohort)
             if not images:
                 raise ValueError("No readable images in the selected sealed split")
+            if combined and (skipped or [iid for iid, _, _ in images] != list(labels)):
+                raise ValueError("Detector inputs do not match the frozen eligible cohort")
             from p3_xai.classifier_preprocessing import classifier_preprocessing
 
             classifier_margin, classifier_clahe = (None, False) if regional else classifier_preprocessing()
-            classifier_images, _ = split_images(paths, split, dataset, classifier_margin, classifier_clahe)
+            classifier_images, _ = split_images(paths, split, dataset, classifier_margin, classifier_clahe, **cohort)
             classifier_inputs = {iid: (path, crop) for iid, path, crop in classifier_images}
             if classifier_inputs.keys() != {iid for iid, _, _ in images}:
                 raise ValueError("Classifier input images do not match the detector cohort")
             # Challenge labels/boxes are withheld. Export predictions and heatmaps
             # without trying to manufacture or read challenge ground truth.
             gt = {} if split == "challenge_test" else original_boxes(paths, split, required=True)
-            with paths.open_splits() as f:
-                labels = {r["image_id"]: r for r in csv.DictReader(f) if r["split"] == split}
+            if not combined:
+                with paths.open_splits() as f:
+                    labels = {r["image_id"]: r for r in csv.DictReader(f) if r["split"] == split}
             entries, rows = [], {mid: [] for mid in model_ids}
             heatmap_paths = []
             for iid, path, crop in images:
-                img = np.asarray(Image.open(path).convert("L"), dtype=np.uint8)
+                with Image.open(path) as detector_image:
+                    img = np.asarray(detector_image.convert("L"), dtype=np.uint8)
                 result = detector.detect(img, crop)
                 entries.append(c10.entry(iid, crop, result.boxes_full512, result.scores, info["conf_threshold"]))
                 classifier_path, classifier_crop = classifier_inputs[iid]
-                with Image.open(classifier_path) as classifier_image:
-                    classifier_img = np.asarray(classifier_image.convert("L"), dtype=np.uint8)
+                if classifier_path == path:
+                    classifier_img = img
+                else:
+                    with Image.open(classifier_path) as classifier_image:
+                        classifier_img = np.asarray(classifier_image.convert("L"), dtype=np.uint8)
+                if combined:
+                    evaluation.score(classifier_img, iid, labels[iid], entries[-1])
                 boxes = gt.get(iid, {}).get("boxes", [])
                 subtype = None
                 if len(boxes):
@@ -150,15 +188,17 @@ def run(split, *, dataset="tbx11k", model_id, full_model_id=None, paths=None, ou
                     heatmap_paths.append(hp)
                     if len(boxes):
                         rows[mid].append(asdict(localisation_row(iid, mid, heatmap, boxes, subtype)))
-            detections = c10.write(out_root / "det" / f"detections_{dataset}_{split}_v1.json",
-                c10.document(info["model_id"], info["input_size"], info["conf_threshold"], entries))
+            detections_doc = c10.document(info["model_id"], info["input_size"], info["conf_threshold"], entries)
+            detections = c10.write(out_root / "det" / f"detections_{dataset}_{split}_v1.json", detections_doc)
             tables = {mid: c11.write_table(c11.table_path(out_root / "xai", mid, split), rows[mid])
                       for mid in model_ids}
+            produced = [detections, *tables.values(), *heatmap_paths]
+            if combined:
+                produced.extend(evaluation.write(out_root / "p4", detections_doc, sha))
             audit.update(status="complete", n_images=len(images), n_skipped=skipped,
                          detections=str(detections), localisation=str(tables[model_id]),
                          localisation_tables={mid: str(path) for mid, path in tables.items()},
                          localisation_evaluable=split != "challenge_test")
-            produced = [detections, *tables.values(), *heatmap_paths]
             audit["artifact_sha256"] = {
                 str(p.relative_to(out_root)): hashlib.sha256(p.read_bytes()).hexdigest() for p in produced}
         except BaseException as exc:
@@ -175,10 +215,12 @@ def main():
     ap.add_argument("--model-id", required=True)
     ap.add_argument("--full-model-id", help="Registered full-image comparator, exported under the same token")
     ap.add_argument("--regional-bundle", type=Path, help="P2 v2 bundle pinned by a reviewed regional D19")
+    ap.add_argument("--exclusions", type=Path, help="Run combined P2/P3/P4 scoring with this frozen record")
+    ap.add_argument("--exclusions-sha256", help="Reviewed SHA-256 of the frozen exclusions record")
     ap.add_argument("--dataset", default="tbx11k")
     a = ap.parse_args()
     print(run(a.split, dataset=a.dataset, model_id=a.model_id, full_model_id=a.full_model_id,
-              regional_bundle=a.regional_bundle))
+              regional_bundle=a.regional_bundle, exclusions=a.exclusions, exclusions_sha256=a.exclusions_sha256))
 
 
 if __name__ == "__main__":

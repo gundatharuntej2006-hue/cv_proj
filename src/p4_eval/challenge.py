@@ -138,34 +138,7 @@ def ledger_entries(out_dir: Path) -> List[dict]:
     return [json.loads(l) for l in p.read_text(encoding="utf-8").splitlines() if l.strip()]
 
 
-def format_challenge_submission(
-    df_cls_scores: pd.DataFrame,
-    df_det_boxes: Optional[dict] = None,
-    out_dir: Optional[Path] = None,
-    gate_token_dir: Optional[Path] = None,
-) -> Tuple[Path, str]:
-    """
-    Formats the challenge test predictions adhering strictly to Section 4.6 category mapping:
-    - Classification: p(active_tb) = p(tb), p(latent_tb) = 0.0
-    - Detection: every predicted box submitted as category 1 (ActiveTuberculosis)
-
-    Refuses missing scores, a second submission, and a missing or spent P4 challenge_test token.
-    """
-    df_cls_scores = _checked_scores(df_cls_scores)
-    if out_dir is None:
-        out_dir = resolve_path("artifacts/p4/challenge")
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    submission_json = out_dir / "submission_tbx11k_v1.json"
-    tmp = _pending_path(submission_json)
-    spent_before = _token_spent(gate_token_dir)
-    # With the token spent, a kept temp file (or a file without its ledger row) is the paid
-    # submission of an interrupted run: it is finished below, never claimed or written again.
-    pending = spent_before and (tmp.exists() or submission_json.exists())
-    if ledger_entries(out_dir) or (submission_json.exists() and not pending):
-        raise ChallengeSubmissionError(
-            "a challenge submission is already recorded; exactly one submission is allowed")
-
+def _submission_data(df_cls_scores, df_det_boxes, git_sha):
     cls_records = []
     for _, row in df_cls_scores.iterrows():
         p_tb = float(row["p_tb_raw"])
@@ -189,11 +162,7 @@ def format_challenge_submission(
             "prob_latent_tb": 0.0,
         })
 
-    git_sha = get_full_git_sha()
-    if git_sha is None:
-        raise ChallengeSubmissionError("cannot resolve the current 40-hex git commit")
-
-    sub_data = {
+    return {
         "schema_version": "1.0",
         "mapping_rule": "Section 4.6 pre-registered mapping: p(active_tb)=p(tb), p(latent)=0, all boxes class=1",
         "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -201,6 +170,44 @@ def format_challenge_submission(
         "classification": cls_records,
         "detection_boxes": df_det_boxes.get("images", []) if df_det_boxes else [],
     }
+
+
+def _write_combined_submission(df_cls_scores, df_det_boxes, out_dir, git_sha):
+    """Write predictions already produced in the combined runner's claimed scope."""
+    data = _submission_data(_checked_scores(df_cls_scores), df_det_boxes, git_sha)
+    path = out_dir / "submission_tbx11k_v1.json"
+    payload = json.dumps(data, indent=2, default=_json_default, allow_nan=False)
+    with path.open("x", encoding="utf-8") as f:
+        f.write(payload)
+        f.flush()
+        os.fsync(f.fileno())
+    _append_ledger(out_dir, path, data)
+
+
+def format_challenge_submission(
+    df_cls_scores: pd.DataFrame,
+    df_det_boxes: Optional[dict] = None,
+    out_dir: Optional[Path] = None,
+    gate_token_dir: Optional[Path] = None,
+) -> Tuple[Path, str]:
+    """Format a standalone challenge submission and claim its P4 token."""
+    df_cls_scores = _checked_scores(df_cls_scores)
+    if out_dir is None:
+        out_dir = resolve_path("artifacts/p4/challenge")
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    submission_json = out_dir / "submission_tbx11k_v1.json"
+    tmp = _pending_path(submission_json)
+    spent_before = _token_spent(gate_token_dir)
+    # Finish an interrupted paid submission without making a second claim.
+    pending = spent_before and (tmp.exists() or submission_json.exists())
+    if ledger_entries(out_dir) or (submission_json.exists() and not pending):
+        raise ChallengeSubmissionError(
+            "a challenge submission is already recorded; exactly one submission is allowed")
+    git_sha = get_full_git_sha()
+    if git_sha is None:
+        raise ChallengeSubmissionError("cannot resolve the current 40-hex git commit")
+    sub_data = _submission_data(df_cls_scores, df_det_boxes, git_sha)
     # Serialise and write the temp file first: an error here must not spend the token.
     try:
         payload = json.dumps(sub_data, indent=2, default=_json_default, allow_nan=False).encode("utf-8")
