@@ -7,8 +7,80 @@
   "candidates": [
     "last block output"
   ],
-  "value": {},
-  "evidence": [],
+  "value": {
+    "model_id": "radino_regional_g12_max_bin",
+    "target": "mean_seed_max_region_logit",
+    "input_mode": "full512_lungs_only_clahe_off",
+    "target_layer": "backbone.encoder.layer.11",
+    "method": "pytorch-grad-cam 1.5.7 GradCAM, ReLU, bilinear to 512x512, full-frame min-max [0,1], float16",
+    "bundle_sha256": {
+      "bundle.json": "ba6e640df632081a66975e5cc570cd799e1244b03438b9fe762fbe4aa5aad794",
+      "head.npz": "2a9fe30be5e149905134cc01296ef55050c84f301e0426f9bbd07f22b2b09a26"
+    },
+    "fusion_sha256": "b8bfb6d60020e410beaeef85284505a2a7e65ec9c881fac7b2ba165bf2a3cc6f",
+    "release_index_sha256": "fb0443fb99e1944b38f63d207d35f367fb5443abda8a5851c749a16d42444cf5",
+    "evidence_split": "development",
+    "run_commit": "e85d549d7d7aee71d7bcc5b5d4b64e3c6e9a8800",
+    "criterion_commit": "f4d019b76b78fec8313058018515637b487918bc",
+    "device": "NVIDIA GeForce RTX 4050 Laptop GPU",
+    "torch": "2.6.0+cu124",
+    "check_head": {
+      "max_seed_error": 9.5367431640625e-07,
+      "score_error": 2.086162567138672e-07,
+      "finite_nonzero_gradients": true
+    },
+    "score_parity": {
+      "n_images": 642,
+      "n_skipped_decode": 0,
+      "max_absolute_logit_error": 0.005792796611785889,
+      "limit": 0.02,
+      "passed": true,
+      "max_seed_peak_absolute_error": 0.009881973266601562,
+      "n_seed_argmax_mismatch_images": 9,
+      "seed_argmax_mismatch_resolution": "9 images, exactly one mismatched seed each (9 seed mismatches). Top-two region gap for that seed: min 0.00009, median 0.00052, max 0.00080, all below the 0.0099 maximum seed peak difference between the scoring paths, so floating-point near-ties. The displayed region equals the served argmax in all 9. Source: P2 written recheck on the RTX 4050 at e85d549, 18 December 2026, aggregate only.",
+      "n_images_seeds_select_different_regions": 439,
+      "n_images_seeds_select_different_regions_definition": "Images where the five served seed heads do not all select the same 12x12 region; computed on the served path alone, not a comparison of the two paths."
+    },
+    "randomisation": {
+      "rule": "mean |Spearman| (head re-initialised) < 0.5",
+      "n_images": 20,
+      "passed": true,
+      "constant_trained_maps": 0,
+      "head": {
+        "mean_abs": 0.1197,
+        "max_abs": 0.2605,
+        "median_abs": 0.1032,
+        "mean_signed": 0.0852,
+        "n_images": 20,
+        "n_undefined_as_0": 0
+      },
+      "head+last_block": {
+        "mean_abs": 0.0848,
+        "max_abs": 0.3313,
+        "median_abs": 0.0698,
+        "mean_signed": 0.0655,
+        "n_images": 20,
+        "n_undefined_as_0": 0
+      }
+    },
+    "vram": {
+      "peak_reserved_gb": 1.321,
+      "peak_allocated_gb": 1.195,
+      "limit_gb": 5.5,
+      "warmup": 1,
+      "passed": true
+    },
+    "history_boundary_exclusive": "67ec4351688e38a98ed5fc49742ba406704b6e07",
+    "evidence_sha256": {
+      "artifacts/p3/xai/d19/d19_aggregate.json": "45a51480663cc072a6271cab4814fcf189c59179d56354defd542fc6522fe962"
+    },
+    "target_layer_confirmation": "P2 printed ServedExplainer(artifacts/p2/bundle_v2_regional).spec.target_layer_name = backbone.encoder.layer.11 at e85d549 on the RTX 4050 (last of 12 RAD-DINO blocks)."
+  },
+  "evidence": [
+    "artifacts/p3/xai/d19/d19_aggregate.json",
+    "docs/evidence/p3_d19_c01_hashes.json",
+    "docs/p3_regional_protocol_draft.md"
+  ],
   "data_used": [
     "development"
   ],
@@ -16,5 +88,6 @@
   "guide_ack": false,
   "locked": false,
   "locked_at": null,
-  "git_sha": null
+  "git_sha": null,
+  "note": "Development result recorded unlocked, pending P4 confirmation of the lock. At lock git_sha is the full run commit e85d549d7d7aee71d7bcc5b5d4b64e3c6e9a8800."
 }
