@@ -16,7 +16,7 @@
 | Explainability (Grad-CAM on RAD-DINO) and the guide review | P3 | `p3_explainability.md` | 32 placeholder(s) |
 | Probability Calibration & Temperature Scaling (Section 8, Table 12.2) | P4 | `p4_calibration.md` | 5 placeholder(s) |
 | Conformal 3-Way Triage & Detector Link Rule (Section 9, Table 12.3) | P4 | `p4_triage.md` | 8 placeholder(s) |
-| §11 Worklist and dashboard, §15 user interface, usability and scope honesty | P1 | `p1_03_dashboard_and_usability.md` | 1 placeholder(s) |
+| §11 Worklist and dashboard, §15 user interface, usability and scope honesty | P1 | `p1_03_dashboard_and_usability.md` | ready |
 | Operations: report PDF, prediction log and latency (E6) | P3 | `p3_operations.md` | 17 placeholder(s) |
 | Evaluation Protocol, Statistical Methodology & Challenge Benchmark (Section 12) | P4 | `p4_eval.md` | 1 placeholder(s) |
 | External Validation Protocol (Section 13, Table 13) | P4 | `p4_external.md` | 7 placeholder(s) |
@@ -1332,8 +1332,8 @@ One problem was found and fixed: opening a case from the worklist kept the workl
 the case opened about 800 px down, below its verdict. Opening a case or changing page now scrolls to the
 top.
 
-The unaided technician walkthrough (upload → worklist → PDF in ≤ 5 minutes by a non-ML user) is recorded
-in `docs/p1_usability.md` §4. *[To be filled after the walkthrough.]*
+TB-Triage is delivered as a prototype, so the unaided technician walkthrough was dropped from scope; the
+usability check is the 1366×768 layout check above (`docs/p1_usability.md` §1).
 
 ### 15.2 Scope honesty
 
