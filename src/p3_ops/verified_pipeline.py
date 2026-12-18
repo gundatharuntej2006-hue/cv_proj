@@ -17,7 +17,7 @@ def _check_case(case):
 
 
 def factory():
-    import torch  # noqa: F401  # first native ML import on Windows
+    import torch  # noqa: F401  # after pyarrow (p3_ops/__init__.py), before the other native ML imports
     from p3_xai import api as xai
     from p4_pipeline.api import configured_providers
     from p4_pipeline.orchestrator import TriagePipelineOrchestrator

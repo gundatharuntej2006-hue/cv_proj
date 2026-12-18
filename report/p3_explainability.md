@@ -27,17 +27,32 @@ The [V2 provider](../src/p2_cls/api_v2.py) exposes that logit at output 1.
 The [Grad-CAM implementation](../src/p3_xai/gradcam.py) uses the last transformer
 block because its patch outputs contribute directly to the regional head.
 Heatmaps cover the full 512 by 512 frame. The provider uses float32 while GPU
-serving uses float16. The difference still needs measurement on development images. Different heads may select
+serving uses float16. Different heads may select
 different cells, so the peak of the averaged display map can differ from the
 regions that contributed to the score.
 
 The [regional protocol](../docs/p3_regional_protocol_draft.md) calls for matching
 the serving mask and pooling, then comparing scores and peak
-cells on the same development images. The synthetic head check above does not
-establish image-level parity. P4 approved the [regional rule](../decisions/p3_gradcam_config.json)
+cells on the same development images. P4 approved the [regional rule](../decisions/p3_gradcam_config.json)
 for development validation. The rule-only commit `f4d019b` follows the exclusive
-D19 boundary `67ec435`. Randomisation, peak memory, localisation and guide review
-remain pending. D19 stays unlocked until the validation evidence is reviewed.
+D19 boundary `67ec435`. P2 ran every check at `e85d549` on the RTX 4050
+(torch 2.6.0+cu124) with the D14 `radino_regional_g12_max_bin` bundle, whose
+three file hashes matched the [handoff record](../docs/evidence/p3_d19_c01_hashes.json).
+D19 records this result and stays unlocked until P4 confirms the lock.
+[Aggregate evidence](../artifacts/p3/xai/d19/d19_aggregate.json)
+
+**Score parity.** On all 642 readable development images (no decode failures),
+the largest difference between the float32 Grad-CAM score and the served float16
+score was 0.0058 logits, against the 0.02 limit. The largest per-seed peak
+difference was 0.0099. On 9 images one seed selected a different region in the
+two paths. All 9 were near-ties: the gap between that seed's top two regions was
+0.00009 to 0.00080, below the numerical difference between the paths, and the
+displayed region matched the served argmax in every case. On 439 images the five
+seeds select more than one region between them, a property of the classifier
+rather than of the explanation path.
+
+**Target layer.** The target is the output of the last RAD-DINO block,
+`backbone.encoder.layer.11`, confirmed on the served bundle.
 
 ### Original D19 protocol for the CLS classifier
 
@@ -56,7 +71,8 @@ token per image patch. We adapted it in three steps [src/p3_xai/gradcam.py; deci
    normalised to [0, 1] inside it, and pasted into a 512 × 512 canvas that is zero outside the crop.
 
 Peak GPU memory for one heatmap must be at most 5.5 GB on the RTX 4050 [decisions/p3_gradcam_config.json,
-criterion]. Measured value: TBD: waiting on artifacts/p3/xai/vram_explain.json.
+criterion]. For the regional model, one explanation after one warm-up peaked at 1.32 GB reserved
+(1.20 GB allocated) on the RTX 4050 [artifacts/p3/xai/d19/d19_aggregate.json, vram]. PASS.
 
 ## Model-randomisation sanity check
 
@@ -68,15 +84,18 @@ model (Adebayo et al., 2018). Pre-registered check [decisions/p3_gradcam_config.
   crop only [decisions/p3_gradcam_config.json];
 - report the maximum |rho| and the per-image values, and the same check with the head and last block re-initialised.
 
-The regional draft draws 20 development images with the same 10 TB and 10 non-TB balance,
-applies the serving mask and records signed and absolute correlations and constant-map counts.
-The reviewed regional rule and real-bundle results are pending.
-[Regional D19 protocol](../docs/p3_regional_protocol_draft.md)
+The regional rule draws 20 development images (seed 0, 10 TB and 10 non-TB), applies the serving
+mask, re-initialises all five head weights and biases, and compares heatmaps over all full-frame
+pixels rather than inside a crop. No trained map was constant and no correlation was undefined.
+Per-image values stay private. [Regional D19 protocol](../docs/p3_regional_protocol_draft.md)
 
 | Randomised part | Mean abs Spearman (rule) | Max abs Spearman | Mean signed Spearman (not the rule) | n images | Pass (below the pre-registered limit) | Source |
 |---|---|---|---|---|---|---|
-| Head | TBD | TBD | TBD | TBD | TBD | TBD: waiting on artifacts/p3/xai/sanity/randomisation_<model_id>.json |
-| Head + last block | TBD | TBD | TBD | TBD | (reported) | TBD: waiting on artifacts/p3/xai/sanity/randomisation_<model_id>.json |
+| Head | 0.120 | 0.261 | 0.085 | 20 | PASS (< 0.5) | [artifacts/p3/xai/d19/d19_aggregate.json](../artifacts/p3/xai/d19/d19_aggregate.json) |
+| Head + last block | 0.085 | 0.331 | 0.066 | 20 | (reported) | [artifacts/p3/xai/d19/d19_aggregate.json](../artifacts/p3/xai/d19/d19_aggregate.json) |
+
+Randomising the head changes the maps substantially: the mean |rho| of 0.12 is far below 0.5, so the
+heatmaps depend on the trained weights.
 
 Why the absolute value: a signed correlation below 0.5 is also met by an *inverted* map, which still depends on the
 weights [decisions/p3_gradcam_config.json, criterion]. Runs on P2's stub or on stand-in models are labelled
