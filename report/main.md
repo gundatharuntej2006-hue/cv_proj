@@ -1243,7 +1243,7 @@ The threshold is defined only when $k \ge 1$. At $\alpha=0.10$, this requires at
 ### 2. Precision-Constrained Upper Threshold (Section 9.2)
 To reserve the `TB` confident category for actionable suspect cases, $t_{\text{upper}}$ is selected as the lowest threshold $\ge t_{\text{lower}}$ achieving precision $\ge 80\%$ on calibration with at least 10 predicted TB cases supporting that threshold. If unattainable, $t_{\text{upper}} = 1.01$, routing all screen-positive cases to `REFER`.
 
-The reported D23 calibration candidates are **0.1929** (lower) and **0.7996** (upper). Both are pending review and lock. [D23 decision](../decisions/p4_triage_thresholds.json)
+D23 locks the lower threshold at **0.1929** and the upper threshold at **0.7996**. On C01 v1 calibration (869 cases, including 97 TB cases), classifier-only sensitivity at the lower threshold was **91.75%** (89/97). Precision at the upper threshold was **80%** (64/80). The detector link rule was disabled for this calibration fit. [D23 decision](../decisions/p4_triage_thresholds.json)
 
 ### 3. Detector Link Rule (Section 9.3)
 For a case with $p < t_{\text{lower}}$ (pre-link `NOT_TB`), at least one D-FINE box with confidence **≥ 0.011** changes the final category to `REFER`. D18 locks the box confidence cutoff. [D18 decision](../decisions/p3_det_conf_threshold.json)
@@ -1695,7 +1695,7 @@ Sources:
 
 ### 3. Governance audit
 
-- The sealed gate requires locked decisions D01 through D24. D23 is pending review and lock. Sealed internal-test results and the challenge outcome are TBD.
+- The sealed gate requires locked decisions D01 through D24. Sealed internal-test results and the challenge outcome are TBD.
 - The exposure reconciliation carries forward prior model exposure and P4's whole-split declaration that image- or case-level access cannot be ruled out for either sealed split. Frozen exclusions and final eligible denominators are TBD. [P4 declaration](../docs/p4_coordination_2026-12-03.md#p4-personal-exposure-declaration-2026-12-11)
 
 

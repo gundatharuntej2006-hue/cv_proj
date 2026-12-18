@@ -9,23 +9,31 @@
     "Conformal risk control (lower) + Precision-constrained (upper)"
   ],
   "value": {
-    "t_lower": null,
-    "t_upper": null,
+    "t_lower": 0.1929,
+    "t_upper": 0.7996,
     "alpha_target": 0.1,
     "target_precision": 0.8,
     "conformal_method": "inductive_split_conformal",
-    "link_rule_enabled": true
+    "link_rule_enabled": true,
+    "min_upper_count": 10
   },
   "evidence": [
     "artifacts/p4/triage/operating_curve_calibration_v1.parquet",
-    "artifacts/p4/triage/calibration_split_metrics.json"
+    "artifacts/p4/triage/calibration_split_metrics.json",
+    "artifacts/p4/triage/c08_calibration.parquet.json"
   ],
   "data_used": [
     "calibration"
   ],
-  "reviewed_by": "",
+  "reviewed_by": "p4",
   "guide_ack": false,
-  "locked": false,
-  "locked_at": null,
-  "git_sha": null
+  "locked": true,
+  "locked_at": "2026-12-18",
+  "git_sha": "b3e15b32744b3e0be74227b5934c2ff32aa41642",
+  "evidence_sha256": {
+    "artifacts/p4/triage/operating_curve_calibration_v1.parquet": "a4be97a1e389ea2bee7855a1be4380910c4dd80ea59c775f6ba6c9f7f5a9230d",
+    "artifacts/p4/triage/calibration_split_metrics.json": "fa3ddbed24388cae1888120862387faff8a2f20aab75bd0b711d17845dfc170c",
+    "artifacts/p4/triage/c08_calibration.parquet.json": "e697876e15c67e84127d92db5f6a259f6b7926e8fc3c168d7685f7145fd1d0e5"
+  },
+  "note": "P4 reviewed P1's C01 v1 calibration fit and aggregate operating curve. The C08 exporter metadata identifies the exact calibration Parquet hash and links it to the locked D14 head and D01 C01 v1 release. The exporter status text predates D14 registration. The fit used the locked D22 development evidence at T = 0.8231. The 869-case calibration cohort contained 97 TB cases. Classifier-only sensitivity was 89/97 at t_lower and precision was 64/80 at t_upper. Calibration metrics exclude the detector link rule. The per-image scores stayed with P1."
 }

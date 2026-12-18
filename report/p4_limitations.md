@@ -20,5 +20,5 @@
 
 ## 3. Governance audit
 
-- The sealed gate requires locked decisions D01 through D24. D23 is pending review and lock. Sealed internal-test results and the challenge outcome are TBD.
+- The sealed gate requires locked decisions D01 through D24. Sealed internal-test results and the challenge outcome are TBD.
 - The exposure reconciliation carries forward prior model exposure and P4's whole-split declaration that image- or case-level access cannot be ruled out for either sealed split. Frozen exclusions and final eligible denominators are TBD. [P4 declaration](../docs/p4_coordination_2026-12-03.md#p4-personal-exposure-declaration-2026-12-11)

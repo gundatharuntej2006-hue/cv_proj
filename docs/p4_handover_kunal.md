@@ -56,12 +56,12 @@ py -3 -m p3_det.compare_preprocessing --baseline <baseline run> --candidate <ful
 
 ## 5. Sealed-run readiness and execution
 
-The read-only gate check on the assembled report branch found three open decisions: D19, D20 and D23.
+The read-only gate check on the P4 branch still requires D19 and D20. D23 is locked from the reviewed calibration evidence.
 
 | Owner | Outstanding before internal-test scoring |
 |---|---|
 | P4 | Review the C01 v1 exposure reconciliation, including the recorded `unsure` declarations, and freeze the exclusions with the reviewed private manifest, exact counts, and full hashes. Use the verified denominator in place of the reported split size. |
-| P4 with P1 and P2 | Review the real D23 aggregate metrics and operating curve. Confirm that the calibration score file reported as `ea896863…` came from the D14 head `2a9fe30b…` and that the fit used locked D22 at `T = 0.8231`. The reported classifier-only candidates are 0.1929 and 0.7996 from 869 calibration images (97 TB). Review the final model seal against D14, D22, D23 and the approved C01 digest. |
+| P4 with P1 and P2 | Review the final model configuration against D14, D22, D23 and the approved C01 digest. [D23](../decisions/p4_triage_thresholds.json) locks 0.1929 and 0.7996 from 869 calibration images (97 TB). The C08 metadata links the fit to the locked D14 head and the fit cites the locked D22 evidence at `T = 0.8231`. |
 | P3 | Commit the D19 amendment, collect and review the development validation evidence, and complete D19 and D20 sign-off. |
 | Team | Confirm the D21 analysis IDs before publishing the tables. |
 
