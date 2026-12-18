@@ -70,8 +70,8 @@ One problem was found and fixed: opening a case from the worklist kept the workl
 the case opened about 800 px down, below its verdict. Opening a case or changing page now scrolls to the
 top.
 
-The unaided technician walkthrough (upload → worklist → PDF in ≤ 5 minutes by a non-ML user) is recorded
-in `docs/p1_usability.md` §4. *[To be filled after the walkthrough.]*
+TB-Triage is delivered as a prototype, so the unaided technician walkthrough was dropped from scope; the
+usability check is the 1366×768 layout check above (`docs/p1_usability.md` §1).
 
 ## 15.2 Scope honesty
 

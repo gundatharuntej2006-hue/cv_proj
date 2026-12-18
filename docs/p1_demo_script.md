@@ -1,6 +1,6 @@
 # P1-15 demo script (≤ 5 minutes): upload → worklist → case → PDF
 
-*Owner: Person 1 (Tharun). Used for the live demo and for the backup video (P1-18, `report/demo_video.md`).*
+*Owner: Person 1 (Tharun). Used for the live demo.*
 
 ## Before you start
 
@@ -28,7 +28,7 @@
 ## If something goes wrong
 
 - A file comes back **Unreadable** or **Rejected by gate**: show it; that is the intended behaviour.
-- **"A pipeline component is unavailable"**: a model file is missing on this machine. Switch to the backup
-  video (`report/demo_video.md`).
+- **"A pipeline component is unavailable"**: a model file is missing on this machine. Say so and end
+  the demo there (TB-Triage is delivered as a prototype, with no backup video).
 - The app is slow on the first upload: the first call imports the pipeline and loads the models. Warm it
   up with one image before the audience arrives, then Clear results.
