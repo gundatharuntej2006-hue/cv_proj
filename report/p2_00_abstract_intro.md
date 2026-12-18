@@ -34,7 +34,7 @@ curated controls does not prepare a model for a population in which most chests 
 A nearest-neighbour out-of-distribution gate does not detect the problem, passing 99.2% of
 the cohort on which the system fails.
 
-> **Configuration note (2026-10-21).** The five figures above are one internally consistent
+> **Configuration note.** The five figures above are one internally consistent
 > configuration: full-image input, global pooling, **all negatives** (healthy + sick_non_tb).
 > Under the configuration later adopted — lungs-only masking, **healthy-only negatives**,
 > regional 12×12 max-pooling — the curated sites rise substantially (Shenzhen 0.9690,

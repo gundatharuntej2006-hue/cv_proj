@@ -16,8 +16,8 @@ A **frozen** RAD-DINO backbone with a **linear head** on the pooled embedding.
 - Nothing in the backbone is trained. Embeddings are extracted once per preprocessing
   variant and cached, so a head trains in seconds and five seeds cost minutes.
 
-Freezing was not a compromise forced by the 6 GB laptop — it was verified as sufficient in
-Week 1 (P2-01: embedding peak 0.67 GB at batch 16; the Grad-CAM forward-plus-backward path
+Freezing was not a compromise forced by the 6 GB laptop — it was verified as sufficient at
+the start (P2-01: embedding peak 0.67 GB at batch 16; the Grad-CAM forward-plus-backward path
 peaks at 0.84 GB, against a 5.5 GB budget; `docs/p2_vram_feasibility.md`). It also makes
 every downstream experiment cheap and exactly reproducible, which is why ten preprocessing
 variants and five seeds each were affordable at all.
