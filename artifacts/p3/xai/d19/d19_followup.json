@@ -1,0 +1,29 @@
+{
+  "record": "d19_development_validation_followup",
+  "run_commit": "e85d549",
+  "split": "development",
+  "model_id": "radino_regional_g12_max_bin",
+  "bundle_sha256": {
+    "bundle.json": "ba6e640df632081a66975e5cc570cd799e1244b03438b9fe762fbe4aa5aad794",
+    "head.npz": "2a9fe30be5e149905134cc01296ef55050c84f301e0426f9bbd07f22b2b09a26",
+    "fusion.json": "b8bfb6d60020e410beaeef85284505a2a7e65ec9c881fac7b2ba165bf2a3cc6f"
+  },
+  "device": "NVIDIA GeForce RTX 4050 Laptop GPU",
+  "torch": "2.6.0+cu124",
+  "runtime_target_layer": {
+    "command": "python -c \"from p3_xai.regional import ServedExplainer as S; print(S(r'artifacts/p2/bundle_v2_regional').spec.target_layer_name)\"",
+    "output": "backbone.encoder.layer.11"
+  },
+  "seed_argmax_mismatches": {
+    "definition": "images where the served and Grad-CAM paths picked a different peak region for at least one seed",
+    "n_images": 9,
+    "n_mismatched_seed_selections": 9,
+    "top2_region_logit_gap": {
+      "min": 9e-05,
+      "median": 0.00052,
+      "max": 0.0008
+    },
+    "gap_source": "per-seed region logits recomputed on the Grad-CAM path, mismatched seed only",
+    "compare_to_parity_max_seed_peak_error": 0.009881973266601562
+  }
+}

@@ -83,12 +83,12 @@ Both runs used pipeline commit `67ec435`, C01 v1 and 100 development images afte
 measured image stopped before analysis in each run. Total and wall-clock count all 100 images, as the
 protocol specifies. Peak process memory of the CPU run was 3.12 GB against the 8 GB budget.
 
-Per-stage medians as received, in ms (GPU / CPU): standardise 11 / 12, gate 28 / 879, segment 0 / 0,
-classify 154 / 2331, detect 48 / 144, explain 376 / 3788. Explain and classify dominate the CPU time.
-These received tables count the stopped image as 0 ms in the stages it never reached, so the
-classify, detect and explain rows show n = 100. The E6 summary fix of 18 December leaves those stages out. The corrected
-rows (n = 99) follow from `python -m p3_ops.latency --mode <gpu|cpu> --out-dir <run folder> --resummarise`
-on the private per-image files. Excluding one image changes these medians very little and does not
-affect either verdict. The CPU run needed `CUDA_VISIBLE_DEVICES=-1`, which `_force_mode` now sets.
+Per-stage medians in ms (GPU / CPU): standardise 11 / 12, gate 28 / 879 (n = 100); segment 0 / 0,
+classify 154 / 2331, detect 48 / 145, explain 377 / 3797 (n = 99). Explain and classify dominate the
+CPU time. The stopped image was rejected at the gate, so it has no segment, classify, detect or explain
+time. The first summaries counted those stages as 0 ms with n = 100. P2 rebuilt both summaries from the
+private per-image files with `python -m p3_ops.latency --mode <gpu|cpu> --out-dir <run folder> --resummarise`,
+without re-timing. Totals, wall-clock and both verdicts are unchanged. The CPU run needed
+`CUDA_VISIBLE_DEVICES=-1`, which `_force_mode` now sets.
 
 Detector alone on the laptop GPU (target ≤ 500 ms per image) [src/p3_ops/laptop_checks.py, LATENCY_LIMIT_MS]: TBD: waiting on the `make p3-latency-detect` output.

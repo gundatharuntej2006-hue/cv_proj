@@ -37,7 +37,7 @@
       "passed": true,
       "max_seed_peak_absolute_error": 0.009881973266601562,
       "n_seed_argmax_mismatch_images": 9,
-      "seed_argmax_mismatch_resolution": "9 images, exactly one mismatched seed each (9 seed mismatches). Top-two region gap for that seed: min 0.00009, median 0.00052, max 0.00080, all below the 0.0099 maximum seed peak difference between the scoring paths, so floating-point near-ties. The displayed region equals the served argmax in all 9. Source: P2 written recheck on the RTX 4050 at e85d549, 18 December 2026, aggregate only.",
+      "seed_argmax_mismatch_resolution": "9 images where the served and Grad-CAM paths picked a different peak region for one seed (9 mismatched seed selections). Top-two region logit gap for the mismatched seed, recomputed on the Grad-CAM path: min 0.00009, median 0.00052, max 0.00080, all below the 0.0099 maximum seed peak error between the paths, so floating-point near-ties [artifacts/p3/xai/d19/d19_followup.json, seed_argmax_mismatches]. Correction from P2: in 3 of the 9 images the displayed region differs from the served seeds' most common peak; an earlier statement that it matched in all 9 is withdrawn.",
       "n_images_seeds_select_different_regions": 439,
       "n_images_seeds_select_different_regions_definition": "Images where the five served seed heads do not all select the same 12x12 region; computed on the served path alone, not a comparison of the two paths."
     },
@@ -72,12 +72,14 @@
     },
     "history_boundary_exclusive": "67ec4351688e38a98ed5fc49742ba406704b6e07",
     "evidence_sha256": {
-      "artifacts/p3/xai/d19/d19_aggregate.json": "45a51480663cc072a6271cab4814fcf189c59179d56354defd542fc6522fe962"
+      "artifacts/p3/xai/d19/d19_aggregate.json": "45a51480663cc072a6271cab4814fcf189c59179d56354defd542fc6522fe962",
+      "artifacts/p3/xai/d19/d19_followup.json": "0c30148ffab7d987082812403e56dda3c9d62f6c6945ceada811d296dd851f23"
     },
-    "target_layer_confirmation": "P2 printed ServedExplainer(artifacts/p2/bundle_v2_regional).spec.target_layer_name = backbone.encoder.layer.11 at e85d549 on the RTX 4050 (last of 12 RAD-DINO blocks)."
+    "target_layer_confirmation": "P2 ran ServedExplainer(artifacts/p2/bundle_v2_regional).spec.target_layer_name at e85d549 on the RTX 4050: backbone.encoder.layer.11, the last of 12 RAD-DINO blocks [artifacts/p3/xai/d19/d19_followup.json, runtime_target_layer]."
   },
   "evidence": [
     "artifacts/p3/xai/d19/d19_aggregate.json",
+    "artifacts/p3/xai/d19/d19_followup.json",
     "docs/evidence/p3_d19_c01_hashes.json",
     "docs/p3_regional_protocol_draft.md"
   ],

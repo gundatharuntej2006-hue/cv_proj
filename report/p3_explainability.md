@@ -46,13 +46,15 @@ the largest difference between the float32 Grad-CAM score and the served float16
 score was 0.0058 logits, against the 0.02 limit. The largest per-seed peak
 difference was 0.0099. On 9 images one seed selected a different region in the
 two paths. All 9 were near-ties: the gap between that seed's top two regions was
-0.00009 to 0.00080, below the numerical difference between the paths, and the
-displayed region matched the served argmax in every case. On 439 images the five
-seeds select more than one region between them, a property of the classifier
+0.00009 to 0.00080 (median 0.00052), below the numerical difference between the
+paths [artifacts/p3/xai/d19/d19_followup.json]. In 3 of the 9 images the displayed
+region differs from the served seeds' most common peak. On 439 images the five
+served seeds select more than one region between them, a property of the classifier
 rather than of the explanation path.
 
 **Target layer.** The target is the output of the last RAD-DINO block,
-`backbone.encoder.layer.11`, confirmed on the served bundle.
+`backbone.encoder.layer.11`, confirmed at runtime on the served bundle
+[artifacts/p3/xai/d19/d19_followup.json].
 
 ### Original D19 protocol for the CLS classifier
 

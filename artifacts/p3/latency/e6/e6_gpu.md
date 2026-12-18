@@ -6,10 +6,10 @@ C01 version `v1`, pipeline commit `67ec4351688e38a98ed5fc49742ba406704b6e07`.
 |---|---:|---:|---:|
 | standardise | 11 | 13 | 100 |
 | gate | 28 | 31 | 100 |
-| segment | 0 | 0 | 100 |
-| classify | 154 | 176 | 100 |
-| detect | 48 | 62 | 100 |
-| explain | 376 | 413 | 100 |
+| segment | 0 | 0 | 99 |
+| classify | 154 | 176 | 99 |
+| detect | 48 | 62 | 99 |
+| explain | 377 | 413 | 99 |
 | total | 626 | 670 | 100 |
 | wall-clock (cross-check) | 657 | 702 | 100 |
 

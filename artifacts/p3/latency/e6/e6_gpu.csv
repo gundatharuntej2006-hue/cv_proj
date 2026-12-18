@@ -1,9 +1,9 @@
 mode,stage,median_ms,p95_ms,n,machine,date,git_sha,c01_version,peak_rss_gb
 gpu,standardise,11.0,13.0,100,CPU AMD Ryzen 7 8845HS w/ Radeon 780M Graphics; RAM 16.4 GB; GPU NVIDIA GeForce RTX 4050 Laptop GPU; Windows 11,2026-12-18,67ec4351688e38a98ed5fc49742ba406704b6e07,v1,
 gpu,gate,28.0,31.0,100,CPU AMD Ryzen 7 8845HS w/ Radeon 780M Graphics; RAM 16.4 GB; GPU NVIDIA GeForce RTX 4050 Laptop GPU; Windows 11,2026-12-18,67ec4351688e38a98ed5fc49742ba406704b6e07,v1,
-gpu,segment,0.0,0.0,100,CPU AMD Ryzen 7 8845HS w/ Radeon 780M Graphics; RAM 16.4 GB; GPU NVIDIA GeForce RTX 4050 Laptop GPU; Windows 11,2026-12-18,67ec4351688e38a98ed5fc49742ba406704b6e07,v1,
-gpu,classify,154.0,176.0,100,CPU AMD Ryzen 7 8845HS w/ Radeon 780M Graphics; RAM 16.4 GB; GPU NVIDIA GeForce RTX 4050 Laptop GPU; Windows 11,2026-12-18,67ec4351688e38a98ed5fc49742ba406704b6e07,v1,
-gpu,detect,47.5,62.0,100,CPU AMD Ryzen 7 8845HS w/ Radeon 780M Graphics; RAM 16.4 GB; GPU NVIDIA GeForce RTX 4050 Laptop GPU; Windows 11,2026-12-18,67ec4351688e38a98ed5fc49742ba406704b6e07,v1,
-gpu,explain,376.5,413.0,100,CPU AMD Ryzen 7 8845HS w/ Radeon 780M Graphics; RAM 16.4 GB; GPU NVIDIA GeForce RTX 4050 Laptop GPU; Windows 11,2026-12-18,67ec4351688e38a98ed5fc49742ba406704b6e07,v1,
+gpu,segment,0.0,0.0,99,CPU AMD Ryzen 7 8845HS w/ Radeon 780M Graphics; RAM 16.4 GB; GPU NVIDIA GeForce RTX 4050 Laptop GPU; Windows 11,2026-12-18,67ec4351688e38a98ed5fc49742ba406704b6e07,v1,
+gpu,classify,154.0,176.0,99,CPU AMD Ryzen 7 8845HS w/ Radeon 780M Graphics; RAM 16.4 GB; GPU NVIDIA GeForce RTX 4050 Laptop GPU; Windows 11,2026-12-18,67ec4351688e38a98ed5fc49742ba406704b6e07,v1,
+gpu,detect,48.0,62.1,99,CPU AMD Ryzen 7 8845HS w/ Radeon 780M Graphics; RAM 16.4 GB; GPU NVIDIA GeForce RTX 4050 Laptop GPU; Windows 11,2026-12-18,67ec4351688e38a98ed5fc49742ba406704b6e07,v1,
+gpu,explain,377.0,413.0,99,CPU AMD Ryzen 7 8845HS w/ Radeon 780M Graphics; RAM 16.4 GB; GPU NVIDIA GeForce RTX 4050 Laptop GPU; Windows 11,2026-12-18,67ec4351688e38a98ed5fc49742ba406704b6e07,v1,
 gpu,total,626.0,670.0,100,CPU AMD Ryzen 7 8845HS w/ Radeon 780M Graphics; RAM 16.4 GB; GPU NVIDIA GeForce RTX 4050 Laptop GPU; Windows 11,2026-12-18,67ec4351688e38a98ed5fc49742ba406704b6e07,v1,
 gpu,wall_clock,657.0,701.9,100,CPU AMD Ryzen 7 8845HS w/ Radeon 780M Graphics; RAM 16.4 GB; GPU NVIDIA GeForce RTX 4050 Laptop GPU; Windows 11,2026-12-18,67ec4351688e38a98ed5fc49742ba406704b6e07,v1,

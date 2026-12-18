@@ -1,9 +1,9 @@
 mode,stage,median_ms,p95_ms,n,machine,date,git_sha,c01_version,peak_rss_gb
 cpu,standardise,12.0,16.0,100,CPU AMD Ryzen 7 8845HS w/ Radeon 780M Graphics; RAM 16.4 GB; GPU none (CUDA disabled); Windows 11,2026-12-18,67ec4351688e38a98ed5fc49742ba406704b6e07,v1,3.118891008
 cpu,gate,879.0,979.1,100,CPU AMD Ryzen 7 8845HS w/ Radeon 780M Graphics; RAM 16.4 GB; GPU none (CUDA disabled); Windows 11,2026-12-18,67ec4351688e38a98ed5fc49742ba406704b6e07,v1,3.118891008
-cpu,segment,0.0,0.0,100,CPU AMD Ryzen 7 8845HS w/ Radeon 780M Graphics; RAM 16.4 GB; GPU none (CUDA disabled); Windows 11,2026-12-18,67ec4351688e38a98ed5fc49742ba406704b6e07,v1,3.118891008
-cpu,classify,2331.0,2512.2,100,CPU AMD Ryzen 7 8845HS w/ Radeon 780M Graphics; RAM 16.4 GB; GPU none (CUDA disabled); Windows 11,2026-12-18,67ec4351688e38a98ed5fc49742ba406704b6e07,v1,3.118891008
-cpu,detect,144.5,169.1,100,CPU AMD Ryzen 7 8845HS w/ Radeon 780M Graphics; RAM 16.4 GB; GPU none (CUDA disabled); Windows 11,2026-12-18,67ec4351688e38a98ed5fc49742ba406704b6e07,v1,3.118891008
-cpu,explain,3787.5,4113.6,100,CPU AMD Ryzen 7 8845HS w/ Radeon 780M Graphics; RAM 16.4 GB; GPU none (CUDA disabled); Windows 11,2026-12-18,67ec4351688e38a98ed5fc49742ba406704b6e07,v1,3.118891008
+cpu,segment,0.0,0.0,99,CPU AMD Ryzen 7 8845HS w/ Radeon 780M Graphics; RAM 16.4 GB; GPU none (CUDA disabled); Windows 11,2026-12-18,67ec4351688e38a98ed5fc49742ba406704b6e07,v1,3.118891008
+cpu,classify,2331.0,2512.5,99,CPU AMD Ryzen 7 8845HS w/ Radeon 780M Graphics; RAM 16.4 GB; GPU none (CUDA disabled); Windows 11,2026-12-18,67ec4351688e38a98ed5fc49742ba406704b6e07,v1,3.118891008
+cpu,detect,145.0,169.3,99,CPU AMD Ryzen 7 8845HS w/ Radeon 780M Graphics; RAM 16.4 GB; GPU none (CUDA disabled); Windows 11,2026-12-18,67ec4351688e38a98ed5fc49742ba406704b6e07,v1,3.118891008
+cpu,explain,3797.0,4114.1,99,CPU AMD Ryzen 7 8845HS w/ Radeon 780M Graphics; RAM 16.4 GB; GPU none (CUDA disabled); Windows 11,2026-12-18,67ec4351688e38a98ed5fc49742ba406704b6e07,v1,3.118891008
 cpu,total,7132.5,7771.9,100,CPU AMD Ryzen 7 8845HS w/ Radeon 780M Graphics; RAM 16.4 GB; GPU none (CUDA disabled); Windows 11,2026-12-18,67ec4351688e38a98ed5fc49742ba406704b6e07,v1,3.118891008
 cpu,wall_clock,7164.4,7804.4,100,CPU AMD Ryzen 7 8845HS w/ Radeon 780M Graphics; RAM 16.4 GB; GPU none (CUDA disabled); Windows 11,2026-12-18,67ec4351688e38a98ed5fc49742ba406704b6e07,v1,3.118891008

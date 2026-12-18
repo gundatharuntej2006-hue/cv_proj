@@ -32,6 +32,6 @@ artifacts/p3/det/d24/d24_comparison.json -text
 artifacts/p3/det/d24/profile_preprocessing.json -text
 
 # D19 and E6 aggregates as received from the RTX 4050 laptop run: byte-for-byte, so recorded SHA-256 values hold.
-artifacts/p3/xai/d19/d19_aggregate.json -text
+artifacts/p3/xai/d19/*.json -text
 artifacts/p3/latency/e6/*.csv -text
 artifacts/p3/latency/e6/*.md -text
