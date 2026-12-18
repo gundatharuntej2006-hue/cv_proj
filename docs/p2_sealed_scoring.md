@@ -157,3 +157,18 @@ opening C01 or using a token. P2 can also create the model seal without opening 
 `--c01-sha256` to `seal`. The gate prerequisite check and the final scoring pass still verify
 the actual manifest. Follow the [P4 sealed-run order](p4_handover_kunal.md#5-sealed-run-readiness-and-execution)
 before issuing tokens.
+
+## Served regional model (v2): `p2_cls.sealed_v2`
+
+`scripts/p2_14_score_sealed.py` above scores the v1 global head from stored embeddings and covers
+`internal_test` only. The served model is the regional head (2a9fe30b…), and its regional features
+for a sealed image can only be computed after the token is spent. `p2_cls.sealed_v2.score_image`
+is the per-image function for a combined sealed pass: it always runs the served classifier (R4
+`run_case` skips the classifier on a gate rejection, which would leave C08 rows missing) and the
+real gate (quality, then OOD at k=5 and k=1), and returns one C08 and one C09 row. It reads no split
+file and holds no token; the pass that owns the P4 token calls it once per image. `write_tables`
+writes `scores_{dataset}_{split}_v1.parquet` and `gate_{dataset}_{split}_v1.parquet` and never
+overwrites.
+
+Rehearsal on development only (`scripts/p2_48_sealed_rehearsal.py`, 40 seeded images): every
+logit_tb matches the locked development C08 that D22 was fitted on (max |diff| 0.010, Spearman 1.0).

@@ -105,6 +105,14 @@ def test_A2():
     if not all(command in text for command in ("pytest tests/test_ownership.py",
                                                 "ownership_check.py --all-tracked")):
         problems.append("ownership check / data guard missing")
+    ownership = [s for s in steps if "ownership_check.py --base" in s.get("run", "")]
+    if not any(
+        step.get("if") == "github.event_name == 'pull_request'"
+        and "github.head_ref" in step.get("env", {}).get("PR_SOURCE_BRANCH", "")
+        and '--branch "$PR_SOURCE_BRANCH"' in step.get("run", "")
+        for step in ownership
+    ):
+        problems.append("CI must check the PR diff with the source branch name")
     if not any("if" not in step and not step.get("continue-on-error", False) for step in validators):
         problems.append("CI must run p3_ops.ci_validate as a required step")
     if "requirements/p3.txt" not in text or "download.pytorch.org/whl/cpu" not in text:

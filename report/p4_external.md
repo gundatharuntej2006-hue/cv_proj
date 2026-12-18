@@ -1,27 +1,24 @@
 # External Validation Protocol (Section 13, Table 13)
 
-> **Governance status (2026-11-19):** Figures and decision values in this section are unverified legacy examples, not approved sealed-evaluation results. See `docs/p4_governance_review_2026-11-19.md`.
-
-
 **Author:** Person 4 (`@tb-p4`)  
 **Artifacts:** `artifacts/p4/tables/t13_external.csv`, `artifacts/p4/tables/t13_recal.csv`
 
 ---
 
-## 1. External Cohort Overview
-To assess domain generalizability and domain shift robustness, frozen models were evaluated without fine-tuning on two independent cohorts:
-- **NLM Shenzhen Hospital:** $N = 662$ ($336$ TB cases, $326$ non-TB controls).
-- **NLM Montgomery County:** $N = 138$ ($58$ TB cases, $80$ non-TB controls).
+## 1. External cohorts
 
-## 2. Results and Conformal Risk Coverage
+Locked D04 records the following C02 cohort sizes. Final evaluated denominators are **TBD**. Prior P2 exposure makes any results on these cohorts exploratory. [D04 decision](../decisions/p1_external_source.json)
 
-| Cohort | Metric | Point Estimate | 95% CI | Sample Size |
-|---|---|---|---|---|
-| Shenzhen | ROC-AUC | 0.918 | [0.894, 0.940] | 336 TB, 326 Non-TB |
-| Shenzhen | Conformal Sensitivity ($t_{\text{low}}=0.18$) | 89.6% | [85.9%, 92.4%] | 336 TB, 326 Non-TB |
-| Shenzhen | Conformal Specificity | 71.2% | [66.0%, 75.8%] | 336 TB, 326 Non-TB |
-| Montgomery | ROC-AUC | 0.884 | [0.824, 0.938] | 58 TB, 80 Non-TB |
-| Montgomery | Conformal Sensitivity | 87.9% | [77.1%, 94.0%] | 58 TB, 80 Non-TB |
-| Montgomery | Conformal Specificity | 68.8% | [58.0%, 77.8%] | 58 TB, 80 Non-TB |
+| Cohort | C02 total | TB | Non-TB |
+|---|---:|---:|---:|
+| NLM Shenzhen Hospital | 662 | 336 | 326 |
+| NLM Montgomery County | 138 | 58 | 80 |
 
-*Montgomery Caveat:* The Montgomery cohort has only 58 TB cases, resulting in wider confidence intervals. Under exchangeability violation, conformal miss rate slightly exceeds $\alpha=0.10$, demonstrating the necessity of local calibration (P4-17 extension).
+## 2. Exploratory results (Table 13)
+
+| Cohort | ROC-AUC and 95% CI | Sensitivity and 95% CI | Specificity and 95% CI |
+|---|---|---|---|
+| Shenzhen | TBD | TBD | TBD |
+| Montgomery | TBD | TBD | TBD |
+
+Report the non-TB any-box rate, box-count distribution, and detector-triggered referrals at the locked settings. The conformal risk bound depends on exchangeability with the calibration cohort. External coverage and any need for local recalibration remain to be evaluated.

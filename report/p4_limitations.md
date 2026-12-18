@@ -1,24 +1,24 @@
 # Limitations, Scope Honesty & Governance Audit (Section 21)
 
-> **Governance status (2026-11-19):** Figures and decision values in this section are unverified legacy examples, not approved sealed-evaluation results. See `docs/p4_governance_review_2026-11-19.md`.
-
-
 **Author:** Person 4 (`@tb-p4`)  
 **Scope:** Honest clinical limitations, known technical caveats, and no-test-tuning gate audit.
 
 ---
 
-## 1. Scope & Clinical Boundaries
-- **Decision Support Only:** This CAD system is engineered exclusively for community screening triage prioritization, not for standalone clinical diagnosis.
-- **Retrospective Data Constraint:** The system was evaluated on retrospective open-access research benchmark datasets (TBX11K, Shenzhen, Montgomery). It has **not** been prospectively clinically validated in field deployment.
-- **Microbiological Confirmation:** Radiographic triage suspicious of TB must be confirmed via sputum smear microscopy, GeneXpert MTB/RIF, or mycobacterial culture.
+## 1. Scope and clinical boundaries
 
-## 2. Technical Limitations
-- **Latent TB Lesions:** Due to severe training dataset sparsity (only 212 latent TB cases in TBX11K), latent lesion detection performance is not clinically reliable.
-- **External Calibration Transfer:** While the conformal risk control bounds guarantee $\le 10\%$ false negatives under exchangeability, domain shift across external clinical acquisition centers requires local threshold recalibration (Section 13 / P4-17).
-- **Detector Contingency:** In the event of detector AP50 falling below 0.05 on development, the link rule is automatically disabled and reported as a negative finding, preserving classifier integrity.
+- **Decision support.** The system prioritizes cases for community screening triage. Prospective clinical validation is pending.
+- **Retrospective data.** The measured P4 results come from TBX11K development. Shenzhen and Montgomery are planned exploratory evaluations because of prior P2 exposure.
+- **Microbiological confirmation.** A radiograph flagged during triage requires confirmatory testing through the clinical pathway.
 
-## 3. Governance Audit Summary
-- All 23 decision files (D01–D23) were locked prior to sealed data evaluation.
-- No model weights or hyperparameters were adjusted after single-use token issuance.
-- Challenge submission was conducted exactly once per Section 4.6 category mapping rules.
+## 2. Technical limitations
+
+- **Latent TB lesions.** The small latent-TB sample limits what can be concluded about lesion detection in that subgroup.
+- **External calibration transfer.** The conformal false-negative bound assumes exchangeability with calibration. External coverage and the need for local recalibration are TBD.
+- **Detector overproduction.** At the locked D18 cutoff of 0.011, three of six public non-TBX11K images produced 45, 172 and 97 boxes. The planned D04 analysis will quantify box counts and detector-triggered referrals. [D18 decision](../decisions/p3_det_conf_threshold.json)
+- **Detector contingency.** If development AP50 falls below 0.05, the registered D16 contingency disables the link rule and records the negative finding. [D16 decision](../decisions/p3_det_input_size.json)
+
+## 3. Governance audit
+
+- The sealed gate requires locked decisions D01 through D24. D23 is pending review and lock. Sealed internal-test results and the challenge outcome are TBD.
+- The exposure reconciliation carries forward prior model exposure and P4's whole-split declaration that image- or case-level access cannot be ruled out for either sealed split. Frozen exclusions and final eligible denominators are TBD. [P4 declaration](../docs/p4_coordination_2026-12-03.md#p4-personal-exposure-declaration-2026-12-11)

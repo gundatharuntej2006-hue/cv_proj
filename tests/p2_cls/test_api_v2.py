@@ -85,3 +85,57 @@ def test_v1_entry_point_is_untouched(monkeypatch):
     monkeypatch.delenv("TB_P2_BUNDLE_V2", raising=False)
     assert api.BUNDLE_DIR == ROOT / "artifacts/p2/bundle" and callable(api.classify)
     assert api_v2.bundle_dir() == P.BUNDLE_V2 == ROOT / "artifacts/p2/bundle_v2_regional"
+
+
+def test_regional_logit_matches_the_served_head(tmp_path):
+    """The torch head behind classifier_module() gives the numpy score classify() serves."""
+    import torch
+    rng = np.random.default_rng(7)
+    d = _bundle(tmp_path / "h", rng, fusion=False)
+    b = api_v2.load(d)
+    g = 37
+    tok = rng.normal(size=(1, 1 + g * g, DIM)).astype(np.float32)
+    want, _, _ = P.head(_np_regions(tok, g), b)
+    got = api_v2.regional_logit(torch.from_numpy(tok), torch.from_numpy(b["W"]), torch.from_numpy(b["b"]), g)
+    assert float(got[0]) == pytest.approx(want, abs=1e-4)
+
+
+def _np_regions(tok, g):
+    """Reference: the served embedder's pooling (adaptive 12x12, L2) on given tokens."""
+    import torch
+    import torch.nn.functional as F
+    pat = torch.from_numpy(tok[:, tok.shape[1] - g * g:, :])
+    grid = pat.reshape(1, g, g, -1).permute(0, 3, 1, 2)
+    reg = F.adaptive_avg_pool2d(grid, 12).permute(0, 2, 3, 1).reshape(1, 144, -1)
+    reg = reg / reg.norm(dim=2, keepdim=True).clamp_min(1e-12)
+    return reg[0].numpy()
+
+
+REAL_BUNDLE = ROOT / "artifacts/p2/bundle_v2_regional"
+
+
+@pytest.mark.skipif(not (REAL_BUNDLE / "head.npz").is_file(), reason="served v2 bundle not on this machine")
+def test_classifier_module_explains_the_served_score():
+    import torch
+    if not torch.cuda.is_available():   # P3's explain() runs it on the GPU; CPU backward here can segfault on Windows
+        pytest.skip("no CUDA GPU")
+    """On the real bundle: the module's TB output equals classify() and the last block gets gradient."""
+    pub = ROOT.parent / "tb-redesign/v4/app/public/xray/cxr1.jpg"
+    if not pub.is_file():
+        pytest.skip("public demo X-ray not on this machine")
+    from p1_data.ingest import standardise
+    img = standardise(pub).img512
+    m = api_v2.classifier_module(REAL_BUNDLE).to("cuda")
+    assert m.is_stub is False and m.tb_index == 1 and m.model_id == "radino_regional_g12_max_bin"
+    x = m.preprocess(img).to("cuda").requires_grad_(True)
+    acts = {}
+    h = m.target_layer.register_forward_hook(lambda _m, _i, o: acts.setdefault("a", o[0] if isinstance(o, tuple) else o))
+    out = m(x)
+    h.remove()
+    acts["a"].retain_grad()
+    out[0, m.tb_index].backward()
+    served = api_v2.classify(img, bundle_dir=REAL_BUNDLE).logits[1]
+    assert float(out[0, 1]) == pytest.approx(served, abs=2e-2)
+    grad = acts["a"].grad
+    assert grad is not None and float(grad[:, -m.grid * m.grid:, :].abs().sum()) > 0
+    assert m.reshape_transform(acts["a"]).shape[-2:] == (m.grid, m.grid)
