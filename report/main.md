@@ -14,16 +14,16 @@
 | §6 Classification | P2 | `p2_06_classification.md` | ready |
 | Lesion detection (D-FINE) | P3 | `p3_detector.md` | 36 placeholder(s) |
 | Explainability (Grad-CAM on RAD-DINO) and the guide review | P3 | `p3_explainability.md` | 32 placeholder(s) |
-| Probability Calibration & Temperature Scaling (Section 8, Table 12.2) | P4 | `p4_calibration.md` | legacy example numbers, not results |
-| Conformal 3-Way Triage & Detector Link Rule (Section 9, Table 12.3) | P4 | `p4_triage.md` | legacy example numbers, not results |
+| Probability Calibration & Temperature Scaling (Section 8, Table 12.2) | P4 | `p4_calibration.md` | 5 placeholder(s) |
+| Conformal 3-Way Triage & Detector Link Rule (Section 9, Table 12.3) | P4 | `p4_triage.md` | 8 placeholder(s) |
 | §11 Worklist and dashboard, §15 user interface, usability and scope honesty | P1 | `p1_03_dashboard_and_usability.md` | 1 placeholder(s) |
 | Operations: report PDF, prediction log and latency (E6) | P3 | `p3_operations.md` | 17 placeholder(s) |
-| Evaluation Protocol, Statistical Methodology & Challenge Benchmark (Section 12) | P4 | `p4_eval.md` | ready |
-| External Validation Protocol (Section 13, Table 13) | P4 | `p4_external.md` | legacy example numbers, not results |
+| Evaluation Protocol, Statistical Methodology & Challenge Benchmark (Section 12) | P4 | `p4_eval.md` | 1 placeholder(s) |
+| External Validation Protocol (Section 13, Table 13) | P4 | `p4_external.md` | 7 placeholder(s) |
 | Comparative Experiments Summary (Section 14, Table 14) | P4 | `p4_comparisons.md` | ready |
 | §17 Research comparison, and §14 comparative-experiment summary | P2 | `p2_17_research_comparison.md` | ready |
 | Limitations and honest negatives (P3 components) | P3 | `p3_limitations.md` | 2 placeholder(s) |
-| Limitations, Scope Honesty & Governance Audit (Section 21) | P4 | `p4_limitations.md` | legacy example numbers, not results |
+| Limitations, Scope Honesty & Governance Audit (Section 21) | P4 | `p4_limitations.md` | 3 placeholder(s) |
 | Conclusion | P2 | `p2_99_conclusion.md` | ready |
 
 <!-- source: report/p2_00_abstract_intro.md -->
@@ -1191,16 +1191,13 @@ any sign of shortcut learning): TBD: waiting on docs/p3_gradcam_review.md sectio
 
 ## Probability Calibration & Temperature Scaling (Section 8, Table 12.2)
 
-> **Governance status (2026-11-19):** Figures and decision values in this section are unverified legacy examples, not approved sealed-evaluation results. See `docs/p4_governance_review_2026-11-19.md`.
-
-
 **Author:** Person 4 (`@tb-p4`)  
 **Artifacts:** `artifacts/p4/calibration/`, `artifacts/p4/tables/t12_2_calibration.csv`
 
 ---
 
 ### 1. Motivation and Protocol
-Deep neural networks and Vision Transformer (ViT) backbones commonly exhibit overconfident probability outputs under cross-entropy optimization. In safety-critical tuberculosis screening triage, calibrated probabilities are required so that downstream conformal risk control thresholds hold empirical coverage.
+Temperature scaling adjusts the classifier probabilities used for triage. The conformal risk bound depends on exchangeability with the calibration cohort.
 
 Per pre-registered governance rule **H6** and Decision **D22**, Platt Temperature Scaling is fitted **exclusively on the development split** after freezing classifier heads (D08–D11) and the kNN OOD gate (D13). The calibration split is never used for temperature fitting.
 
@@ -1211,21 +1208,23 @@ $$p_{\text{cal}} = \sigma\left(\frac{z}{T}\right) = \frac{1}{1 + \exp(-z / T)}$$
 Optimal temperature $T^*$ is obtained by minimizing negative log-likelihood (NLL) on the development cohort:
 $$T^* = \arg\min_{T > 0} -\frac{1}{N_{\text{dev}}} \sum_{i=1}^{N_{\text{dev}}} \left[ y_i \log \sigma\left(\frac{z_i}{T}\right) + (1 - y_i) \log \left(1 - \sigma\left(\frac{z_i}{T}\right)\right) \right]$$
 
-### 3. Empirical Results
-On the TBX11K internal test split ($N_{\text{tb}}=100, N_{\text{non\_tb}}=800$), temperature scaling with $T = 1.37$ substantially reduced Expected Calibration Error (ECE) across 10 equal-width bins:
+### 3. Development fit
 
-| Metric | Point Estimate | 95% Bootstrap CI | Method |
-|---|---|---|---|
-| Uncalibrated ECE ($T=1.00$) | 0.0890 | [0.0620, 0.1180] | Bootstrap Percentile |
-| Calibrated ECE ($T=1.37$) | 0.0340 | [0.0180, 0.0560] | Bootstrap Percentile |
+D22 locks **T = 0.8231** for the weighted-sampler head `radino_regional_g12_max_bin` (head SHA-256 prefix `2a9fe30b`). The fit used 642 C01 v1 development images (60 TB and 582 non-TB). Development NLL was 0.2289 before scaling and 0.2236 after scaling. Development ECE over 10 equal-width bins was 0.1014 before scaling and 0.0847 after scaling. [D22 decision](../decisions/p4_temperature.json) · [Development fit](../artifacts/p4/calibration/dev_temperature_fit.json)
+
+### 4. Sealed internal-test calibration (Table 12.2)
+
+Eligible TB and non-TB counts are **TBD** pending the frozen exclusions and sealed run.
+
+| Metric | Point estimate | 95% bootstrap CI |
+|---|---|---|
+| Uncalibrated ECE | TBD | TBD |
+| Calibrated ECE (T = 0.8231) | TBD | TBD |
 
 
 <!-- source: report/p4_triage.md -->
 
 ## Conformal 3-Way Triage & Detector Link Rule (Section 9, Table 12.3)
-
-> **Governance status (2026-11-19):** Figures and decision values in this section are unverified legacy examples, not approved sealed-evaluation results. See `docs/p4_governance_review_2026-11-19.md`.
-
 
 **Author:** Person 4 (`@tb-p4`)  
 **Artifacts:** `artifacts/p4/triage/`, `artifacts/p4/tables/t12_3_triage.csv`
@@ -1233,30 +1232,30 @@ On the TBX11K internal test split ($N_{\text{tb}}=100, N_{\text{non\_tb}}=800$),
 ---
 
 ### 1. Conformal Risk Control Lower Threshold (Section 9.1)
-To meet the WHO Target Product Profile recommendation of sensitivity $\ge 90\%$ (False Negative Rate $\le 10\%$), we implement split conformal risk control on the calibration split ($n \approx 100$ TB cases).
+The lower threshold uses split conformal risk control on the labelled TB cases in the calibration split.
 
 With target significance level $\alpha = 0.10$, the conformal lower threshold $t_{\text{lower}}$ is determined by:
 $$k = \lfloor (n + 1) \alpha \rfloor$$
-For $n = 100$, $k = 10$. Setting $t_{\text{lower}} = s_{(10)}$ ensures that at most 9 calibration TB cases fall below $t_{\text{lower}}$, providing a finite-sample risk guarantee $\mathbb{E}[\text{FN Risk}] \le \alpha$.
+The lower threshold uses the $k$-th smallest calibrated TB score.
 
 The threshold is defined only when $k \ge 1$. At $\alpha=0.10$, this requires at least **nine labelled TB calibration cases**. Smaller local subsets must be reported as insufficient for conformal risk control rather than assigned a threshold. This bound assumes the calibration and future TB cases are exchangeable.
 
 ### 2. Precision-Constrained Upper Threshold (Section 9.2)
 To reserve the `TB` confident category for actionable suspect cases, $t_{\text{upper}}$ is selected as the lowest threshold $\ge t_{\text{lower}}$ achieving precision $\ge 80\%$ on calibration with at least 10 predicted TB cases supporting that threshold. If unattainable, $t_{\text{upper}} = 1.01$, routing all screen-positive cases to `REFER`.
 
-Locked thresholds from Decision **D23**:
-- $t_{\text{lower}} = 0.1800$
-- $t_{\text{upper}} = 0.8300$
+The reported D23 calibration candidates are **0.1929** (lower) and **0.7996** (upper). Both are pending review and lock. [D23 decision](../decisions/p4_triage_thresholds.json)
 
 ### 3. Detector Link Rule (Section 9.3)
-If a case has $p < t_{\text{lower}}$ (pre-link `NOT_TB`), but the D-FINE lesion detector identifies $\ge 1$ high-confidence lesion above $0.42$ confidence, the final category is upgraded to `REFER` (`link_fired = True`).
+For a case with $p < t_{\text{lower}}$ (pre-link `NOT_TB`), at least one D-FINE box with confidence **≥ 0.011** changes the final category to `REFER`. D18 locks the box confidence cutoff. [D18 decision](../decisions/p3_det_conf_threshold.json)
 
-| Metric | Without Link Rule | With Link Rule | 95% Wilson CI |
-|---|---|---|---|
-| Screen-Positive Sensitivity | 92.0% | 93.0% | [86.3%, 96.5%] |
-| Screen-Positive Specificity | 74.2% | 71.8% | [68.6%, 74.8%] |
-| Referral Rate | 22.1% | 24.5% | [21.8%, 27.4%] |
-| TB Category Precision | 84.1% | 84.1% | [73.2%, 91.2%] |
+### 4. Sealed internal-test triage (Table 12.3)
+
+| Metric | Without link rule (95% Wilson CI) | With link rule (95% Wilson CI) |
+|---|---|---|
+| Screen-positive sensitivity | TBD | TBD |
+| Screen-positive specificity | TBD | TBD |
+| Referral rate | TBD | TBD |
+| TB-category precision | TBD | TBD |
 
 
 <!-- source: report/p1_03_dashboard_and_usability.md -->
@@ -1421,7 +1420,7 @@ Detector alone on the laptop GPU (target ≤ 500 ms per image) [src/p3_ops/lapto
 
 ## Evaluation Protocol, Statistical Methodology & Challenge Benchmark (Section 12)
 
-> **Development results and external evaluation plan through 2026-12-16.** Sealed internal-test results and challenge benchmark results are pending. Earlier illustrative figures remain in the report history. [Governance review](../docs/p4_governance_review_2026-11-19.md)
+> **Development results and external evaluation plan through 2026-12-16.** Sealed internal-test and challenge benchmark results are TBD. Earlier illustrative figures remain in the report history. [Governance review](../docs/p4_governance_review_2026-11-19.md)
 
 
 **Author:** Person 4 (`@tb-p4`)  
@@ -1457,7 +1456,7 @@ PSPNet is part of the served v1 classifier, `radino_regional_g12_max_bin`. At in
 
 ### 3. Detector threshold and external evaluation
 
-At the proposed D18 threshold of 0.011, 28 of 582 development non-TB images had at least one box (4.81%, 95% Wilson CI 3.35%–6.87%), and 60 of 60 TB images had a lesion hit (95% Wilson CI 93.98%–100%). The preview used the epoch 24 detector selected under D17.
+At the locked D18 threshold of 0.011, 28 of 582 development non-TB images had at least one box (4.81%, 95% Wilson CI 3.35%–6.87%), and 60 of 60 TB images had a lesion hit (95% Wilson CI 93.98%–100%). The evaluation used the epoch 24 detector selected under D17. [D18 decision](../decisions/p3_det_conf_threshold.json)
 
 In a separate six-image check on public non-TBX11K radiographs, the team observed 45, 172 and 97 boxes on three images. The lesion-count rule would have moved two of the low-scoring images to REFER. For the D04 external evaluation, report the share of non-TB images with any box, the box-count distribution, and the number of cases moved to REFER by the lesion-count rule. Use the locked settings. The six-image check is qualitative evidence of a limitation.
 
@@ -1466,31 +1465,28 @@ In a separate six-image check on public non-TBX11K radiographs, the team observe
 
 ## External Validation Protocol (Section 13, Table 13)
 
-> **Governance status (2026-11-19):** Figures and decision values in this section are unverified legacy examples, not approved sealed-evaluation results. See `docs/p4_governance_review_2026-11-19.md`.
-
-
 **Author:** Person 4 (`@tb-p4`)  
 **Artifacts:** `artifacts/p4/tables/t13_external.csv`, `artifacts/p4/tables/t13_recal.csv`
 
 ---
 
-### 1. External Cohort Overview
-To assess domain generalizability and domain shift robustness, frozen models were evaluated without fine-tuning on two independent cohorts:
-- **NLM Shenzhen Hospital:** $N = 662$ ($336$ TB cases, $326$ non-TB controls).
-- **NLM Montgomery County:** $N = 138$ ($58$ TB cases, $80$ non-TB controls).
+### 1. External cohorts
 
-### 2. Results and Conformal Risk Coverage
+Locked D04 records the following C02 cohort sizes. Final evaluated denominators are **TBD**. Prior P2 exposure makes any results on these cohorts exploratory. [D04 decision](../decisions/p1_external_source.json)
 
-| Cohort | Metric | Point Estimate | 95% CI | Sample Size |
-|---|---|---|---|---|
-| Shenzhen | ROC-AUC | 0.918 | [0.894, 0.940] | 336 TB, 326 Non-TB |
-| Shenzhen | Conformal Sensitivity ($t_{\text{low}}=0.18$) | 89.6% | [85.9%, 92.4%] | 336 TB, 326 Non-TB |
-| Shenzhen | Conformal Specificity | 71.2% | [66.0%, 75.8%] | 336 TB, 326 Non-TB |
-| Montgomery | ROC-AUC | 0.884 | [0.824, 0.938] | 58 TB, 80 Non-TB |
-| Montgomery | Conformal Sensitivity | 87.9% | [77.1%, 94.0%] | 58 TB, 80 Non-TB |
-| Montgomery | Conformal Specificity | 68.8% | [58.0%, 77.8%] | 58 TB, 80 Non-TB |
+| Cohort | C02 total | TB | Non-TB |
+|---|---:|---:|---:|
+| NLM Shenzhen Hospital | 662 | 336 | 326 |
+| NLM Montgomery County | 138 | 58 | 80 |
 
-*Montgomery Caveat:* The Montgomery cohort has only 58 TB cases, resulting in wider confidence intervals. Under exchangeability violation, conformal miss rate slightly exceeds $\alpha=0.10$, demonstrating the necessity of local calibration (P4-17 extension).
+### 2. Exploratory results (Table 13)
+
+| Cohort | ROC-AUC and 95% CI | Sensitivity and 95% CI | Specificity and 95% CI |
+|---|---|---|---|
+| Shenzhen | TBD | TBD | TBD |
+| Montgomery | TBD | TBD | TBD |
+
+Report the non-TB any-box rate, box-count distribution, and detector-triggered referrals at the locked settings. The conformal risk bound depends on exchangeability with the calibration cohort. External coverage and any need for local recalibration remain to be evaluated.
 
 
 <!-- source: report/p4_comparisons.md -->
@@ -1679,28 +1675,28 @@ Sources:
 
 ## Limitations, Scope Honesty & Governance Audit (Section 21)
 
-> **Governance status (2026-11-19):** Figures and decision values in this section are unverified legacy examples, not approved sealed-evaluation results. See `docs/p4_governance_review_2026-11-19.md`.
-
-
 **Author:** Person 4 (`@tb-p4`)  
 **Scope:** Honest clinical limitations, known technical caveats, and no-test-tuning gate audit.
 
 ---
 
-### 1. Scope & Clinical Boundaries
-- **Decision Support Only:** This CAD system is engineered exclusively for community screening triage prioritization, not for standalone clinical diagnosis.
-- **Retrospective Data Constraint:** The system was evaluated on retrospective open-access research benchmark datasets (TBX11K, Shenzhen, Montgomery). It has **not** been prospectively clinically validated in field deployment.
-- **Microbiological Confirmation:** Radiographic triage suspicious of TB must be confirmed via sputum smear microscopy, GeneXpert MTB/RIF, or mycobacterial culture.
+### 1. Scope and clinical boundaries
 
-### 2. Technical Limitations
-- **Latent TB Lesions:** Due to severe training dataset sparsity (only 212 latent TB cases in TBX11K), latent lesion detection performance is not clinically reliable.
-- **External Calibration Transfer:** While the conformal risk control bounds guarantee $\le 10\%$ false negatives under exchangeability, domain shift across external clinical acquisition centers requires local threshold recalibration (Section 13 / P4-17).
-- **Detector Contingency:** In the event of detector AP50 falling below 0.05 on development, the link rule is automatically disabled and reported as a negative finding, preserving classifier integrity.
+- **Decision support.** The system prioritizes cases for community screening triage. Prospective clinical validation is pending.
+- **Retrospective data.** The measured P4 results come from TBX11K development. Shenzhen and Montgomery are planned exploratory evaluations because of prior P2 exposure.
+- **Microbiological confirmation.** A radiograph flagged during triage requires confirmatory testing through the clinical pathway.
 
-### 3. Governance Audit Summary
-- All 23 decision files (D01–D23) were locked prior to sealed data evaluation.
-- No model weights or hyperparameters were adjusted after single-use token issuance.
-- Challenge submission was conducted exactly once per Section 4.6 category mapping rules.
+### 2. Technical limitations
+
+- **Latent TB lesions.** The small latent-TB sample limits what can be concluded about lesion detection in that subgroup.
+- **External calibration transfer.** The conformal false-negative bound assumes exchangeability with calibration. External coverage and the need for local recalibration are TBD.
+- **Detector overproduction.** At the locked D18 cutoff of 0.011, three of six public non-TBX11K images produced 45, 172 and 97 boxes. The planned D04 analysis will quantify box counts and detector-triggered referrals. [D18 decision](../decisions/p3_det_conf_threshold.json)
+- **Detector contingency.** If development AP50 falls below 0.05, the registered D16 contingency disables the link rule and records the negative finding. [D16 decision](../decisions/p3_det_input_size.json)
+
+### 3. Governance audit
+
+- The sealed gate requires locked decisions D01 through D24. D23 is pending review and lock. Sealed internal-test results and the challenge outcome are TBD.
+- The exposure reconciliation carries forward prior model exposure and P4's whole-split declaration that image- or case-level access cannot be ruled out for either sealed split. Frozen exclusions and final eligible denominators are TBD. [P4 declaration](../docs/p4_coordination_2026-12-03.md#p4-personal-exposure-declaration-2026-12-11)
 
 
 <!-- source: report/p2_99_conclusion.md -->

@@ -1,6 +1,6 @@
 # Evaluation Protocol, Statistical Methodology & Challenge Benchmark (Section 12)
 
-> **Development results and external evaluation plan through 2026-12-16.** Sealed internal-test results and challenge benchmark results are pending. Earlier illustrative figures remain in the report history. [Governance review](../docs/p4_governance_review_2026-11-19.md)
+> **Development results and external evaluation plan through 2026-12-16.** Sealed internal-test and challenge benchmark results are TBD. Earlier illustrative figures remain in the report history. [Governance review](../docs/p4_governance_review_2026-11-19.md)
 
 
 **Author:** Person 4 (`@tb-p4`)  
@@ -36,6 +36,6 @@ PSPNet is part of the served v1 classifier, `radino_regional_g12_max_bin`. At in
 
 ## 3. Detector threshold and external evaluation
 
-At the proposed D18 threshold of 0.011, 28 of 582 development non-TB images had at least one box (4.81%, 95% Wilson CI 3.35%–6.87%), and 60 of 60 TB images had a lesion hit (95% Wilson CI 93.98%–100%). The preview used the epoch 24 detector selected under D17.
+At the locked D18 threshold of 0.011, 28 of 582 development non-TB images had at least one box (4.81%, 95% Wilson CI 3.35%–6.87%), and 60 of 60 TB images had a lesion hit (95% Wilson CI 93.98%–100%). The evaluation used the epoch 24 detector selected under D17. [D18 decision](../decisions/p3_det_conf_threshold.json)
 
 In a separate six-image check on public non-TBX11K radiographs, the team observed 45, 172 and 97 boxes on three images. The lesion-count rule would have moved two of the low-scoring images to REFER. For the D04 external evaluation, report the share of non-TB images with any box, the box-count distribution, and the number of cases moved to REFER by the lesion-count rule. Use the locked settings. The six-image check is qualitative evidence of a limitation.
