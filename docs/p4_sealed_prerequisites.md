@@ -105,3 +105,27 @@ py -3 -m p4_eval.gate unlock internal_test --c01 <C01 v1 csv> --exclusions <reco
 ```
 
 Run with `PYTHONPATH=src` from the repository root. `prereq` changes nothing.
+## Combined P2, P3, and P4 run
+
+After the 24 decisions and the frozen exclusions have passed review, set up the approved P1
+release index, P2 gate bundle and hashes, regional bundle, and locked detector checkpoint.
+Use the same reviewed Git commit to issue the token and to start the run.
+
+```text
+python -m p3_ops.sealed_run --split internal_test --model-id radino_regional_g12_max_bin --regional-bundle <approved-regional-bundle> --exclusions <frozen-exclusions.json> --exclusions-sha256 <reviewed-SHA-256>
+```
+
+The command claims exactly one P4 token before opening the approved C01 manifest. P2 classifier
+and gate predictions, P3 detections and Grad-CAM, and P4 evaluation use the same eligible image IDs.
+The run fails if the processed cohort differs from the frozen count. Use the combined command in
+place of the standalone P2 scorer, P3 export, and P4 challenge formatter.
+
+Outputs and the audit with artifact SHA-256s are under the ignored
+`runs/p4-sealed-combined/<split>/` folder. The internal run saves the eligible scores and
+produces Tables 12.1, 12.2, and 12.3 from those scores. Table 12.3 describes the D23 triage rule
+on the eligible cohort. The per-image CSV also records the quality/OOD gate result.
+After the internal audit records completion, the same command supports `--split challenge_test`
+with that split's reviewed exclusions and token. It writes a local submission and ledger using
+the saved predictions. Challenge labels stay withheld. Share only approved aggregate outputs or
+hashes. A failure after the claim spends the token. Preserve the failure audit and any partial
+outputs for review.

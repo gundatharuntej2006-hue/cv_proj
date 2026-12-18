@@ -29,7 +29,7 @@ def test_scope_closes_after_failure_and_claim_survives(tmp_path):
         with ad.sealed_scope("tbx11k", "internal_test", tmp_path, "abc"):
             raise RuntimeError("Scoring failed")
     assert ad._sealed_scope.get() is None
-    assert (tmp_path / "p3_claim_internal_test.json").is_file()
+    assert (tmp_path / "token_internal_test.json.consumed").is_file()
 
 
 @pytest.mark.parametrize("changes", [{"consumed": True}, {"git_sha": "different"}, {"split": "challenge_test"}])
@@ -38,15 +38,23 @@ def test_invalid_token_refused_without_claim(tmp_path, changes):
     with pytest.raises(PermissionError):
         with ad.sealed_scope("tbx11k", "internal_test", tmp_path, "abc"):
             pytest.fail("Invalid token accepted")
-    assert not (tmp_path / "p3_claim_internal_test.json").exists()
+    assert not (tmp_path / "token_internal_test.json.consumed").exists()
 
 
 def test_concurrent_claim_refused(tmp_path):
     token(tmp_path)
-    (tmp_path / "p3_claim_internal_test.json").write_text("reserved")
-    with pytest.raises(FileExistsError):
+    (tmp_path / "token_internal_test.json.consumed").write_text("reserved")
+    with pytest.raises(PermissionError):
         with ad.sealed_scope("tbx11k", "internal_test", tmp_path, "abc"):
             pytest.fail("Duplicate claim")
+
+
+def test_legacy_p3_claim_remains_spent(tmp_path):
+    token(tmp_path)
+    (tmp_path / "p3_claim_internal_test.json").write_text("reserved")
+    with pytest.raises(PermissionError, match="legacy P3 claim"):
+        with ad.sealed_scope("tbx11k", "internal_test", tmp_path, "abc"):
+            pytest.fail("Legacy claim reused")
 
 
 def test_runner_refuses_mock_before_accessing_data(monkeypatch, tmp_path):

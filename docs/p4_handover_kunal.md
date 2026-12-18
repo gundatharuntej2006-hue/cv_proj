@@ -19,7 +19,7 @@
 | Your exposure declaration | Kunal declared `unsure` for both `internal_test` and `challenge_test`. Carry this uncertainty into the exposure reconciliation. | [P4 personal exposure declaration](p4_coordination_2026-12-03.md#p4-personal-exposure-declaration-2026-12-11) |
 | "D03 thresholds" wording | Corrected in the team record. D03 is P1's lung-mask sanity range. D22 uses development scores and D23 uses calibration scores. | [team_decisions_2026-12-11.md](team_decisions_2026-12-11.md) |
 | Calibration C08 export | D23 needs calibration-split scores. P2 exports them only with `--allow-calibration`, which is still a team decision | `scripts/p2_44_export_c08_v2.py` |
-| **Sealed-run outputs** | `p2_14_score_sealed.py score --exclusions <record.json>` applies both exclusion lists and checks embedding coverage and the final prediction count against the gate denominator. The same pass writes summary metrics and a gitignored eligible-score CSV in `runs/p4-sealed-scores/` for Tables 12.1 and 12.2. Its SHA-256 is in the summary. Publish aggregate metrics and intervals. Track 872 as the reported split size pending verification; the final denominator comes from the frozen exclusions record. | `scripts/p2_14_score_sealed.py`, `src/p4_eval/tables.py` |
+| **Sealed-run outputs** | The combined runner applies both exclusion lists, checks prediction coverage against the frozen denominator, and saves the local eligible-score CSV and aggregate tables with SHA-256s. Track 872 as the reported split size pending verification. | [Combined run](p4_sealed_prerequisites.md#combined-p2-p3-and-p4-run) |
 | Challenge cohort | Confirm the cohort before the one submission. C01 v1 holds no official test images, so the `challenge_test` exclusions record needs its own source | HUMAN_TODO item 8 |
 
 ## 3. After C01 v1 and the P2 model: D22, then D23
@@ -70,11 +70,11 @@ P4 approved the D19 amendment for development validation and the full-frame V2 o
 P4 approved the D20 licence evidence at `67ec435` after verifying all three code licence hashes and the bundled COCO checkpoint. Cite the approved private R-7 runs and keep D05's conservative TBX11K treatment in the lock record. The December 12 acknowledgement is still pending. [D20 evidence](https://github.com/gundatharuntej2006-hue/cv_proj/blob/67ec435/decisions/p3_licences.json) · [December 12 review](https://github.com/gundatharuntej2006-hue/cv_proj/blob/67ec435/docs/p3_stage1_review_2026-12-12.md)
 
 1. Run `py -3 -m p4_eval.gate check` and confirm `[GATE PASS]`.
-2. Once P2 has the final approved bundle, P2 seals it with `py -3 scripts/p2_14_score_sealed.py seal --seal-id <id> --c01-sha256 <published C01 SHA-256>`. P4 runs `py -3 scripts/p2_14_score_sealed.py review-seal --seal-id <id> --c01-sha256 <reviewed C01 SHA-256>`. The review uses the seal and locked decision records.
+2. Verify the final regional bundle against D14 and D19, the gate bank against D14 and its threshold against D13, and the detector against D16–D18 and D24. The [combined run](p4_sealed_prerequisites.md#combined-p2-p3-and-p4-run) uses those locked inputs.
 3. Use `p4_eval.gate build-exclusions` and `validate-exclusions` with the approved C01 v1 and reconciled exposure inputs. Record the output SHA-256 in the sign-off. See [P4 sealed-run prerequisites](p4_sealed_prerequisites.md#building-and-validating-the-local-record).
 4. Run `py -3 -m p4_eval.gate prereq internal_test --c01 <C01 v1 csv> --exclusions <record.json> --exclusions-sha256 <sha>`. This issues no token.
-5. After the reviews and prerequisite check pass, use `unlock` with those same arguments once. Issue the signed model token with `py -3 scripts/p2_14_score_sealed.py issue --seal-id <id> --key-file <key outside the repo>`. P2 then scores once.
-6. Run `py -3 scripts/p2_14_score_sealed.py tables --seal-id <id>`. It verifies the saved CSV hash and cohort counts, then writes the aggregate CSVs under `runs/p4-sealed-scores/tables_<config_sha>/`. Confirm the D21 analysis IDs before publishing the tables.
+5. After the reviews and prerequisite check pass, use `unlock` with those same arguments once, then run the combined command on the same reviewed commit. It claims the split token before opening the manifest and runs P2, P3, and P4 on the frozen cohort.
+6. Review the completed audit and aggregate tables under `runs/p4-sealed-combined/internal_test/`. The run records the CSV and table hashes and uses the D21 analysis IDs for Tables 12.1 and 12.2. Keep the predictions local.
 
 The challenge submission follows the same gate, with `challenge_test`. It is allowed exactly once (`p4_eval.challenge`).
 

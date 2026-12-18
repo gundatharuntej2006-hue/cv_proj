@@ -163,7 +163,7 @@ def version_info() -> dict:
 
 
 @contextmanager
-def sealed_scope(dataset, split, token_dir, git_sha):
+def sealed_scope(dataset, split, token_dir, git_sha, *, expected_token_fields=None):
     """Consume an existing P4 token once. Never issues tokens or unlocks decisions.
 
     An exclusive claim file survives failure, so concurrent or repeated scoring
@@ -171,27 +171,17 @@ def sealed_scope(dataset, split, token_dir, git_sha):
     """
     import json
     from pathlib import Path
-    from datetime import datetime, timezone
+    from tbcore.guard import check_split_access
     if split not in ("internal_test", "challenge_test", "external_test"):
         raise ValueError("Not a sealed split")
     root = Path(token_dir)
     token_path = root / f"token_{split}.json"
+    # Preserve spent attempts from the legacy P3 claim protocol, including crashes.
+    if (root / f"p3_claim_{split}.json").exists():
+        raise PermissionError("A legacy P3 claim already exists for this split")
+    check_split_access(split, token_dir=root,
+                       expected_token_fields={**(expected_token_fields or {}), "git_sha": git_sha})
     data = json.loads(token_path.read_text(encoding="utf-8"))
-    if data.get("split") != split or data.get("consumed") or not data.get("token_id"):
-        raise PermissionError("Invalid or consumed P4 token")
-    if data.get("git_sha") != git_sha:
-        raise PermissionError("P4 token does not match the current code revision")
-    claim = root / f"p3_claim_{split}.json"
-    with claim.open("x", encoding="utf-8") as f:
-        json.dump({"token_id": data["token_id"], "git_sha": git_sha, "dataset": dataset}, f)
-    # Re-read under our permanent claim; fail closed if another consumer raced.
-    current = json.loads(token_path.read_text(encoding="utf-8"))
-    if current != data:
-        raise PermissionError("P4 token changed during claim")
-    data.update(consumed=True, consumed_at=datetime.now(timezone.utc).isoformat())
-    temporary = token_path.with_suffix(".p3.tmp")
-    temporary.write_text(json.dumps(data, indent=2), encoding="utf-8")
-    temporary.replace(token_path)
     context = _sealed_scope.set((dataset, split))
     try:
         yield data

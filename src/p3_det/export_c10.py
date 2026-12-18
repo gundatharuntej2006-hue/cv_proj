@@ -28,11 +28,13 @@ EXPORT_SPLITS = ("development", "calibration")
 OUT_DIR = REPO / "artifacts" / "p3" / "det"
 
 
-def split_images(paths: DataPaths, split: str, dataset: str, margin: float | None, clahe: bool):
+def split_images(paths: DataPaths, split: str, dataset: str, margin: float | None, clahe: bool,
+                 *, image_ids: list[str] | None = None):
     """(image_id, image path, crop_box) for every readable image of the split, in C01 order."""
     import pyarrow.parquet as pq
-    with paths.open_splits() as f:
-        ids = [r["image_id"] for r in csv.DictReader(f) if r["split"] == split]
+    if image_ids is None:
+        with paths.open_splits() as f:
+            image_ids = [r["image_id"] for r in csv.DictReader(f) if r["split"] == split]
     source = paths.manifest_source()
     with source.open("rb") if isinstance(source, Path) else source as stream:
         manifest = {r["image_id"]: r for r in pq.read_table(stream).to_pylist() if r["dataset"] == dataset}
@@ -41,7 +43,7 @@ def split_images(paths: DataPaths, split: str, dataset: str, margin: float | Non
         roi = {r["image_id"]: r for r in pq.read_table(paths.parquet_source("c05", paths.lung_roi)).to_pylist()
                if abs(r["margin"] - margin) < 1e-6}
     out, skipped = [], 0
-    for iid in ids:
+    for iid in image_ids:
         m = manifest.get(iid)
         if m is None or m["decode_status"] != "ok":
             skipped += 1
