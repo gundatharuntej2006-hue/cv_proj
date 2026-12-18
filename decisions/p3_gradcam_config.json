@@ -88,8 +88,8 @@
   ],
   "reviewed_by": "p4",
   "guide_ack": false,
-  "locked": false,
-  "locked_at": null,
-  "git_sha": null,
-  "note": "Development result recorded unlocked, pending P4 confirmation of the lock. At lock git_sha is the full run commit e85d549d7d7aee71d7bcc5b5d4b64e3c6e9a8800."
+  "locked": true,
+  "locked_at": "2026-12-19",
+  "git_sha": "e85d549d7d7aee71d7bcc5b5d4b64e3c6e9a8800",
+  "note": "Locked on 2026-12-19 after P4 (Kunal) approved the lock on the evidence at 0f50fbb: both evidence hashes verified, runtime target layer backbone.encoder.layer.11, nine near-tie mismatches and the displayed-region correction. Guide acknowledgement optional under 1a346e0."
 }

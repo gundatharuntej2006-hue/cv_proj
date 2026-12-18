@@ -38,7 +38,7 @@ for development validation. The rule-only commit `f4d019b` follows the exclusive
 D19 boundary `67ec435`. P2 ran every check at `e85d549` on the RTX 4050
 (torch 2.6.0+cu124) with the D14 `radino_regional_g12_max_bin` bundle, whose
 three file hashes matched the [handoff record](../docs/evidence/p3_d19_c01_hashes.json).
-D19 records this result and stays unlocked until P4 confirms the lock.
+D19 is locked on this evidence (19 December 2026), with P4 as reviewer.
 [Aggregate evidence](../artifacts/p3/xai/d19/d19_aggregate.json)
 
 **Score parity.** On all 642 readable development images (no decode failures),
