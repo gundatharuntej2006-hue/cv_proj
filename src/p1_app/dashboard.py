@@ -36,7 +36,7 @@ from PIL import Image
 from p1_app.styles import CSS
 from p1_app.view import (CURVE_NOTE, NOT_ANALYSED, NOT_LOCKED_NOTE, NOT_REVIEWED_BANNER, PROVIDER_HEADLINE,
                          PROVIDERS_REVIEWED, REPO, SCORE_ONLY_HEADLINE, STATUS,
-                         CaseView, OperatingPoint, counts, curve_at, load_curve, locked_operating_point,
+                         CaseView, OperatingPoint, counts, curve_at, draw_boxes, load_curve, locked_operating_point,
                          locked_thresholds, override_record, summarise, what_if, worklist)
 from tbcore.disclaimer import DISCLAIMER_TEXT, SCOPE_HONESTY_TEXT, WHO_TARGET_INFO
 
@@ -639,19 +639,25 @@ def visual_tab(name: str, data: bytes, v: CaseView) -> None:
     """Viewer: the upload, and the explanation outputs only when R4 returned them (never an example)."""
     has_overlay = bool(v.overlay_path and Path(v.overlay_path).exists())
     has_heat = bool(v.heatmap_path and Path(v.heatmap_path).exists())
-    views = ["Original"] + (["Grad-CAM overlay", "Compare"] if has_overlay else []) + (["Heatmap"] if has_heat else [])
+    original = original_image(name, data)
+    has_boxes = bool(v.boxes) and original is not None
+    views = (["Original"] + (["Lesion boxes"] if has_boxes else []) + (["Grad-CAM overlay", "Compare"] if has_overlay
+             else []) + (["Heatmap"] if has_heat else []))
+    default = "Grad-CAM overlay" if has_overlay else "Lesion boxes" if has_boxes else "Original"
     a, b = st.columns([3, 1], vertical_alignment="center")
-    mode = a.segmented_control("View", views, default=views[1] if has_overlay else "Original",
+    mode = a.segmented_control("View", views, default=default,
                                key=f"view-{v.case_id}", label_visibility="collapsed") or "Original"
     invert = b.toggle("Invert", key="invert")
     if not (has_overlay or has_heat):
-        _html('<div class="tb-viewer-note">R4 returned no Grad-CAM output for this case; only the original is '
-              'shown. Lung mask not returned by R4.</div>')
+        _html('<div class="tb-viewer-note">R4 returned no Grad-CAM output for this case'
+              + ('' if has_boxes else '; only the original is shown') + '. Lung mask not returned by R4.</div>')
     with st.container(key="tb-stage-inv" if invert else "tb-stage"):
         _html(f'<div class="tb-corners" aria-hidden="true"><span></span><span></span><span></span><span></span>'
               f'<span class="tb-hud tl">{esc(mode.upper())}</span><span class="tb-hud tr">R4 OUTPUT</span></div>')
-        original = original_image(name, data)
-        if mode == "Compare":
+        if mode == "Lesion boxes" and has_boxes:
+            st.image(draw_boxes(original, v.boxes), width="stretch",
+                     caption=f"{plural(len(v.boxes), 'detector box', 'detector boxes')} as returned (cyan, with score)")
+        elif mode == "Compare":
             l, r = st.columns(2, gap="small")
             if original is not None:
                 l.image(original, caption="Original", width="stretch")
@@ -676,10 +682,16 @@ def visual_tab(name: str, data: bytes, v: CaseView) -> None:
     _html(f'<div class="tb-viewer-foot"><code>{esc(name)}</code><span>{len(data) / 1024:,.0f} KB</span></div>')
 
 
-def regions_tab(v: CaseView) -> None:
+def regions_tab(name: str, data: bytes, v: CaseView) -> None:
     if v.boxes:
-        _html('<p class="tb-viewer-note">Box coordinates as returned by the detector. They are listed, not drawn, '
-              'because the C14 schema does not fix their coordinate frame.</p>')
+        original = original_image(name, data)
+        if original is not None:
+            st.image(draw_boxes(original, v.boxes), width="stretch",
+                     caption="Detector boxes as returned (cyan, with score), drawn on the upload")
+        _html('<p class="tb-viewer-note">Coordinates are in the detector\'s frame: the full image resized to '
+              '512 × 512 (D24), scaled here to the upload\'s size. '
+              + ("" if original is not None else "No preview for this file, so the boxes are listed only. ")
+              + 'These are attention aids for the reader, not diagnoses.</p>')
         st.dataframe([{"x1": b["xyxy"][0], "y1": b["xyxy"][1], "x2": b["xyxy"][2], "y2": b["xyxy"][3],
                        "score": b["score"]} for b in v.boxes], hide_index=True, width="stretch")
     else:
@@ -769,7 +781,7 @@ def case_page() -> None:
             with tabs[0]:
                 visual_tab(name, data, v)
             with tabs[1]:
-                regions_tab(v)
+                regions_tab(name, data, v)
             with tabs[2]:
                 details_tab(v)
     with right:

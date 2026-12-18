@@ -409,6 +409,26 @@ def test_score_only_case_still_shows_the_detector_boxes():
     assert summarise(score_only()).n_lesions is None and summarise(score_only()).boxes == []
 
 
+def test_boxes_are_drawn_on_the_upload_in_the_d24_frame():
+    # D24: xyxy in the full image resized to 512 x 512 (no aspect kept), so x scales by W/512, y by H/512
+    img = Image.fromarray(np.zeros((768, 1024), dtype=np.uint8))            # H 768, W 1024
+    out = np.asarray(view.draw_boxes(img, [{"xyxy": [128, 128, 256, 384], "score": 0.9}]))
+    assert out.shape == (768, 1024, 3)
+    cyan = (out == view.BOX_COLOUR).all(axis=-1)
+    ys, xs = np.nonzero(cyan)
+    assert cyan[400, 256] and cyan[400, 512]                                # left / right edges: x 128*2, 256*2
+    assert cyan[192, 300] and cyan[576, 300]                                # top / bottom edges: y 128*1.5, 384*1.5
+    assert not cyan[400, 384] and xs.max() <= 512 + 4 and ys.max() <= 576 + 4   # inside empty, nothing beyond
+    assert (np.asarray(img) == 0).all()                                     # the upload itself is not changed
+
+
+def test_box_drawing_clips_to_the_image_and_draws_nothing_without_boxes():
+    img = Image.fromarray(np.full((100, 200), 50, dtype=np.uint8))
+    out = np.asarray(view.draw_boxes(img, [{"xyxy": [-20, 400, 600, 700], "score": 0.5}]))
+    assert out.shape == (100, 200, 3) and (out == view.BOX_COLOUR).all(axis=-1).any()
+    assert (np.asarray(view.draw_boxes(img, [])) == 50).all()
+
+
 def test_no_score_without_a_classifier_block_and_none_for_triaged_cases():
     assert summarise(case()).score is None            # ANALYSED but nothing returned
     assert summarise(analysed("TB")).score is None    # calibrated probability, so no raw score shown

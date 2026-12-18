@@ -37,8 +37,11 @@ Cases without a verdict say why: **rejected by the quality/OOD gate** (send for 
 **score only** while the triage thresholds are not locked, in which case the uncalibrated score is shown,
 labelled as such, and no category is given. A corrupt file in a batch does not stop the batch.
 
-Detector boxes are listed with their scores, not drawn, because the C14 schema does not fix their
-coordinate frame. A detector-triggered upgrade (link rule, NOT_TB → REFER) is stated on the case page.
+Detector boxes are drawn on the upload, each with its score, and listed with their coordinates
+(`view.draw_boxes`). D24 fixes their frame: the whole image resized to 512 × 512, which is what
+`p1_data.ingest.standardise` does, so a box maps back to the upload by scaling x by width/512 and y by
+height/512. For a DICOM upload, which has no preview, the boxes are only listed. A detector-triggered
+upgrade (link rule, NOT_TB → REFER) is stated on the case page.
 
 ## 11.4 Operating point viewer (P1-14)
 

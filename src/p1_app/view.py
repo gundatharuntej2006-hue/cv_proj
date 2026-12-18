@@ -11,6 +11,8 @@ import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from PIL import ImageDraw
+
 from tbcore.disclaimer import DISCLAIMER_TEXT
 from tbcore.enums import CaseStatus
 from tbcore.schemas import CaseResult
@@ -185,6 +187,33 @@ def _detector(result: CaseResult) -> tuple[list[str], list[dict[str, object]], i
     line = f"Detector {d.model_id}: {d.n_lesions} lesion(s) at confidence >= {d.conf_threshold:.3f}"
     boxes = [{"xyxy": list(b.xyxy), "score": round(float(b.score), 3)} for b in d.boxes]
     return [line], boxes, d.n_lesions
+
+
+BOX_FRAME = 512          # D24: detector boxes are xyxy in the full 512 x 512 standardised image
+BOX_COLOUR = (0, 220, 255)  # cyan, as in P3's own box drawing
+
+
+def draw_boxes(image, boxes: list[dict[str, object]]):
+    """The upload with the returned detector boxes drawn on it, as an RGB ``PIL.Image``.
+
+    D24 fixes the box frame: the full image (no lung crop) resized to 512 x 512, which is what
+    ``p1_data.ingest.standardise`` does without keeping the aspect ratio. A box therefore maps back to the
+    upload by scaling x by width/512 and y by height/512. Boxes are clipped to the image; each is labelled
+    with its detector score. Nothing is drawn that the detector did not return.
+    """
+    out = image.convert("RGB")
+    w, h = out.size
+    sx, sy = w / BOX_FRAME, h / BOX_FRAME
+    width = max(2, round(min(w, h) / 256))
+    draw = ImageDraw.Draw(out)
+    for b in boxes:
+        x1, y1, x2, y2 = (float(c) for c in b["xyxy"])
+        x1, x2 = sorted((min(max(x1 * sx, 0), w - 1), min(max(x2 * sx, 0), w - 1)))
+        y1, y2 = sorted((min(max(y1 * sy, 0), h - 1), min(max(y2 * sy, 0), h - 1)))
+        draw.rectangle((x1, y1, x2, y2), outline=BOX_COLOUR, width=width)
+        draw.text((x1 + width, max(0, y1 - 12 * width)), f"{float(b['score']):.2f}", fill=BOX_COLOUR,
+                  font_size=11 * width)
+    return out
 
 
 def summarise(result: CaseResult) -> CaseView:
