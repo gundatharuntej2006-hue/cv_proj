@@ -61,6 +61,17 @@ def _detector_providers() -> dict:
     return {"r3_det_module": r3_det, "r3_detector_input_provider": make_input_provider(None)}
 
 
+def _xai_providers() -> dict:
+    """R3 Grad-CAM argument when D19 passes the gate's checks, otherwise none."""
+    try:
+        if _locked_value("D19", "p3_gradcam_config.json") is None:
+            return {}
+    except FileNotFoundError:
+        return {}
+    from p3_xai import api as r3_xai
+    return {"r3_xai_module": r3_xai}
+
+
 def configured_providers() -> dict:
     """Orchestrator arguments from the environment; empty (fail closed) when not configured."""
     cls_bundle = os.environ.get("TB_P2_BUNDLE_V2")
@@ -84,6 +95,7 @@ def configured_providers() -> dict:
         "t_lower": d23["t_lower"] if thresholds else None,
         "t_upper": d23["t_upper"] if thresholds else None,
         **_detector_providers(),
+        **_xai_providers(),
     }
 
 

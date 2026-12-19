@@ -34,7 +34,7 @@ def factory():
     providers = configured_providers()
     if not providers.get("r3_det_module"):
         raise RuntimeError("Configure the four TB_P2 settings and verify the locked detector")
-    return CheckedPipeline(**providers, r3_xai_module=xai)
+    return CheckedPipeline(**{**providers, "r3_xai_module": xai})
 
 
 def main(argv=None):

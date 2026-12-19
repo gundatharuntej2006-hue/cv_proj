@@ -216,3 +216,20 @@ def test_detector_is_wired_only_when_d16_to_d18_pass(configured, decisions, lock
     img = np.zeros((512, 512), np.uint8)
     out, crop = kwargs["r3_detector_input_provider"](img)   # D24: full image, CLAHE off
     assert out is img and crop == [0, 0, 512, 512]
+
+
+@pytest.mark.parametrize("lock_d19", [False, True])
+def test_gradcam_is_wired_only_when_d19_passes(configured, decisions, lock_d19):
+    from p3_xai import api as r3_xai
+    name = "p3_gradcam_config.json"
+    path = decisions.root / "decisions" / name
+    record = json.loads((get_decisions_dir() / name).read_text(encoding="utf-8"))
+    record["locked"] = False
+    path.write_text(json.dumps(record), encoding="utf-8")
+    if lock_d19:
+        lock_record(decisions.root, name)
+    kwargs = api.configured_providers()
+    if not lock_d19:
+        assert "r3_xai_module" not in kwargs
+        return
+    assert kwargs["r3_xai_module"] is r3_xai
