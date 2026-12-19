@@ -1,5 +1,6 @@
 import hashlib
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -7,6 +8,8 @@ import pandas as pd
 import pytest
 from PIL import Image
 
+from p1_data.make_boxes import BoxBuildError
+from p1_data.store import COLUMNS, conform
 from p3_det.data.config import DataPaths, ReleaseIndex
 from p3_det.result import DetResult
 from p3_ops import sealed_run
@@ -88,20 +91,37 @@ def test_combined_run_uses_one_claim_per_split(monkeypatch, tmp_path, missing_el
     manifest = root / "c01.csv"
     manifest.write_text("image_id,rel_path,official_split,split,category,tb_label,active_tb_label,"
                         "has_boxes,n_boxes,dup_of,split_version,seed\n" + "".join(
-        f"{iid},unused,{split},{split},{category},{tb if tb is not None else ''},"
-        f"{active if active is not None else ''},false,0,,v1,42\n"
+        f"{iid},unused,val,{split},{category},{tb if tb is not None else ''},"
+        f"{active if active is not None else ''},{int(iid == '002')},{int(iid == '002')},,v1,42\n"
         for iid, split, category, tb, active in rows), encoding="utf-8")
     c04 = root / "c04.parquet"
-    inputs = []
     for value, iid in enumerate(("001", "002", "003"), start=1):
-        image_path = root / f"{iid}.png"
-        Image.new("L", (512, 512), color=value).save(image_path)
-        inputs.append({"image_id": iid, "dataset": "tbx11k", "decode_status": "ok",
-                       "path_img512": image_path.name})
-    pd.DataFrame(inputs[1:] if missing_eligible else inputs).to_parquet(c04)
-    boxes = root / "c06.json"
-    boxes.write_text(json.dumps({"images": [{"id": 1, "file_name": "002"}],
-                                 "annotations": [{"image_id": 1, "bbox": [10, 20, 30, 30]}]}))
+        Image.new("L", (512, 512), color=value).save(root / f"{iid}.png")
+    inputs = []
+    for iid, split, *_ in (rows[1:] if missing_eligible else rows):
+        row = dict.fromkeys(COLUMNS, "")
+        row.update(image_id=iid, dataset="tbx11k", split=split, src_rel_path=f"{iid}.png",
+                   src_sha256="0" * 64, src_format="png", orig_h=512, orig_w=512, decode_status="ok",
+                   phi_tags_removed=0, path_img512=f"{iid}.png", sha256_img512="1" * 64, store_version="v1")
+        inputs.append(row)
+    conform(pd.DataFrame(inputs)).to_parquet(c04)
+    raw_annotations = root / "raw" / "annotations/json/TBX11K_val.json"
+    raw_annotations.parent.mkdir(parents=True)
+    raw_annotations.write_text(json.dumps({
+        "images": [{"id": 1, "file_name": "002.png", "width": 512, "height": 512}],
+        "annotations": [{"id": 1, "image_id": 1, "category_id": 1, "bbox": [10, 20, 30, 30]}],
+    }), encoding="utf-8")
+    annotation_reads = []
+    read_text = Path.read_text
+
+    def read_annotations_after_claim(path, *args, **kwargs):
+        if path == raw_annotations:
+            assert (gate / "token_internal_test.json.consumed").is_file()
+            assert detected == classified == explained == []
+            annotation_reads.append(path)
+        return read_text(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", read_annotations_after_claim)
 
     def digest(path):
         return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -109,7 +129,7 @@ def test_combined_run_uses_one_claim_per_split(monkeypatch, tmp_path, missing_el
     c01_sha = digest(manifest)
     paths = DataPaths(root, release=ReleaseIndex(root / "release.json", "", {
         key: {"path": path.name, "sha256": digest(path)}
-        for key, path in {"c01": manifest, "c04": c04, "c06.internal_test.full": boxes}.items()
+        for key, path in {"c01": manifest, "c04": c04}.items()
     }))
     read_c01 = combined_sealed._read_c01
     reads = []
@@ -136,21 +156,23 @@ def test_combined_run_uses_one_claim_per_split(monkeypatch, tmp_path, missing_el
         options = dict(model_id="synthetic_model", paths=paths, token_dir=gate, regional_bundle=root,
                        exclusions=exclusions, exclusions_sha256=exclusions_sha)
         if split == "internal_test":
+            options["raw_root"] = root / "raw"
             write_gate_token(gate, split, git_sha=sha, decisions_hash=decisions_hash, c01_sha256=c01_sha,
                              exclusions_sha256=exclusions_sha, eligible_denominator=n + 1)
             with pytest.raises(SealedSplitAccessError, match="eligible_denominator"):
                 sealed_run.run(split, **options)
-            assert reads == []
+            assert reads == annotation_reads == []
             assert not list(gate.glob("*.consumed"))
         token = write_gate_token(gate, split, git_sha=sha, decisions_hash=decisions_hash,
                                  c01_sha256=c01_sha, exclusions_sha256=exclusions_sha, eligible_denominator=n)
         if missing_eligible:
-            with pytest.raises(ValueError, match="frozen eligible cohort"):
+            with pytest.raises(BoxBuildError, match="image not decoded in C04"):
                 sealed_run.run(split, **options)
             audit = root / "runs/p4-sealed-combined/internal_test/sealed/internal_test.json"
             assert json.loads(audit.read_text())["status"] == "failed"
             assert json.loads(token.read_text())["consumed"]
             assert detected == classified == explained == []
+            assert annotation_reads == [raw_annotations]
             with pytest.raises(SealedSplitAccessError):
                 check_split_access(split, token_dir=gate)
             return
@@ -174,6 +196,7 @@ def test_combined_run_uses_one_claim_per_split(monkeypatch, tmp_path, missing_el
             assert [row["image_id"] for row in submission["classification"]] == ["003"]
             assert not audit["localisation_evaluable"]
     assert detected == classified == explained == [1, 2, 3]
+    assert annotation_reads == [raw_annotations]
     assert reads == ["internal_test", "challenge_test"]
     assert sorted(p.name for p in gate.glob("*.consumed")) == [
         "token_challenge_test.json.consumed", "token_internal_test.json.consumed"]

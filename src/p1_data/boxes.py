@@ -128,7 +128,8 @@ def _clip(orig: list[float], crop: tuple[int, int, int, int]) -> list[float] | N
 
 def _expected_images(c01: pd.DataFrame, split: str) -> pd.DataFrame:
     """CCR-001 1.1: the C01 rows of this split with tb_label 0 or 1."""
-    rows = c01[(c01["split"] == split) & c01["tb_label"].astype(int).isin([0, 1])]
+    rows = c01[c01["split"] == split]
+    rows = rows[rows["tb_label"].astype(int).isin([0, 1])]
     return rows.set_index("image_id", drop=False)
 
 

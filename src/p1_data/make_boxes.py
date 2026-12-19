@@ -21,7 +21,7 @@ margin the total, fully outside, clipped and "too small after clipping" counts (
 
 Only open splits are built; ``internal_test`` and ``challenge_test`` are refused. The one exception is
 ``sealed_full_document``: the sealed runner (``p3_ops.sealed_run``) calls it for ``internal_test``
-after it has claimed the single P4 gate token, and it refuses unless that claim is on disk. It
+inside the active scope of the single P4 gate token. It
 returns the validated document and writes nothing. Every document is
 checked with ``p1_data.boxes.check_c06`` before any file is written; an existing file with
 different content is replaced only with ``--force``. The report has counts and hashes, no IDs.
@@ -125,7 +125,10 @@ SEALED_BUILD_SPLITS = ("internal_test",)
 
 def _require_claimed_token(split: str, token_dir: str | Path, token: dict) -> None:
     """Refuse unless the P4 token for ``split`` is audited and already claimed by ``token``'s holder."""
-    from tbcore.guard import require_gate_audit_line
+    from tbcore.guard import in_sealed_scope, require_gate_audit_line
+
+    if not in_sealed_scope("tbx11k", split, token_dir=Path(token_dir), token=token):
+        raise PermissionError(f"the {split} annotations require the active sealed run scope")
 
     token_file = Path(token_dir) / f"token_{split}.json"
     claim_file = token_file.with_name(token_file.name + ".consumed")
@@ -145,8 +148,8 @@ def sealed_full_document(split: str, *, raw_root: str | Path, c01: pd.DataFrame,
                          token_dir: str | Path, token: dict) -> dict:
     """Build and validate the CCR-001 1.1 full-image document of a sealed split, inside a sealed run.
 
-    Only ``internal_test``, and only after its single-use P4 token has been claimed (claim file
-    present, token marked consumed, matching gate audit line). The token is checked before any
+    Only ``internal_test``, and only within its active claim scope with a matching gate audit line.
+    The scope and token are checked before any
     annotation file is opened. Returns the document checked with ``check_c06``; writes nothing."""
     if split not in SEALED_BUILD_SPLITS:
         raise BoxBuildError(f"refusing split {split!r}: the in-run build is for {SEALED_BUILD_SPLITS} only")
@@ -159,7 +162,8 @@ def sealed_full_document(split: str, *, raw_root: str | Path, c01: pd.DataFrame,
 
 def _full_document(split: str, c01: pd.DataFrame, c04: pd.DataFrame, boxes: dict[str, list[dict]],
                    sizes: dict[str, tuple[int, int]]) -> dict:
-    rows = c01[(c01.split == split) & c01.tb_label.astype(int).isin([0, 1])].sort_values("image_id")
+    rows = c01[c01.split == split]
+    rows = rows[rows.tb_label.astype(int).isin([0, 1])].sort_values("image_id")
     decoded = conform(c04).set_index("image_id")
     doc: dict = {"images": [], "annotations": [], "categories": CATEGORIES}
     problems: dict[str, int] = {}

@@ -2,6 +2,9 @@
 
 import json
 import os
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -15,6 +18,44 @@ SEALED_ROLES = {"ood_eval"}
 AUDIT_NAME = "gate_audit.jsonl"
 AUDIT_FIELDS = ("token_id", "split", "issued_at", "git_sha",
                 "c01_sha256", "exclusions_sha256", "decisions_hash")
+
+
+@dataclass
+class _ActiveClaim:
+    dataset: str
+    split: str
+    token_dir: Path
+    token: dict
+    active: bool = True
+
+
+_active_claim: ContextVar[_ActiveClaim | None] = ContextVar("active_sealed_claim", default=None)
+
+
+def in_sealed_scope(dataset: str, split: str, *, token_dir: Path | None = None,
+                    token: dict | None = None) -> bool:
+    """Check the live claim, optionally binding it to the exact token and directory."""
+    claim = _active_claim.get()
+    return (claim is not None and claim.active and (claim.dataset, claim.split) == (dataset, split)
+            and (token_dir is None or claim.token_dir == Path(token_dir).resolve())
+            and (token is None or claim.token is token))
+
+
+@contextmanager
+def claimed_split_scope(dataset: str, split: str, token_dir: Path, *, expected_token_fields: dict):
+    """Consume a gate token and grant access for the lifetime of this execution scope."""
+    if split not in SEALED_SPLITS:
+        raise ValueError("Not a sealed split")
+    root = Path(token_dir).resolve()
+    check_split_access(split, token_dir=root, expected_token_fields=expected_token_fields)
+    token = json.loads((root / f"token_{split}.json").read_text(encoding="utf-8"))
+    claim = _ActiveClaim(dataset, split, root, token)
+    context = _active_claim.set(claim)
+    try:
+        yield token
+    finally:
+        claim.active = False
+        _active_claim.reset(context)
 
 
 class SealedSplitAccessError(PermissionError):

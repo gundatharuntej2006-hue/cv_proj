@@ -4,6 +4,7 @@ import pytest
 
 from p3_ops import _tbcore_adapter as ad
 from p3_ops.sealed_run import run
+from tbcore.guard import in_sealed_scope
 from tests.gate_tokens import write_gate_token
 
 
@@ -28,7 +29,7 @@ def test_scope_closes_after_failure_and_claim_survives(tmp_path):
     with pytest.raises(RuntimeError):
         with ad.sealed_scope("tbx11k", "internal_test", tmp_path, "abc"):
             raise RuntimeError("Scoring failed")
-    assert ad._sealed_scope.get() is None
+    assert not in_sealed_scope("tbx11k", "internal_test")
     assert (tmp_path / "token_internal_test.json.consumed").is_file()
 
 

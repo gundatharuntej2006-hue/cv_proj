@@ -15,9 +15,6 @@ from __future__ import annotations
 import importlib
 import importlib.util
 from contextlib import contextmanager
-from contextvars import ContextVar
-
-_sealed_scope = ContextVar("p3_sealed_scope", default=None)
 
 ASSUMED_API: dict[str, tuple[str, ...]] = {
     "tbcore.seed": ("set_all",),                      # named in README 4.6
@@ -115,8 +112,13 @@ def seed_all(seed: int) -> bool:
 def require_unlocked(split: str, dataset: str, purpose: str) -> None:
     """The sealed-split guard. Raises TbcoreUnavailable if the guard cannot be reached (fail closed);
     whatever tbcore.guard raises (no token) propagates."""
-    if _sealed_scope.get() == (dataset, split):
-        return
+    try:
+        in_sealed_scope = _get("tbcore.guard", "in_sealed_scope")
+    except TbcoreUnavailable:
+        pass
+    else:
+        if in_sealed_scope(dataset, split):
+            return
     try:
         fn = _get("tbcore.guard", "require_unlocked")
     except TbcoreUnavailable:
@@ -169,24 +171,17 @@ def sealed_scope(dataset, split, token_dir, git_sha, *, expected_token_fields=No
     An exclusive claim file survives failure, so concurrent or repeated scoring
     cannot reuse the token. Only this execution context can read after consumption.
     """
-    import json
     from pathlib import Path
-    from tbcore.guard import check_split_access
+    from tbcore.guard import claimed_split_scope
     if split not in ("internal_test", "challenge_test", "external_test"):
         raise ValueError("Not a sealed split")
     root = Path(token_dir)
-    token_path = root / f"token_{split}.json"
     # Preserve spent attempts from the legacy P3 claim protocol, including crashes.
     if (root / f"p3_claim_{split}.json").exists():
         raise PermissionError("A legacy P3 claim already exists for this split")
-    check_split_access(split, token_dir=root,
-                       expected_token_fields={**(expected_token_fields or {}), "git_sha": git_sha})
-    data = json.loads(token_path.read_text(encoding="utf-8"))
-    context = _sealed_scope.set((dataset, split))
-    try:
+    with claimed_split_scope(dataset, split, root,
+                             expected_token_fields={**(expected_token_fields or {}), "git_sha": git_sha}) as data:
         yield data
-    finally:
-        _sealed_scope.reset(context)
 
 
 def validate_gate():
