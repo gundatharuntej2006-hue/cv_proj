@@ -13,16 +13,16 @@
 | §5 The final P2 system on the frozen split (C01 v1) | P2 | `p2_05_final_system.md` | ready |
 | §6 Classification | P2 | `p2_06_classification.md` | ready |
 | Lesion detection (D-FINE) | P3 | `p3_detector.md` | 36 placeholder(s) |
-| Explainability (Grad-CAM on RAD-DINO) and the guide review | P3 | `p3_explainability.md` | 32 placeholder(s) |
+| Explainability (Grad-CAM on RAD-DINO) and the guide review | P3 | `p3_explainability.md` | 20 placeholder(s) |
 | Probability Calibration & Temperature Scaling (Section 8, Table 12.2) | P4 | `p4_calibration.md` | 5 placeholder(s) |
 | Conformal 3-Way Triage & Detector Link Rule (Section 9, Table 12.3) | P4 | `p4_triage.md` | 8 placeholder(s) |
 | §11 Worklist and dashboard, §15 user interface, usability and scope honesty | P1 | `p1_03_dashboard_and_usability.md` | ready |
-| Operations: report PDF, prediction log and latency (E6) | P3 | `p3_operations.md` | 17 placeholder(s) |
+| Operations: report PDF, prediction log and latency (E6) | P3 | `p3_operations.md` | 1 placeholder(s) |
 | Evaluation Protocol, Statistical Methodology & Challenge Benchmark (Section 12) | P4 | `p4_eval.md` | 1 placeholder(s) |
 | External Validation Protocol (Section 13, Table 13) | P4 | `p4_external.md` | 7 placeholder(s) |
 | Comparative Experiments Summary (Section 14, Table 14) | P4 | `p4_comparisons.md` | ready |
 | §17 Research comparison, and §14 comparative-experiment summary | P2 | `p2_17_research_comparison.md` | ready |
-| Limitations and honest negatives (P3 components) | P3 | `p3_limitations.md` | 2 placeholder(s) |
+| Limitations and honest negatives (P3 components) | P3 | `p3_limitations.md` | ready |
 | Limitations, Scope Honesty & Governance Audit (Section 21) | P4 | `p4_limitations.md` | 3 placeholder(s) |
 | Conclusion | P2 | `p2_99_conclusion.md` | ready |
 
@@ -1092,17 +1092,34 @@ The [V2 provider](../src/p2_cls/api_v2.py) exposes that logit at output 1.
 The [Grad-CAM implementation](../src/p3_xai/gradcam.py) uses the last transformer
 block because its patch outputs contribute directly to the regional head.
 Heatmaps cover the full 512 by 512 frame. The provider uses float32 while GPU
-serving uses float16. The difference still needs measurement on development images. Different heads may select
+serving uses float16. Different heads may select
 different cells, so the peak of the averaged display map can differ from the
 regions that contributed to the score.
 
 The [regional protocol](../docs/p3_regional_protocol_draft.md) calls for matching
 the serving mask and pooling, then comparing scores and peak
-cells on the same development images. The synthetic head check above does not
-establish image-level parity. P4 approved the [regional rule](../decisions/p3_gradcam_config.json)
+cells on the same development images. P4 approved the [regional rule](../decisions/p3_gradcam_config.json)
 for development validation. The rule-only commit `f4d019b` follows the exclusive
-D19 boundary `67ec435`. Randomisation, peak memory, localisation and guide review
-remain pending. D19 stays unlocked until the validation evidence is reviewed.
+D19 boundary `67ec435`. P2 ran every check at `e85d549` on the RTX 4050
+(torch 2.6.0+cu124) with the D14 `radino_regional_g12_max_bin` bundle, whose
+three file hashes matched the [handoff record](../docs/evidence/p3_d19_c01_hashes.json).
+D19 is locked on this evidence (19 December 2026), with P4 as reviewer.
+[Aggregate evidence](../artifacts/p3/xai/d19/d19_aggregate.json)
+
+**Score parity.** On all 642 readable development images (no decode failures),
+the largest difference between the float32 Grad-CAM score and the served float16
+score was 0.0058 logits, against the 0.02 limit. The largest per-seed peak
+difference was 0.0099. On 9 images one seed selected a different region in the
+two paths. All 9 were near-ties: the gap between that seed's top two regions was
+0.00009 to 0.00080 (median 0.00052), below the numerical difference between the
+paths [artifacts/p3/xai/d19/d19_followup.json]. In 3 of the 9 images the displayed
+region differs from the served seeds' most common peak. On 439 images the five
+served seeds select more than one region between them, a property of the classifier
+rather than of the explanation path.
+
+**Target layer.** The target is the output of the last RAD-DINO block,
+`backbone.encoder.layer.11`, confirmed at runtime on the served bundle
+[artifacts/p3/xai/d19/d19_followup.json].
 
 #### Original D19 protocol for the CLS classifier
 
@@ -1121,7 +1138,8 @@ token per image patch. We adapted it in three steps [src/p3_xai/gradcam.py; deci
    normalised to [0, 1] inside it, and pasted into a 512 × 512 canvas that is zero outside the crop.
 
 Peak GPU memory for one heatmap must be at most 5.5 GB on the RTX 4050 [decisions/p3_gradcam_config.json,
-criterion]. Measured value: TBD: waiting on artifacts/p3/xai/vram_explain.json.
+criterion]. For the regional model, one explanation after one warm-up peaked at 1.32 GB reserved
+(1.20 GB allocated) on the RTX 4050 [artifacts/p3/xai/d19/d19_aggregate.json, vram]. PASS.
 
 ### Model-randomisation sanity check
 
@@ -1133,15 +1151,18 @@ model (Adebayo et al., 2018). Pre-registered check [decisions/p3_gradcam_config.
   crop only [decisions/p3_gradcam_config.json];
 - report the maximum |rho| and the per-image values, and the same check with the head and last block re-initialised.
 
-The regional draft draws 20 development images with the same 10 TB and 10 non-TB balance,
-applies the serving mask and records signed and absolute correlations and constant-map counts.
-The reviewed regional rule and real-bundle results are pending.
-[Regional D19 protocol](../docs/p3_regional_protocol_draft.md)
+The regional rule draws 20 development images (seed 0, 10 TB and 10 non-TB), applies the serving
+mask, re-initialises all five head weights and biases, and compares heatmaps over all full-frame
+pixels rather than inside a crop. No trained map was constant and no correlation was undefined.
+Per-image values stay private. [Regional D19 protocol](../docs/p3_regional_protocol_draft.md)
 
 | Randomised part | Mean abs Spearman (rule) | Max abs Spearman | Mean signed Spearman (not the rule) | n images | Pass (below the pre-registered limit) | Source |
 |---|---|---|---|---|---|---|
-| Head | TBD | TBD | TBD | TBD | TBD | TBD: waiting on artifacts/p3/xai/sanity/randomisation_<model_id>.json |
-| Head + last block | TBD | TBD | TBD | TBD | (reported) | TBD: waiting on artifacts/p3/xai/sanity/randomisation_<model_id>.json |
+| Head | 0.120 | 0.261 | 0.085 | 20 | PASS (< 0.5) | [artifacts/p3/xai/d19/d19_aggregate.json](../artifacts/p3/xai/d19/d19_aggregate.json) |
+| Head + last block | 0.085 | 0.331 | 0.066 | 20 | (reported) | [artifacts/p3/xai/d19/d19_aggregate.json](../artifacts/p3/xai/d19/d19_aggregate.json) |
+
+Randomising the head changes the maps substantially: the mean |rho| of 0.12 is far below 0.5, so the
+heatmaps depend on the trained weights.
 
 Why the absolute value: a signed correlation below 0.5 is also met by an *inverted* map, which still depends on the
 weights [decisions/p3_gradcam_config.json, criterion]. Runs on P2's stub or on stand-in models are labelled
@@ -1364,8 +1385,20 @@ labelled as calibration-split, classifier-only figures.
 The [development factory](../src/p3_ops/verified_pipeline.py) adds the V2
 explanation provider to the configured R4 pipeline. It rejects an analysed case
 if detector or explanation output is missing. A real public sample showing
-the link flag requires locked D23. GPU and CPU E6 results remain pending.
+the link flag requires locked D23, which P4 locked on 18 December. GPU and CPU E6 both
+passed on 18 December (median 0.66 s and 7.16 s; see [Latency](#latency-experiment-e6)).
 Detector-only timing cannot establish end-to-end latency.
+
+**Public-image PDF check, 18 December 2026.** Three credited Wikimedia Commons X-rays from the launch kit
+(cxr1, cxr4, cxr6; the three with detector boxes) ran through the verified factory on CPU
+with D23 locked and the D19 result recorded (this development factory does not require the D19 lock). Each PDF showed the original image beside an aligned Grad-CAM overlay, the lesion
+boxes and count, both thresholds, the link-rule state, the disclaimer and the scope statement, and
+identified the case only by its salted ID. cxr1 was REFER before the link rule (p_tb_cal 0.756), so the
+rule was applied and did not fire. cxr4 (p_tb_cal 0.028) and cxr6 were NOT TB before the rule and moved to
+REFER because of detector boxes. Box counts were 45, 170 and 97. The GPU launch-kit reference is 45,
+172 and 97: at the 0.011 threshold, CPU and GPU numerics can move a few low-scoring boxes across it.
+On these non-TBX11K images the low threshold makes the link rule refer images the classifier scores as
+very unlikely TB (see the [limitations](p3_limitations.md)). The PDFs stay off Git.
 See the [run instructions](../docs/p3_v2_handoff.md).
 
 ### Per-case PDF report
@@ -1420,12 +1453,21 @@ and dashboard review are pending. [Integration checks](../tests/p3_ops/test_pipe
 
 | Mode | Machine | Median total | p95 total | Median wall-clock | n | Target | Verdict | Source |
 |---|---|---|---|---|---|---|---|---|
-| GPU | TBD | TBD | TBD | TBD | TBD | < 2 s | TBD | TBD: waiting on artifacts/p3/latency/e6_gpu.csv |
-| CPU-only (8 GB) | TBD | TBD | TBD | TBD | TBD | < 10 s | TBD | TBD: waiting on artifacts/p3/latency/e6_cpu.csv |
+| GPU | RTX 4050 Laptop, Ryzen 7 8845HS, 16 GB | 0.63 s | 0.67 s | 0.66 s | 100 | < 2 s | PASS | [artifacts/p3/latency/e6/e6_gpu.md](../artifacts/p3/latency/e6/e6_gpu.md) |
+| CPU-only (8 GB) | Ryzen 7 8845HS, 16 GB, CUDA disabled | 7.13 s | 7.77 s | 7.16 s | 100 | < 10 s | PASS | [artifacts/p3/latency/e6/e6_cpu.md](../artifacts/p3/latency/e6/e6_cpu.md) |
 
-Per-stage medians and p95 (standardise, gate, segment, classify, detect, explain): TBD: waiting on
-artifacts/p3/latency/e6_gpu.md and artifacts/p3/latency/e6_cpu.md. Peak memory of the CPU run against the 8 GB
-budget: TBD: waiting on artifacts/p3/latency/e6_cpu.md.
+Both runs used pipeline commit `67ec435`, C01 v1 and 100 development images after 3 warm-ups, on
+18 December 2026. The verdict uses the larger of the pipeline total and wall-clock medians. One
+measured image stopped before analysis in each run. Total and wall-clock count all 100 images, as the
+protocol specifies. Peak process memory of the CPU run was 3.12 GB against the 8 GB budget.
+
+Per-stage medians in ms (GPU / CPU): standardise 11 / 12, gate 28 / 879 (n = 100); segment 0 / 0,
+classify 154 / 2331, detect 48 / 145, explain 377 / 3797 (n = 99). Explain and classify dominate the
+CPU time. The stopped image was rejected at the gate, so it has no segment, classify, detect or explain
+time. The first summaries counted those stages as 0 ms with n = 100. P2 rebuilt both summaries from the
+private per-image files with `python -m p3_ops.latency --mode <gpu|cpu> --out-dir <run folder> --resummarise`,
+without re-timing. Totals, wall-clock and both verdicts are unchanged. The CPU run needed
+`CUDA_VISIBLE_DEVICES=-1`, which `_force_mode` now sets.
 
 Detector alone on the laptop GPU (target ≤ 500 ms per image) [src/p3_ops/laptop_checks.py, LATENCY_LIMIT_MS]: TBD: waiting on the `make p3-latency-detect` output.
 
@@ -1667,13 +1709,19 @@ Sources:
 - **Detector contingency.** If the chosen detector's development AP50 is below 0.05, D16 is not locked, tuning
   stops and the contingency is raised with P4 [decisions/p3_det_input_size.json, criterion]. The contingency
   means: report the negative result with its CI, disable the link rule, and use Grad-CAM as the main
-  localisation evidence. Whether it was triggered: TBD: waiting on decisions/p3_det_input_size.json
-  (value.contingency.triggered). If it was, we state it plainly here, with the AP50 and its CI. This rule is not
-  written in the methodology or README; it was agreed in the P3-06 task and must be confirmed by P4.
-- **Incomplete boxes.** "All original boxes" (D21) cannot yet be supplied for boxes lying fully outside the lung
-  crop. The box file used drops them, so detection metrics may slightly over-state performance on those images
-  [docs/p3_contract_notes.md, item 11]. TBD: waiting on P1's uncropped box file or confirmation that the gap is
-  closed.
+  localisation evidence. It was not triggered: development AP50 at 512 was 0.733 (95% CI 0.639–0.826; 642
+  images, 60 TB, 99 boxes) [decisions/p3_det_input_size.json, value.contingency]. This rule is not written in
+  the methodology or README; it was agreed in the P3-06 task.
+- **Boxes.** D24 selected the full, uncropped image, so the detector is trained and evaluated on P1's original
+  full-image C06 boxes [decisions/p3_detector_preprocessing.json, input_digests]. The earlier gap for boxes lying
+  outside the lung crop [docs/p3_contract_notes.md, item 11] does not apply to the locked detector.
+- **Many boxes on unfamiliar images.** At the locked threshold 0.011 the detector returned 45, 172 and 97 boxes on
+  three of six public non-TBX11K X-rays. The threshold was not retuned [decisions/p3_det_conf_threshold.json,
+  limitation]. Lesion counts on images unlike TBX11K should be read with caution.
+- **Grad-CAM regions are near-ties.** The regional classifier averages the maximum of five seed heads. On 439 of
+  642 development images the seeds select different regions, so the brightest area of the displayed map can differ
+  from a region that drove the score. Nine images differed by one seed between the two scoring paths; each was a
+  near-tie (gap at most 0.0008) [decisions/p3_gradcam_config.json, value.score_parity].
 - **Explanations are not findings.** Localisation agreement is measured against boxes from one radiologist that
   are not exhaustive. High agreement does not prove clinical correctness, and low agreement does not prove error.
 - **Sanity check scope.** The pre-registered randomisation check uses the mean absolute Spearman correlation
@@ -1681,8 +1729,9 @@ Sources:
   dependence on the weights, not clinical correctness.
 - **Non-determinism.** Runs use a fixed seed, recorded per run, but GPU kernels are not bit-for-bit deterministic,
   so retraining may give slightly different numbers.
-- **Latency on our hardware only.** E6 was measured on one laptop GPU and one CPU-only set-up; other hardware will
-  differ.
+- **Latency on our hardware only.** E6 was measured on one laptop (RTX 4050, Ryzen 7 8845HS) with and without its
+  GPU; other hardware will differ. The CPU median of 7.16 s is within the 10 s target, but most of it is Grad-CAM
+  (3.8 s) and classification (2.3 s) [artifacts/p3/latency/e6/e6_cpu.md].
 
 
 <!-- source: report/p4_limitations.md -->
