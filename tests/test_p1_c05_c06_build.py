@@ -222,6 +222,7 @@ def test_c06_sealed_entry_builds_internal_test_only_under_a_claimed_token(built,
     doc = make_boxes.sealed_full_document("internal_test", raw_root=raw, c01=c01, c04=c04, token_dir=gate,
                                           token=token)
     report = boxes.check_c06(doc, split="internal_test", c01=c01)
-    assert sorted(i["file_name"] for i in doc["images"]) == ["h5", "tb6"]
+    expected = c01[(c01.split == "internal_test") & c01.tb_label.astype(int).isin([0, 1])].image_id
+    assert sorted(i["file_name"] for i in doc["images"]) == sorted(expected) and "tb6" in set(expected)
     assert report.n_annotations == 1 and doc["annotations"][0]["tb_subtype"] == "active"
     assert not (root / "data/boxes/v1/coco_internal_test_full.json").exists()  # nothing written
