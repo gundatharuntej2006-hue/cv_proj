@@ -34,7 +34,7 @@ Status on 2026-10-10 (D19 rule committed; first written 2026-10-09 after the aud
 | GPU tests on the RTX 4050 | me | F6 | `pytest tests/p3_xai/test_gradcam.py -m gpu -s` and `make p3-latency-detect` | to do |
 | D19 sanity rule: signed vs absolute Spearman | me | B4 (D19) | Decided 2026-10-10: mean \|Spearman\| < 0.5, max and per-image values reported. Rule committed alone in `7a812a7` (tag `p3-prereg-D19`) | done |
 | D20 confirmation | me | B2 | Confirm the licences after the T4 numbers; then lock D20 | to do |
-| Guide sessions | me + guide | B5, J2 | D18 acknowledgement; Grad-CAM review session | to do |
+| Development review | P3 and reviewer | J2 | Grad-CAM case review | to do |
 
 ## Messages to paste
 

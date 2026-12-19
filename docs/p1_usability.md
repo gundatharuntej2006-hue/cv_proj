@@ -1,8 +1,8 @@
 # P1-15 usability record
 
 *Owner: Person 1 (Tharun). Acceptance (work plan P1-15): screenshots of every page at 1366×768 with no
-horizontal scroll; a test asserts the banner on all pages; a non-ML user completes upload → worklist →
-PDF in ≤ 5 minutes unaided.*
+horizontal scroll; a test asserts the banner on all pages. The technician walkthrough was dropped on
+2026-12-18: TB-Triage is delivered as a prototype.*
 
 ## 1. Layout at 1366×768 — done (2026-12-18)
 
@@ -22,7 +22,7 @@ through its full height.
 Raw measurements: `docs/p1_usability/overflow_1366x768.json`. Screenshots (one per page; synthetic data
 only): `docs/p1_usability/*.png`, including the case PDF (`8_case_pdf.png`).
 
-Synthetic results test the layout, not the models. The demo (P1-18) shows the same pages with real R4
+Synthetic results test the layout, not the models. The live demo shows the same pages with real R4
 output on the team's public X-rays.
 
 ## 2. Banner test — done
@@ -40,17 +40,7 @@ case PDF is built by R3 for a TB case, a link-rule case, a gate-rejected case an
 | 3 | No PDF from the dashboard, but the acceptance flow ends in a PDF. | **PDF report** button on the case page (R3 `make_pdf_with_original`, built once per case in a temporary folder). |
 | 4 | On the new Operating point page the slider sat against the review notice. | Spacing added. |
 
-## 4. Technician walkthrough — to do
+## 4. Technician walkthrough — dropped (2026-12-18)
 
-A person with no ML background, using only `docs/p1_demo_script.md` § "Before you start" for setup and no
-help during the task:
-
-1. upload the agreed public X-rays;
-2. say which case is most urgent and why;
-3. open it and download its PDF.
-
-Record below. Pass: all three steps in ≤ 5 minutes without help.
-
-| Date | Participant (role, no name) | Time | Completed unaided? | Where they hesitated |
-|---|---|---|---|---|
-| | | | | |
+TB-Triage is delivered as a prototype, so the unaided walkthrough by a non-ML user (upload → worklist →
+PDF in ≤ 5 minutes) was not run. Usability rests on the 1366×768 layout check (§1) and the banner test (§2).

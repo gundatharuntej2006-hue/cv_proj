@@ -26,6 +26,7 @@ import numpy as np
 from p2_cls import pipeline_v2 as P
 from p2_cls.api import ClsResult
 
+REQUIRES_FULL_FRAME = True  # lungs_only performs the regional masking itself
 _BUNDLES = {}
 
 
@@ -67,6 +68,11 @@ def regional_logit(tokens, W, b, grid):
     """Torch twin of P.regional_features + P.head, differentiable: last-layer tokens [B, T, C] ->
     image logit [B] (mean over seeds of the max region logit). Prefix tokens (CLS, registers) are
     dropped by count, patch tokens are average-pooled to 12x12 and L2-normalised per region."""
+    return regional_scores(tokens, W, b, grid).max(dim=2).values.mean(dim=1)
+
+
+def regional_scores(tokens, W, b, grid):
+    """Per-seed region logits before reduction, shared with the D19 parity audit."""
     import torch
     import torch.nn.functional as F
     bsz, t, c = tokens.shape
@@ -75,7 +81,7 @@ def regional_logit(tokens, W, b, grid):
     reg = reg.permute(0, 2, 3, 1).reshape(bsz, 144, c)
     reg = reg / reg.norm(dim=2, keepdim=True).clamp_min(1e-12)
     logits = torch.einsum("brc,sc->bsr", reg, W[:, 0, :]) + b[:, 0][None, :, None]   # [B, S, 144]
-    return logits.max(dim=2).values.mean(dim=1)
+    return logits
 
 
 def classifier_module(bundle_dir=None):

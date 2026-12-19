@@ -2,6 +2,27 @@
 
 *Owner: P3. Reviewer: P4.*
 
+## Verification status
+
+The [development factory](../src/p3_ops/verified_pipeline.py) adds the V2
+explanation provider to the configured R4 pipeline. It rejects an analysed case
+if detector or explanation output is missing. A real public sample showing
+the link flag requires locked D23, which P4 locked on 18 December. GPU and CPU E6 both
+passed on 18 December (median 0.66 s and 7.16 s; see [Latency](#latency-experiment-e6)).
+Detector-only timing cannot establish end-to-end latency.
+
+**Public-image PDF check, 18 December 2026.** Three credited Wikimedia Commons X-rays from the launch kit
+(cxr1, cxr4, cxr6; the three with detector boxes) ran through the verified factory on CPU
+with D23 locked and the D19 result recorded (this development factory does not require the D19 lock). Each PDF showed the original image beside an aligned Grad-CAM overlay, the lesion
+boxes and count, both thresholds, the link-rule state, the disclaimer and the scope statement, and
+identified the case only by its salted ID. cxr1 was REFER before the link rule (p_tb_cal 0.756), so the
+rule was applied and did not fire. cxr4 (p_tb_cal 0.028) and cxr6 were NOT TB before the rule and moved to
+REFER because of detector boxes. Box counts were 45, 170 and 97. The GPU launch-kit reference is 45,
+172 and 97: at the 0.011 threshold, CPU and GPU numerics can move a few low-scoring boxes across it.
+On these non-TBX11K images the low threshold makes the link rule refer images the classifier scores as
+very unlikely TB (see the [limitations](p3_limitations.md)). The PDFs stay off Git.
+See the [run instructions](../docs/p3_v2_handoff.md).
+
 ## Per-case PDF report
 
 `make_pdf` produces a one-page A4 report for each case [src/p3_ops/pdf_report.py]. It contains:
@@ -54,11 +75,20 @@ and dashboard review are pending. [Integration checks](../tests/p3_ops/test_pipe
 
 | Mode | Machine | Median total | p95 total | Median wall-clock | n | Target | Verdict | Source |
 |---|---|---|---|---|---|---|---|---|
-| GPU | TBD | TBD | TBD | TBD | TBD | < 2 s | TBD | TBD: waiting on artifacts/p3/latency/e6_gpu.csv |
-| CPU-only (8 GB) | TBD | TBD | TBD | TBD | TBD | < 10 s | TBD | TBD: waiting on artifacts/p3/latency/e6_cpu.csv |
+| GPU | RTX 4050 Laptop, Ryzen 7 8845HS, 16 GB | 0.63 s | 0.67 s | 0.66 s | 100 | < 2 s | PASS | [artifacts/p3/latency/e6/e6_gpu.md](../artifacts/p3/latency/e6/e6_gpu.md) |
+| CPU-only (8 GB) | Ryzen 7 8845HS, 16 GB, CUDA disabled | 7.13 s | 7.77 s | 7.16 s | 100 | < 10 s | PASS | [artifacts/p3/latency/e6/e6_cpu.md](../artifacts/p3/latency/e6/e6_cpu.md) |
 
-Per-stage medians and p95 (standardise, gate, segment, classify, detect, explain): TBD: waiting on
-artifacts/p3/latency/e6_gpu.md and artifacts/p3/latency/e6_cpu.md. Peak memory of the CPU run against the 8 GB
-budget: TBD: waiting on artifacts/p3/latency/e6_cpu.md.
+Both runs used pipeline commit `67ec435`, C01 v1 and 100 development images after 3 warm-ups, on
+18 December 2026. The verdict uses the larger of the pipeline total and wall-clock medians. One
+measured image stopped before analysis in each run. Total and wall-clock count all 100 images, as the
+protocol specifies. Peak process memory of the CPU run was 3.12 GB against the 8 GB budget.
+
+Per-stage medians in ms (GPU / CPU): standardise 11 / 12, gate 28 / 879 (n = 100); segment 0 / 0,
+classify 154 / 2331, detect 48 / 145, explain 377 / 3797 (n = 99). Explain and classify dominate the
+CPU time. The stopped image was rejected at the gate, so it has no segment, classify, detect or explain
+time. The first summaries counted those stages as 0 ms with n = 100. P2 rebuilt both summaries from the
+private per-image files with `python -m p3_ops.latency --mode <gpu|cpu> --out-dir <run folder> --resummarise`,
+without re-timing. Totals, wall-clock and both verdicts are unchanged. The CPU run needed
+`CUDA_VISIBLE_DEVICES=-1`, which `_force_mode` now sets.
 
 Detector alone on the laptop GPU (target ≤ 500 ms per image) [src/p3_ops/laptop_checks.py, LATENCY_LIMIT_MS]: TBD: waiting on the `make p3-latency-detect` output.

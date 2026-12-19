@@ -135,11 +135,16 @@ def test_runner_exports_audited_artifacts_without_inventing_challenge_ground_tru
     paths.splits.parent.mkdir(parents=True)
     paths.splits.write_text("image_id,split,category\ntb0001," + split +
                             (",active_tb\n" if split == "internal_test" else ",unknown\n"))
+    raw_root = None
     if split == "internal_test":
-        full = tmp_path / "data/boxes/v1/coco_internal_test_full.json"
-        full.parent.mkdir(parents=True)
-        full.write_text(json.dumps({"images": [{"id": 1, "file_name": "tb0001"}],
-            "annotations": [{"image_id": 1, "bbox": [10, 20, 30, 30], "tb_subtype": "active"}]}))
+        # The real in-run build is covered in test_sealed_run_order.py; here it is stubbed.
+        raw_root = tmp_path / "raw"
+        (raw_root / "annotations/json").mkdir(parents=True)
+        (raw_root / "annotations/json/TBX11K_val.json").write_text("{}")
+        from p3_det.data.boxes import document_boxes
+        doc = {"images": [{"id": 1, "file_name": "tb0001"}],
+               "annotations": [{"image_id": 1, "bbox": [10, 20, 30, 30], "tb_subtype": "active"}]}
+        monkeypatch.setattr(runner, "sealed_boxes", lambda *args: (document_boxes(doc), {"check_c06": "pass"}))
     out = tmp_path / "outputs"
     if split == "challenge_test":
         prior = out / "sealed/internal_test.json"
@@ -155,13 +160,14 @@ def test_runner_exports_audited_artifacts_without_inventing_challenge_ground_tru
         monkeypatch.setattr(regional, "load_approved", reject_unapproved)
         with pytest.raises(PermissionError, match="reviewed D19"):
             runner.run(split, model_id="test_classifier", paths=paths, out_root=out,
-                       token_dir=gate, regional_bundle=tmp_path)
+                       token_dir=gate, regional_bundle=tmp_path, raw_root=raw_root)
         assert json.loads(token_path.read_text())["consumed"] is False
         monkeypatch.setattr(regional, "load_approved", lambda *args: Regional())
     audit = json.loads(runner.run(split, model_id="test_classifier", paths=paths,
                                   full_model_id="test_full" if with_comparator else None,
                                   out_root=out, token_dir=gate,
-                                  regional_bundle=tmp_path if use_regional else None).read_text())
+                                  regional_bundle=tmp_path if use_regional else None,
+                                  raw_root=raw_root).read_text())
     assert audit["status"] == "complete"
     assert audit["explanation_spec"] == ({"fixture": "regional", "regional_approval": {"decision_id": "D19"}}
                                          if use_regional else {"fixture": "synthetic"})

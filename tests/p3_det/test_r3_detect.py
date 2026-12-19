@@ -217,7 +217,7 @@ def test_latency_rtx4050_under_500ms():
     api.reset_cache()
     rng = np.random.default_rng(0)
     img = rng.integers(0, 255, (512, 512), dtype=np.uint8)
-    crop = [40, 20, 470, 490]
+    crop = [0, 0, 512, 512]
     for _ in range(5):                                            # warm-up (cuDNN autotune, allocator)
         api.detect(img, crop)
     times = []

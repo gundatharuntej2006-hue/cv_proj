@@ -1,5 +1,7 @@
 # Project handoff — updated 2026-12-04
 
+> Historical planning notes. The [current decision procedure](../decisions/README.md) supersedes earlier guide sign-off instructions.
+
 ## Baseline and branch state
 
 - Repository: `gundatharuntej2006-hue/cv_proj`.

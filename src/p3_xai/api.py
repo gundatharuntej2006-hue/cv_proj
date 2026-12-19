@@ -5,7 +5,7 @@ Frozen signatures (README 4.3):
     render_overlay(img512, heatmap, boxes) -> png_path
 
 explain() runs Grad-CAM (p3_xai.gradcam, configuration D19) on P2's classifier from
-p2_cls.api.classifier_module() (R2), loaded once per process. TB_MOCK=1 serves the P3-03 mock
+p2_cls.api_v2.classifier_module() (R2), loaded once per process. TB_MOCK=1 serves the P3-03 mock
 (deterministic Gaussian blobs) so consumers can test without RAD-DINO.
 
 Every overlay carries the caption "attention evidence, not a finding" (drawn on the image and
@@ -46,9 +46,9 @@ def _explain_mock(img: np.ndarray, crop_box: list[int]) -> np.ndarray:
 
 def _p2_classifier():
     try:
-        from p2_cls.api import classifier_module   # R2 (P2)
+        from p2_cls.api_v2 import classifier_module   # R2 (P2)
     except ImportError as e:
-        raise RuntimeError("p2_cls.api.classifier_module (R2, P2) is not available; set TB_MOCK=1 for the "
+        raise RuntimeError("p2_cls.api_v2.classifier_module (R2, P2) is not available; set TB_MOCK=1 for the "
                            "explain() mock") from e
     return classifier_module()
 

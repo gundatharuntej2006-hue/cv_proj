@@ -19,7 +19,10 @@ coordinates, ``visible_frac`` = clipped / original area. Boxes fully outside the
 margin the total, fully outside, clipped and "too small after clipping" counts (shorter side below
 ``--min-box-px`` in 512-frame pixels; descriptive only, the boxes are kept: TA-23 option a).
 
-Only open splits are built; ``internal_test`` and ``challenge_test`` are refused. Every document is
+Only open splits are built; ``internal_test`` and ``challenge_test`` are refused. The one exception is
+``sealed_full_document``: the sealed runner (``p3_ops.sealed_run``) calls it for ``internal_test``
+after it has claimed the single P4 gate token, and it refuses unless that claim is on disk. It
+returns the validated document and writes nothing. Every document is
 checked with ``p1_data.boxes.check_c06`` before any file is written; an existing file with
 different content is replaced only with ``--force``. The report has counts and hashes, no IDs.
 """
@@ -63,12 +66,19 @@ def json_bytes(doc: dict) -> bytes:
     return (json.dumps(doc, indent=1, sort_keys=True) + "\n").encode("utf-8")
 
 
-def read_tbx11k_boxes(raw_root: str | Path) -> tuple[dict[str, list[dict]], dict[str, tuple[int, int]]]:
+def read_tbx11k_boxes(raw_root: str | Path, officials: tuple[str, ...] = ("train", "val")
+                      ) -> tuple[dict[str, list[dict]], dict[str, tuple[int, int]]]:
     """``image_id -> [{"id", "category_id", "bbox"}]`` and ``image_id -> (width, height)`` from the
-    official train and val COCO files (``image_id`` = file stem, as in C01)."""
+    official COCO files named in ``officials`` (``image_id`` = file stem, as in C01).
+
+    The official val file also holds the sealed splits' boxes, so callers that need only some splits
+    pass just the official files those splits come from (see ``officials_for``)."""
+    unknown = set(officials) - {"train", "val"}
+    if unknown or not officials:
+        raise BoxBuildError(f"officials must be a non-empty subset of train and val, got {sorted(officials)}")
     boxes: dict[str, list[dict]] = {}
     sizes: dict[str, tuple[int, int]] = {}
-    for official in ("train", "val"):
+    for official in officials:
         coco = json.loads((Path(raw_root) / "annotations" / "json" / f"TBX11K_{official}.json")
                           .read_text(encoding="utf-8"))
         names = {}
@@ -84,6 +94,20 @@ def read_tbx11k_boxes(raw_root: str | Path) -> tuple[dict[str, list[dict]], dict
     return boxes, sizes
 
 
+def officials_for(c01: pd.DataFrame, splits: tuple[str, ...]) -> tuple[str, ...]:
+    """The official TBX11K annotation files the C01 rows of ``splits`` come from, in a fixed order.
+
+    In C01 v1, train and development come only from official train, so building them never opens
+    the val file that holds the internal_test boxes."""
+    official = set(c01.loc[c01["split"].isin(splits), "official_split"].astype(str))
+    unknown = official - {"train", "val"}
+    if unknown:
+        raise BoxBuildError(f"C01 rows of {list(splits)} have official_split outside train/val: {sorted(unknown)}")
+    if not official:
+        raise BoxBuildError(f"C01 has no rows for {list(splits)}")
+    return tuple(o for o in ("train", "val") if o in official)
+
+
 def _refuse_sealed(split: str) -> None:
     if split not in OPEN_SPLITS:
         raise BoxBuildError(f"refusing split {split!r}: C06 is built here for open splits only {OPEN_SPLITS}")
@@ -93,6 +117,48 @@ def full_document(split: str, c01: pd.DataFrame, c04: pd.DataFrame, boxes: dict[
                   sizes: dict[str, tuple[int, int]]) -> dict:
     """CCR-001 1.1 full-image document for one open split."""
     _refuse_sealed(split)
+    return _full_document(split, c01, c04, boxes, sizes)
+
+
+SEALED_BUILD_SPLITS = ("internal_test",)
+
+
+def _require_claimed_token(split: str, token_dir: str | Path, token: dict) -> None:
+    """Refuse unless the P4 token for ``split`` is audited and already claimed by ``token``'s holder."""
+    from tbcore.guard import require_gate_audit_line
+
+    token_file = Path(token_dir) / f"token_{split}.json"
+    claim_file = token_file.with_name(token_file.name + ".consumed")
+    try:
+        on_disk = json.loads(token_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise PermissionError(f"no readable gate token for {split}") from exc
+    if (on_disk.get("split") != split or token.get("split") != split
+            or not on_disk.get("token_id") or on_disk.get("token_id") != token.get("token_id")):
+        raise PermissionError(f"the gate token does not match the claimed {split} token")
+    if on_disk.get("consumed") is not True or token.get("consumed") is not True or not claim_file.is_file():
+        raise PermissionError(f"the {split} gate token has not been claimed; claim it before reading annotations")
+    require_gate_audit_line(Path(token_dir), on_disk, split)
+
+
+def sealed_full_document(split: str, *, raw_root: str | Path, c01: pd.DataFrame, c04: pd.DataFrame,
+                         token_dir: str | Path, token: dict) -> dict:
+    """Build and validate the CCR-001 1.1 full-image document of a sealed split, inside a sealed run.
+
+    Only ``internal_test``, and only after its single-use P4 token has been claimed (claim file
+    present, token marked consumed, matching gate audit line). The token is checked before any
+    annotation file is opened. Returns the document checked with ``check_c06``; writes nothing."""
+    if split not in SEALED_BUILD_SPLITS:
+        raise BoxBuildError(f"refusing split {split!r}: the in-run build is for {SEALED_BUILD_SPLITS} only")
+    _require_claimed_token(split, token_dir, token)
+    boxes, sizes = read_tbx11k_boxes(raw_root, officials_for(c01, (split,)))
+    doc = _full_document(split, c01, c04, boxes, sizes)
+    check_c06(doc, split=split, c01=c01)
+    return doc
+
+
+def _full_document(split: str, c01: pd.DataFrame, c04: pd.DataFrame, boxes: dict[str, list[dict]],
+                   sizes: dict[str, tuple[int, int]]) -> dict:
     rows = c01[(c01.split == split) & c01.tb_label.astype(int).isin([0, 1])].sort_values("image_id")
     decoded = conform(c04).set_index("image_id")
     doc: dict = {"images": [], "annotations": [], "categories": CATEGORIES}
@@ -184,7 +250,7 @@ def build_all(*, raw_root: Path, c01: pd.DataFrame, c04: pd.DataFrame, splits: t
     Raises ``BoxBuildError`` or ``C06Invalid``; nothing is written here."""
     for split in splits:
         _refuse_sealed(split)
-    boxes, sizes = read_tbx11k_boxes(raw_root)
+    boxes, sizes = read_tbx11k_boxes(raw_root, officials_for(c01, splits))
     files: dict[str, bytes] = {}
     summaries, counts = [], []
     fulls = {}

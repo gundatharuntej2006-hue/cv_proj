@@ -1,22 +1,52 @@
-# Regional explainability migration - draft for P2/P4/guide review
+# Regional explainability protocol for development validation
 
-Status: draft only. This does not amend or lock D19 and contains no measured result.
+P4 approved development validation. The [registered rule](../decisions/p3_gradcam_config.json) is unlocked.
 
 The original work plan specifies a cropped CLS-based classifier with calibrated probabilities.
 P2's later service uses lungs-only full-frame features, a 12x12 regional head and development
 logit operating points. The original Grad-CAM protocol cannot be claimed unchanged.
 
-## Proposed reproducible target
+## D19 amendment, 18 December 2026
+
+Kunal (P4) approved the exclusive D19 boundary `67ec435`. The rule-only
+commit `f4d019b` preserves prior versions in Git history.
+Atul previously tried one public image. Treat this as a disclosed feasibility check.
+The approval covers the rule. Results require a separate review.
+
+1. Use the provider from Atul's commit `2a4f25a`. Explain output 1 of
+   `[0, logit]` before calibration or fusion. Each of five seeds selects its
+   maximum over 144 regions. Average the five maxima.
+2. Use the last RAD-DINO block output. Its patch tokens directly supply the regional
+   head. The CLS-only justification for norm1 no longer applies. Remove prefix
+   tokens by count, retaining the last 37 by 37 patches for 518 px input and 14 px patches.
+3. Give P2 the full 512 by 512 grayscale frame, CLAHE off. P2 masks the lungs once.
+   Apply Grad-CAM with ReLU, bilinear resize to 512 by 512 and min-max scaling
+   over the full frame. Save float16 values. A constant map yields zeros.
+4. Compare the float32 provider with served GPU scores over readable development
+   images. The approved absolute logit tolerance is 0.02 per case, following P2's
+   integration test. Report the maximum difference and seed-region disagreements.
+   Resolve failed comparisons before interpretation.
+5. Keep the original seed 0 stratified 10 TB and 10 non-TB development sample.
+   Reinitialise all five weight and bias buffers with a fresh PyTorch linear layer
+   (768 inputs, 5 outputs, default initialization, seed 0). Repeat with the same
+   weights and last-block reset as a secondary check. Compare full-frame pixels.
+   Require unrounded mean absolute Spearman correlation below 0.5 for head-only.
+   Report signed, absolute, maximum and undefined values. Undefined counts as zero
+   under the existing rule. Investigate any constant trained map before sign-off.
+6. Require peak reserved memory at most 5.5 GB on the RTX 4050 after one warm-up.
+   Keep per-case outputs private. Link aggregate evidence and the reviewed model
+   digest in D19. Verify the evidence review and registration history before lock.
+
+## Reproducible target
 
 - Use the served v2 bundle `artifacts/p2/bundle_v2_regional/` and model
   `radino_regional_g12_max_bin` from [D14](../decisions/p2_model_registry.json).
   Verify the [three hashes](evidence/p3_d19_c01_hashes.json) before use.
   The weighted-sampler head replaces the earlier logit-adjusted head.
-  Obtain P4 review of the D19 history boundary and commit the regional rule
-  before collecting results. The D18 boundary applies only to D18.
+  The D18 boundary applies only to D18.
 - Prepare the same full512 lungs-only image as `pipeline_v2.lungs_only`; do not apply the
   detector preprocessing. D24 applies to the detector only.
-- Reproduce the served region pooling, per-region normalisation and feature precision.
+- Reproduce pooling and normalisation. Quantify differences from GPU float16 serving.
 - Explain the **mean of each seed's maximum region logit**. This generally differs from the
   maximum of the seed-mean displayed region map. Report any per-seed argmax disagreement.
   Compare each seed's selected cell with the displayed peak from the
@@ -52,8 +82,8 @@ JSON maps `bundle.json`, `head.npz`, and `fusion.json` to Atul's delivered
 SHA-256 hashes. Run it with the compatible P2 code installed and retain the
 per-image report in the approved location. Add `--limit 20` for a trial subset.
 The score report is provisional. For sealed export,
-`p3_ops.sealed_run --regional-bundle <path>` requires the reviewed regional D19,
-guide acknowledgement, and the existing P4 gate. The proposed regional D19 value
+`p3_ops.sealed_run --regional-bundle <path>` requires the reviewed, locked regional D19
+and the existing P4 gate. The proposed regional D19 value
 names the `model_id` and `target_layer`, sets `target` to
 `mean_seed_max_region_logit` and `input_mode` to `full512_lungs_only_clahe_off`,
 and records the exact SHA-256 digests for `bundle.json` and `head.npz` under

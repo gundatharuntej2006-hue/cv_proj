@@ -33,6 +33,8 @@ FLOOR = 0.01           # C10 keeps boxes >= 0.01; lower thresholds are meaningle
 
 RULE = ("lowest confidence threshold such that at most 5% of development non-TB images have any detection box "
         "above it")
+# Preserve the original registered text for history matching. The acknowledgement clause
+# was superseded on 2026-12-17 and is not a lock condition.
 CRITERION = (
     f"Pre-registered rule: \"{RULE}\". Operationalisation: computed on the development detections of the D17 "
     "checkpoint (EMA weights); non-TB images = development images without annotated lesion boxes; an image "
@@ -234,7 +236,7 @@ def main(argv=None) -> int:
     print(f"D18 threshold {v['conf_threshold']:.3f}: non-TB with a box {s['n_with_box']}/{s['n_non_tb_images']} = "
           f"{s['value']:.3f} [{s['ci_low']:.3f}, {s['ci_high']:.3f}]; TB image-level lesion sensitivity "
           f"{t['value']:.3f} [{t['ci_low']:.3f}, {t['ci_high']:.3f}] n_TB={t['n_tb_images']}; "
-          f"guide_ack={doc['guide_ack']} locked={doc['locked']}")
+          f"guide_ack={doc.get('guide_ack', False)} locked={doc['locked']}")
     return 0
 
 

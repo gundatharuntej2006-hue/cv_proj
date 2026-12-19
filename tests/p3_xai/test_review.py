@@ -244,7 +244,7 @@ def test_guide_packet_records_input_provenance(tmp_path, monkeypatch):
     explainer = SimpleNamespace(module=SimpleNamespace(model_id="regional_fixture",
                                                       head=SimpleNamespace(out_features=5)),
                                spec=SimpleNamespace(as_record=lambda: {"target_layer": "fixture"}))
-    monkeypatch.setattr(regional, "RegionalExplainer", lambda bundle: explainer)
+    monkeypatch.setattr(regional, "ServedExplainer", lambda bundle: explainer)
 
     def render(selection, *, out_dir, case_index, **kwargs):
         case_index.extend({"image_id": case["image_id"]} for case in selection)

@@ -197,7 +197,7 @@ def render(selection: list[dict], *, paths: DataPaths | None = None, out_dir: Pa
         boxes_fn = lambda img, crop, iid: c10_boxes(iid)  # noqa: E731
     if boxes_fn is None:
         if full_frame:
-            boxes_fn = lambda img, crop, iid: []  # Pre-lock guide review can run before C10.
+            boxes_fn = lambda img, crop, iid: []  # Pre-lock case review can run before C10.
         else:
             boxes_fn = lambda img, crop, iid: det_api.detect(img, crop)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -228,7 +228,7 @@ def package(paths: DataPaths, c12: Path, c10: Path, bundle: Path, out_dir: Path)
     from p3_det.c10 import validate_c10
 
     if paths.release is None:
-        raise ValueError("Guide review requires a verified P1 release")
+        raise ValueError("Case review requires a verified P1 release")
     if out_dir.exists():
         raise FileExistsError(out_dir)
     c12_digest = hashlib.sha256(c12.read_bytes()).hexdigest()
@@ -236,9 +236,9 @@ def package(paths: DataPaths, c12: Path, c10: Path, bundle: Path, out_dir: Path)
     selection = select(eligible_rows)
     ids = {row["image_id"] for row in selection}
     if len(selection) != 40 or len(ids) != 40:
-        raise ValueError(f"Guide review requires 40 distinct development cases, found {len(ids)}")
+        raise ValueError(f"Case review requires 40 distinct development cases, found {len(ids)}")
     if not c10.name.startswith("detections_tbx11k_development_"):
-        raise ValueError("Guide review requires TBX11K development C10")
+        raise ValueError("Case review requires TBX11K development C10")
     validate_c10(c10)
     c10_bytes = c10.read_bytes()
     detections = json.loads(c10_bytes)
@@ -246,12 +246,10 @@ def package(paths: DataPaths, c12: Path, c10: Path, bundle: Path, out_dir: Path)
     if ids - by_id.keys():
         raise ValueError("Development C10 must cover all 40 selected cases")
     threshold = detections["conf_threshold"]
-    from p2_cls.pipeline_v2 import load_bundle_v2
-    from .regional import RegionalExplainer, TARGET
 
-    explainer = RegionalExplainer(load_bundle_v2(bundle))
-    if explainer.module.head.out_features != 5:
-        raise ValueError("Guide review requires the five-seed regional classifier")
+    from .regional import ServedExplainer, TARGET
+
+    explainer = ServedExplainer(bundle)
     if {row.get("model_id") for row in eligible_rows} != {explainer.module.model_id}:
         raise ValueError("Development C12 model ID must match the reviewed regional bundle")
     selection_path = write_selection(selection, out_dir)
@@ -302,7 +300,7 @@ def write_sheet(selection: list[dict], out_dir: Path) -> Path:
         <tr><th>p_tb_cal</th><td>{float(r['p_tb_cal']):.3f}</td></tr>
         <tr><th>Decision</th><td>{'correct' if r['correct'] else 'incorrect'}</td></tr>
       </table>
-      <p class="label">Guide's comment</p>
+      <p class="label">Reviewer's comment</p>
       <div class="comment"></div>
       <p class="label">Action</p>
       <div class="comment small"></div>
@@ -332,7 +330,7 @@ def write_sheet(selection: list[dict], out_dir: Path) -> Path:
   <h1>Grad-CAM review &middot; development cases</h1>
   <p class="caveat">{e(CAVEAT)}</p>
   <p>{len(selection)} cases, shuffled (selection rule: docs/p3_gradcam_review.md section 1, seed {SEED}).
-     Date: ____________ &nbsp; Guide: ______________________</p>
+     Date: ____________ &nbsp; Reviewer: ______________________</p>
 </header>
 {''.join(cards)}
 <footer><p class="caveat">{e(CAVEAT)}</p></footer>
@@ -347,10 +345,10 @@ def main(argv=None) -> int:
     import os
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("cmd", choices=["select", "render", "package", "validate-c12"])
-    ap.add_argument("--regional-bundle", type=Path, help="Use the regional pre-fusion logit for guide review")
+    ap.add_argument("--regional-bundle", type=Path, help="Use the regional pre-fusion logit for case review")
     ap.add_argument("--c12", type=Path, help="P4 development triage table for the reviewed model")
-    ap.add_argument("--c10", type=Path, help="Approved development C10 for the guide packet")
-    ap.add_argument("--out", type=Path, help="New private local directory for the guide packet")
+    ap.add_argument("--c10", type=Path, help="Approved development C10 for the review packet")
+    ap.add_argument("--out", type=Path, help="New private local directory for the review packet")
     ap.add_argument("--source", help="C12 producer or export command for the validation report")
     ap.add_argument("--source-commit", help="Full Git SHA of the C12 producer")
     ap.add_argument("--model-id", help="Expected model ID for the proposed development C12")
@@ -380,10 +378,10 @@ def main(argv=None) -> int:
         return 0
     sel = read_selection(OUT_DIR / "selection.csv")
     if a.regional_bundle:
-        from p2_cls.pipeline_v2 import load_bundle_v2
-        from .regional import RegionalExplainer
 
-        explainer = RegionalExplainer(load_bundle_v2(a.regional_bundle))
+        from .regional import ServedExplainer
+
+        explainer = ServedExplainer(a.regional_bundle)
         sheet = render(sel, paths=paths, heatmap_fn=lambda image, crop: explainer(image), full_frame=True)
     else:
         sheet = render(sel, paths=paths)

@@ -1,21 +1,95 @@
 {
   "decision_id": "D19",
   "owner": "p3",
-  "title": "Grad-CAM configuration (target layer, reshape rule, target class, crop->512 mapping)",
-  "criterion_preregistered": "Grad-CAM configuration for the RAD-DINO classifier (methodology: Grad-CAM on the last RAD-DINO block with a reshape rule, TB target and crop-to-512 mapping), fixed a priori and checked on development only. (1) Target layer: the first LayerNorm (attention input, norm1) of the LAST transformer block of the classifier's ViT backbone, found by inspecting classifier_module() (last element of the backbone's block list). Rationale: the block output reaches a CLS-pooled head only through a per-token LayerNorm, so patch tokens there receive zero gradient; norm1 lets the gradient reach patch tokens through the last block's attention. (2) Reshape rule: drop the first P tokens, P = 1 (CLS) + num_register_tokens read from the backbone config; reshape the rest to [H/p, W/p], p = patch size from the config, H x W = classifier input size; fail if the token count disagrees. (3) Target: the TB logit of the classifier output (binary head: output 0; three-class head: the 'tb' output), before sigmoid/softmax. (4) Mapping: the classifier input is the lung crop of img_for_analysis prepared exactly as P2's classifier input; the Grad-CAM map (pytorch-grad-cam 1.5.7 GradCAM: ReLU, min-max scaled, resized to the input) is resized bilinearly to the crop size, min-max normalised to [0, 1] inside the crop, pasted into a zero 512x512 canvas at crop_box and returned as float16. Acceptance (model-randomisation sanity test, Adebayo et al. 2018). Randomised weights: the classifier head re-initialised (seed 0). Spearman rank correlation is computed over pixels inside the crop; the 20 development images are a seeded sample (seed 0, 10 TB + 10 non-TB); an undefined correlation (constant map) counts as 0 and is reported separately. Model-randomisation sanity test passes if the mean of |Spearman rank correlation| between original and randomised-weights heatmaps over the 20 development images is below 0.5 (mean |rho| < 0.5). Also report the maximum |Spearman| and the per-image values. The same check with head + last block re-initialised is reported. Reason for the absolute value: a signed rule would pass an inverted heatmap, which still depends on the weights. Peak GPU memory of one explain() call must be <= 5.5 GB on the RTX 4050.",
-  "preregistered_at": "2026-10-10",
+  "title": "Regional Grad-CAM for RAD-DINO V2 on the full 512x512 frame",
+  "criterion_preregistered": "Regional D19 amendment approved by P4 for development validation only. Exclusive D19 history boundary 67ec4351688e38a98ed5fc49742ba406704b6e07. Use the verified C01 v1 development release and D14 radino_regional_g12_max_bin head SHA-256 2a9fe30be5e149905134cc01296ef55050c84f301e0426f9bbd07f22b2b09a26. Use p2_cls.api_v2.classifier_module with the full 512x512 grayscale frame, CLAHE off and P2 lungs-only masking once. Explain TB output 1 of [0, logit] before calibration or fusion, the mean of five seed maxima over 12x12 regions. Target the last RAD-DINO block output because patch tokens directly supply the regional head. Drop prefix tokens by count and retain the final 37x37 patches (518 px input, 14 px patches). Apply pytorch-grad-cam 1.5.7 GradCAM with ReLU, bilinear resize to 512x512 and full-frame min-max scaling to [0,1], float16. Constant maps yield zeros. On all readable development images require absolute logit error <= 0.02 per image between the float32 provider and GPU serving. Report maximum error and seed-region disagreements. Resolve failures before interpreting maps. On 20 development images (seed 0, 10 TB and 10 non-TB), reinitialise all five head weight and bias buffers using a fresh PyTorch Linear(768, 5) with default initialisation and seed 0. Compare trained and randomised heatmaps over all full-frame pixels. Require the unrounded mean of |Spearman rank correlation| for head-only randomisation to be below 0.5 (mean |rho| < 0.5). A signed rule could accept an inverted heatmap. Report signed and absolute correlations, maximum |Spearman| and undefined counts. Count undefined correlations as zero and investigate constant trained maps before sign-off. Keep per-image values private. Also report the same check with the same randomised head and last block reset. Require peak reserved GPU memory <= 5.5 GB for one explanation on the RTX 4050 after one warm-up. Review validation evidence before locking.",
+  "preregistered_at": "2026-12-18",
   "candidates": [
-    "last block norm1 (attention input)",
     "last block output"
   ],
-  "value": {},
-  "evidence": [],
+  "value": {
+    "model_id": "radino_regional_g12_max_bin",
+    "target": "mean_seed_max_region_logit",
+    "input_mode": "full512_lungs_only_clahe_off",
+    "target_layer": "backbone.encoder.layer.11",
+    "method": "pytorch-grad-cam 1.5.7 GradCAM, ReLU, bilinear to 512x512, full-frame min-max [0,1], float16",
+    "bundle_sha256": {
+      "bundle.json": "ba6e640df632081a66975e5cc570cd799e1244b03438b9fe762fbe4aa5aad794",
+      "head.npz": "2a9fe30be5e149905134cc01296ef55050c84f301e0426f9bbd07f22b2b09a26"
+    },
+    "fusion_sha256": "b8bfb6d60020e410beaeef85284505a2a7e65ec9c881fac7b2ba165bf2a3cc6f",
+    "release_index_sha256": "fb0443fb99e1944b38f63d207d35f367fb5443abda8a5851c749a16d42444cf5",
+    "evidence_split": "development",
+    "run_commit": "e85d549d7d7aee71d7bcc5b5d4b64e3c6e9a8800",
+    "criterion_commit": "f4d019b76b78fec8313058018515637b487918bc",
+    "device": "NVIDIA GeForce RTX 4050 Laptop GPU",
+    "torch": "2.6.0+cu124",
+    "check_head": {
+      "max_seed_error": 9.5367431640625e-07,
+      "score_error": 2.086162567138672e-07,
+      "finite_nonzero_gradients": true
+    },
+    "score_parity": {
+      "n_images": 642,
+      "n_skipped_decode": 0,
+      "max_absolute_logit_error": 0.005792796611785889,
+      "limit": 0.02,
+      "passed": true,
+      "max_seed_peak_absolute_error": 0.009881973266601562,
+      "n_seed_argmax_mismatch_images": 9,
+      "seed_argmax_mismatch_resolution": "9 images where the served and Grad-CAM paths picked a different peak region for one seed (9 mismatched seed selections). Top-two region logit gap for the mismatched seed, recomputed on the Grad-CAM path: min 0.00009, median 0.00052, max 0.00080, all below the 0.0099 maximum seed peak error between the paths, so floating-point near-ties [artifacts/p3/xai/d19/d19_followup.json, seed_argmax_mismatches]. Correction from P2: in 3 of the 9 images the displayed region differs from the served seeds' most common peak; an earlier statement that it matched in all 9 is withdrawn.",
+      "n_images_seeds_select_different_regions": 439,
+      "n_images_seeds_select_different_regions_definition": "Images where the five served seed heads do not all select the same 12x12 region; computed on the served path alone, not a comparison of the two paths."
+    },
+    "randomisation": {
+      "rule": "mean |Spearman| (head re-initialised) < 0.5",
+      "n_images": 20,
+      "passed": true,
+      "constant_trained_maps": 0,
+      "head": {
+        "mean_abs": 0.1197,
+        "max_abs": 0.2605,
+        "median_abs": 0.1032,
+        "mean_signed": 0.0852,
+        "n_images": 20,
+        "n_undefined_as_0": 0
+      },
+      "head+last_block": {
+        "mean_abs": 0.0848,
+        "max_abs": 0.3313,
+        "median_abs": 0.0698,
+        "mean_signed": 0.0655,
+        "n_images": 20,
+        "n_undefined_as_0": 0
+      }
+    },
+    "vram": {
+      "peak_reserved_gb": 1.321,
+      "peak_allocated_gb": 1.195,
+      "limit_gb": 5.5,
+      "warmup": 1,
+      "passed": true
+    },
+    "history_boundary_exclusive": "67ec4351688e38a98ed5fc49742ba406704b6e07",
+    "evidence_sha256": {
+      "artifacts/p3/xai/d19/d19_aggregate.json": "45a51480663cc072a6271cab4814fcf189c59179d56354defd542fc6522fe962",
+      "artifacts/p3/xai/d19/d19_followup.json": "0c30148ffab7d987082812403e56dda3c9d62f6c6945ceada811d296dd851f23"
+    },
+    "target_layer_confirmation": "P2 ran ServedExplainer(artifacts/p2/bundle_v2_regional).spec.target_layer_name at e85d549 on the RTX 4050: backbone.encoder.layer.11, the last of 12 RAD-DINO blocks [artifacts/p3/xai/d19/d19_followup.json, runtime_target_layer]."
+  },
+  "evidence": [
+    "artifacts/p3/xai/d19/d19_aggregate.json",
+    "artifacts/p3/xai/d19/d19_followup.json",
+    "docs/evidence/p3_d19_c01_hashes.json",
+    "docs/p3_regional_protocol_draft.md"
+  ],
   "data_used": [
     "development"
   ],
-  "reviewed_by": "",
+  "reviewed_by": "p4",
   "guide_ack": false,
-  "locked": false,
-  "locked_at": null,
-  "git_sha": null
+  "locked": true,
+  "locked_at": "2026-12-19",
+  "git_sha": "e85d549d7d7aee71d7bcc5b5d4b64e3c6e9a8800",
+  "note": "Locked on 2026-12-19 after P4 (Kunal) approved the lock on the evidence at 0f50fbb: both evidence hashes verified, runtime target layer backbone.encoder.layer.11, nine near-tie mismatches and the displayed-region correction. Guide acknowledgement optional under 1a346e0."
 }
