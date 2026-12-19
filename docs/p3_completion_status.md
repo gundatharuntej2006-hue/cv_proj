@@ -341,7 +341,7 @@ Use a Python environment with base and P3 requirements installed and `PYTHONPATH
    --out <new-private-directory>`. Review and record findings for all 50 cases
    in `selection.json` order. Keep the sheets and case IDs with the real data.
 8. Run the [development score-parity check](p3_regional_protocol_draft.md) on the authorized P1 inputs and agree the revised D19 with P2, P4 and the guide. Keep the synthetic checks as software evidence.
-9. After owner approval, reviewed code and decision commits, and all gate prerequisites, use `python -m p3_ops.sealed_run --split internal_test --model-id <registered-model>`. For the reviewed regional v2 model, add `--regional-bundle <path>`. The runner checks the D19 model, target layer, and bundle hashes before consuming the existing P4 token. A failure permanently reserves that attempt. Challenge export requires the prior P3 internal run to be complete.
+9. After owner approval, reviewed code and decision commits, and all gate prerequisites, use `python -m p3_ops.sealed_run --split internal_test --model-id <registered-model> --raw-root <TBX11K-root>`; the internal_test C06 boxes are built and checked from `annotations/json/TBX11K_val.json` only after the token is claimed. For the reviewed regional v2 model, add `--regional-bundle <path>`. The runner checks the D19 model, target layer, and bundle hashes before consuming the existing P4 token. A failure permanently reserves that attempt. Challenge export requires the prior P3 internal run to be complete.
 10. Configure all real R4 stages, then run E6 on 103 development inputs (3 warm-up, 100 timed)
     using the [E6 runbook](p3_latency_e6.md). Use the authorised RTX 4050 setup for GPU timing.
     Use the separately authorised CPU setup in a fresh process.

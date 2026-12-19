@@ -112,10 +112,13 @@ release index, P2 gate bundle and hashes, regional bundle, and locked detector c
 Use the same reviewed Git commit to issue the token and to start the run.
 
 ```text
-python -m p3_ops.sealed_run --split internal_test --model-id radino_regional_g12_max_bin --regional-bundle <approved-regional-bundle> --exclusions <frozen-exclusions.json> --exclusions-sha256 <reviewed-SHA-256>
+python -m p3_ops.sealed_run --split internal_test --model-id radino_regional_g12_max_bin --regional-bundle <approved-regional-bundle> --raw-root <TBX11K-root> --exclusions <frozen-exclusions.json> --exclusions-sha256 <reviewed-SHA-256>
 ```
 
-The command claims exactly one P4 token before opening the approved C01 manifest. P2 classifier
+The command claims exactly one P4 token before opening the approved C01 manifest or the TBX11K
+val annotations. For internal_test, its first step after the claim builds the full-image C06 boxes
+from `<TBX11K-root>/annotations/json/TBX11K_val.json` and checks them with `check_c06`; a failure
+stops the run and the token stays spent. P2 classifier
 and gate predictions, P3 detections and Grad-CAM, and P4 evaluation use the same eligible image IDs.
 The run fails if the processed cohort differs from the frozen count. Use the combined command in
 place of the standalone P2 scorer, P3 export, and P4 challenge formatter.

@@ -197,6 +197,22 @@ def test_sealed_entry_refuses_without_a_claimed_token(setup, claimed):
     assert not [e for e in setup.events if e[0] == "read_val"]
 
 
+def test_sealed_entry_needs_the_live_scope_and_refuses_after_it_exits(setup):
+    c01 = pd.read_csv(setup.paths.splits, dtype={"image_id": str}, keep_default_na=False)
+    c04 = pd.read_parquet(setup.paths.manifest)
+    with ad.sealed_scope("tbx11k", "internal_test", setup.gate, "abc") as token:
+        doc = make_boxes.sealed_full_document("internal_test", raw_root=setup.raw, c01=c01, c04=c04,
+                                              token_dir=setup.gate, token=token)
+    assert len(doc["annotations"]) == 1
+    reads = len([e for e in setup.events if e[0] == "read_val"])
+    # The claim is still on disk and the token matches, but the scope has exited.
+    assert setup.claim.is_file() and json.loads(setup.token.read_text())["consumed"] is True
+    with pytest.raises(PermissionError, match="live sealed-run scope"):
+        make_boxes.sealed_full_document("internal_test", raw_root=setup.raw, c01=c01, c04=c04,
+                                        token_dir=setup.gate, token=token)
+    assert len([e for e in setup.events if e[0] == "read_val"]) == reads, "val annotations opened outside the scope"
+
+
 @pytest.mark.parametrize("split", ["calibration", "challenge_test", "train"])
 def test_sealed_entry_is_internal_test_only(setup, split):
     with pytest.raises(make_boxes.BoxBuildError, match="refusing split"):

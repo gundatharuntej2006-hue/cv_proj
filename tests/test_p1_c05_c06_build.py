@@ -205,7 +205,6 @@ def test_c06_sealed_entry_builds_internal_test_only_under_a_claimed_token(built,
     any annotation file, then builds and checks the internal_test full-image document after it."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     from tests.gate_tokens import write_gate_token
-    from tbcore.guard import check_split_access
     root, raw = built
     c01 = _c01(root)
     c04 = pd.read_parquet(root / "data/processed/v1/manifest.parquet")
@@ -217,10 +216,13 @@ def test_c06_sealed_entry_builds_internal_test_only_under_a_claimed_token(built,
                                         token=json.loads(token_path.read_text(encoding="utf-8")))
     assert make_boxes.main(["--raw-root", str(raw), "--data-root", str(root), "--splits", "internal_test",
                             "--report", "artifacts/p1/sealed_cli.json"]) == 1  # the CLI still refuses
-    check_split_access("internal_test", token_dir=gate)
-    token = json.loads(token_path.read_text(encoding="utf-8"))
-    doc = make_boxes.sealed_full_document("internal_test", raw_root=raw, c01=c01, c04=c04, token_dir=gate,
-                                          token=token)
+    from p3_ops._tbcore_adapter import sealed_scope
+    with sealed_scope("tbx11k", "internal_test", gate, "a" * 40) as token:
+        doc = make_boxes.sealed_full_document("internal_test", raw_root=raw, c01=c01, c04=c04, token_dir=gate,
+                                              token=token)
+    with pytest.raises(PermissionError, match="live sealed-run scope"):  # claimed, but the scope has exited
+        make_boxes.sealed_full_document("internal_test", raw_root=raw, c01=c01, c04=c04, token_dir=gate,
+                                        token=token)
     report = boxes.check_c06(doc, split="internal_test", c01=c01)
     expected = c01[(c01.split == "internal_test") & c01.tb_label.astype(int).isin([0, 1])].image_id
     assert sorted(i["file_name"] for i in doc["images"]) == sorted(expected) and "tb6" in set(expected)

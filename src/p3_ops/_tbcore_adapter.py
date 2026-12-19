@@ -189,6 +189,11 @@ def sealed_scope(dataset, split, token_dir, git_sha, *, expected_token_fields=No
         _sealed_scope.reset(context)
 
 
+def in_sealed_scope(dataset, split) -> bool:
+    """True only inside a live ``sealed_scope`` for this dataset and split (this execution context)."""
+    return _sealed_scope.get() == (dataset, split)
+
+
 def validate_gate():
     from p4_eval.gate import check_all_decisions
     return check_all_decisions()

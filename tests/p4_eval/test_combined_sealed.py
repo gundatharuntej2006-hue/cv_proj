@@ -1,5 +1,6 @@
 import hashlib
 import json
+import pathlib
 from types import SimpleNamespace
 
 import numpy as np
@@ -13,11 +14,13 @@ from p3_ops import sealed_run
 from p3_xai import export_c11, regional
 from p4_eval import combined_sealed
 from tbcore.guard import SealedSplitAccessError, check_split_access
+from p1_data.store import COLUMNS
 from tests.gate_tokens import write_gate_token
 
 
 @pytest.mark.parametrize("missing_eligible", [False, True])
 def test_combined_run_uses_one_claim_per_split(monkeypatch, tmp_path, missing_eligible):
+    """The internal_test C06 boxes are built in the run from synthetic val annotations, after the claim."""
     root = tmp_path / "synthetic_repo"
     root.mkdir()
     gate = tmp_path / "tokens"
@@ -83,25 +86,47 @@ def test_combined_run_uses_one_claim_per_split(monkeypatch, tmp_path, missing_el
         ("002", "internal_test", "active_tb", 1, 1),
         ("viewed", "internal_test", "healthy", 0, 0),
         ("duplicate", "internal_test", "healthy", 0, 0),
-        ("003", "challenge_test", "unknown", None, None),
+        ("003", "challenge_test", "unknown", -1, None),
     ]
     manifest = root / "c01.csv"
     manifest.write_text("image_id,rel_path,official_split,split,category,tb_label,active_tb_label,"
                         "has_boxes,n_boxes,dup_of,split_version,seed\n" + "".join(
-        f"{iid},unused,{split},{split},{category},{tb if tb is not None else ''},"
-        f"{active if active is not None else ''},false,0,,v1,42\n"
+        f"{iid},unused,{'val' if split == 'internal_test' else 'test'},{split},{category},"
+        f"{tb if tb is not None else ''},{active if active is not None else ''},"
+        f"{'true,1' if iid == '002' else 'false,0'},,v1,42\n"
         for iid, split, category, tb, active in rows), encoding="utf-8")
     c04 = root / "c04.parquet"
     inputs = []
-    for value, iid in enumerate(("001", "002", "003"), start=1):
+    for value, iid in enumerate(("001", "002", "003", "viewed", "duplicate"), start=1):
         image_path = root / f"{iid}.png"
         Image.new("L", (512, 512), color=value).save(image_path)
-        inputs.append({"image_id": iid, "dataset": "tbx11k", "decode_status": "ok",
-                       "path_img512": image_path.name})
-    pd.DataFrame(inputs[1:] if missing_eligible else inputs).to_parquet(c04)
-    boxes = root / "c06.json"
-    boxes.write_text(json.dumps({"images": [{"id": 1, "file_name": "002"}],
-                                 "annotations": [{"image_id": 1, "bbox": [10, 20, 30, 30]}]}))
+        row = {c: "" for c in COLUMNS}
+        row.update(image_id=iid, dataset="tbx11k", split="challenge_test" if iid == "003" else "internal_test",
+                   src_format="png", orig_h=512, orig_w=512, decode_status="ok", phi_tags_removed=0,
+                   path_img512=image_path.name, store_version="v1")
+        inputs.append(row)
+    pd.DataFrame(inputs).astype({"orig_h": "int32", "orig_w": "int32", "phi_tags_removed": "int32"}).to_parquet(c04)
+    # Synthetic official val annotations: the in-run build reads them only after the claim.
+    raw = root / "raw"
+    val = raw / "annotations/json/TBX11K_val.json"
+    val.parent.mkdir(parents=True)
+    val.write_text(json.dumps({
+        "images": [{"id": n, "file_name": f"{iid}.png", "width": 512, "height": 512}
+                   for n, iid in enumerate(("001", "002", "viewed", "duplicate"), start=1)],
+        "annotations": [{"id": 1, "image_id": 2, "category_id": 1, "bbox": [10, 20, 30, 30]}]}))
+    val_reads = []
+    real_read_text = pathlib.Path.read_text
+
+    def read_text(self, *args, **kwargs):
+        if self.name == val.name:
+            val_reads.append((gate / "token_internal_test.json.consumed").is_file())
+        return real_read_text(self, *args, **kwargs)
+
+    monkeypatch.setattr(pathlib.Path, "read_text", read_text)
+    if missing_eligible:  # an eligible image the detector cannot read: the cohort check must stop the run
+        split_images = sealed_run.split_images
+        monkeypatch.setattr(sealed_run, "split_images", lambda *a, **kw: (
+            lambda out: ([x for x in out[0] if x[0] != "001"], out[1] + 1))(split_images(*a, **kw)))
 
     def digest(path):
         return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -109,7 +134,7 @@ def test_combined_run_uses_one_claim_per_split(monkeypatch, tmp_path, missing_el
     c01_sha = digest(manifest)
     paths = DataPaths(root, release=ReleaseIndex(root / "release.json", "", {
         key: {"path": path.name, "sha256": digest(path)}
-        for key, path in {"c01": manifest, "c04": c04, "c06.internal_test.full": boxes}.items()
+        for key, path in {"c01": manifest, "c04": c04}.items()
     }))
     read_c01 = combined_sealed._read_c01
     reads = []
@@ -134,13 +159,14 @@ def test_combined_run_uses_one_claim_per_split(monkeypatch, tmp_path, missing_el
         }))
         exclusions_sha = digest(exclusions)
         options = dict(model_id="synthetic_model", paths=paths, token_dir=gate, regional_bundle=root,
-                       exclusions=exclusions, exclusions_sha256=exclusions_sha)
+                       exclusions=exclusions, exclusions_sha256=exclusions_sha,
+                       raw_root=raw if split == "internal_test" else None)
         if split == "internal_test":
             write_gate_token(gate, split, git_sha=sha, decisions_hash=decisions_hash, c01_sha256=c01_sha,
                              exclusions_sha256=exclusions_sha, eligible_denominator=n + 1)
             with pytest.raises(SealedSplitAccessError, match="eligible_denominator"):
                 sealed_run.run(split, **options)
-            assert reads == []
+            assert reads == [] and val_reads == []
             assert not list(gate.glob("*.consumed"))
         token = write_gate_token(gate, split, git_sha=sha, decisions_hash=decisions_hash,
                                  c01_sha256=c01_sha, exclusions_sha256=exclusions_sha, eligible_denominator=n)
@@ -151,6 +177,7 @@ def test_combined_run_uses_one_claim_per_split(monkeypatch, tmp_path, missing_el
             assert json.loads(audit.read_text())["status"] == "failed"
             assert json.loads(token.read_text())["consumed"]
             assert detected == classified == explained == []
+            assert val_reads == [True] and audit_record(audit)["check_c06"] == "pass"
             with pytest.raises(SealedSplitAccessError):
                 check_split_access(split, token_dir=gate)
             return
@@ -166,6 +193,9 @@ def test_combined_run_uses_one_claim_per_split(monkeypatch, tmp_path, missing_el
         out = audit_path.parent.parent
         assert all(digest(out / name) == value for name, value in audit["artifact_sha256"].items())
         if split == "internal_test":
+            assert val_reads == [True], "the val annotations were opened before the claim or more than once"
+            assert audit["c06_internal_test_full"] == {**audit["c06_internal_test_full"], "built_in_run": True,
+                                                        "check_c06": "pass", "n_images": 4, "n_boxes": 1}
             assert pd.read_csv(out / "p4/eligible_scores.csv", dtype={"image_id": str})["image_id"].tolist() == [
                 "001", "002"]
             assert len(list((out / "p4").glob("t12_*.csv"))) == 3
@@ -175,5 +205,10 @@ def test_combined_run_uses_one_claim_per_split(monkeypatch, tmp_path, missing_el
             assert not audit["localisation_evaluable"]
     assert detected == classified == explained == [1, 2, 3]
     assert reads == ["internal_test", "challenge_test"]
+    assert val_reads == [True]  # challenge_test never opens the val annotations
     assert sorted(p.name for p in gate.glob("*.consumed")) == [
         "token_challenge_test.json.consumed", "token_internal_test.json.consumed"]
+
+
+def audit_record(path):
+    return json.loads(path.read_text())["c06_internal_test_full"]
