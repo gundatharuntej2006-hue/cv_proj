@@ -177,3 +177,24 @@ def test_c06_refuses_sealed_splits_and_bad_annotations(built, tmp_path):
     if before:
         assert file_sha256(root / "data/boxes/v1/coco_train_full.json") == before
     assert "subtype" in json.loads((root / "artifacts/p1/bad.FAILED.json").read_text(encoding="utf-8"))["error"]
+
+
+def test_c06_open_build_never_reads_the_val_annotations(built, tmp_path):
+    """Train and development come from official train only, so their build must not open TBX11K_val.json,
+    which also holds the sealed internal_test boxes."""
+    import shutil
+    root, raw = built
+    c01 = _c01(root)
+    c04 = pd.read_parquet(root / "data/processed/v1/manifest.parquet")
+    assert make_boxes.officials_for(c01, ("train", "development")) == ("train",)
+    assert make_boxes.officials_for(c01, ("development", "calibration")) == ("train", "val")
+    reference, _, _ = make_boxes.build_all(raw_root=raw, c01=c01, c04=c04, splits=("train", "development"))
+    no_val = tmp_path / "raw_no_val"
+    shutil.copytree(raw, no_val)
+    (no_val / "annotations/json/TBX11K_val.json").unlink()
+    files, summaries, _ = make_boxes.build_all(raw_root=no_val, c01=c01, c04=c04, splits=("train", "development"))
+    assert files == reference and len(summaries) == 2
+    with pytest.raises(OSError):  # calibration comes from official val, so it does need that file
+        make_boxes.build_all(raw_root=no_val, c01=c01, c04=c04, splits=("calibration",))
+    with pytest.raises(make_boxes.BoxBuildError):
+        make_boxes.read_tbx11k_boxes(raw, officials=("test",))

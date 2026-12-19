@@ -63,12 +63,19 @@ def json_bytes(doc: dict) -> bytes:
     return (json.dumps(doc, indent=1, sort_keys=True) + "\n").encode("utf-8")
 
 
-def read_tbx11k_boxes(raw_root: str | Path) -> tuple[dict[str, list[dict]], dict[str, tuple[int, int]]]:
+def read_tbx11k_boxes(raw_root: str | Path, officials: tuple[str, ...] = ("train", "val")
+                      ) -> tuple[dict[str, list[dict]], dict[str, tuple[int, int]]]:
     """``image_id -> [{"id", "category_id", "bbox"}]`` and ``image_id -> (width, height)`` from the
-    official train and val COCO files (``image_id`` = file stem, as in C01)."""
+    official COCO files named in ``officials`` (``image_id`` = file stem, as in C01).
+
+    The official val file also holds the sealed splits' boxes, so callers that need only some splits
+    pass just the official files those splits come from (see ``officials_for``)."""
+    unknown = set(officials) - {"train", "val"}
+    if unknown or not officials:
+        raise BoxBuildError(f"officials must be a non-empty subset of train and val, got {sorted(officials)}")
     boxes: dict[str, list[dict]] = {}
     sizes: dict[str, tuple[int, int]] = {}
-    for official in ("train", "val"):
+    for official in officials:
         coco = json.loads((Path(raw_root) / "annotations" / "json" / f"TBX11K_{official}.json")
                           .read_text(encoding="utf-8"))
         names = {}
@@ -82,6 +89,20 @@ def read_tbx11k_boxes(raw_root: str | Path) -> tuple[dict[str, list[dict]], dict
             boxes.setdefault(names[ann["image_id"]], []).append(
                 {"id": ann["id"], "category_id": int(ann["category_id"]), "bbox": [float(v) for v in ann["bbox"]]})
     return boxes, sizes
+
+
+def officials_for(c01: pd.DataFrame, splits: tuple[str, ...]) -> tuple[str, ...]:
+    """The official TBX11K annotation files the C01 rows of ``splits`` come from, in a fixed order.
+
+    In C01 v1, train and development come only from official train, so building them never opens
+    the val file that holds the internal_test boxes."""
+    official = set(c01.loc[c01["split"].isin(splits), "official_split"].astype(str))
+    unknown = official - {"train", "val"}
+    if unknown:
+        raise BoxBuildError(f"C01 rows of {list(splits)} have official_split outside train/val: {sorted(unknown)}")
+    if not official:
+        raise BoxBuildError(f"C01 has no rows for {list(splits)}")
+    return tuple(o for o in ("train", "val") if o in official)
 
 
 def _refuse_sealed(split: str) -> None:
@@ -184,7 +205,7 @@ def build_all(*, raw_root: Path, c01: pd.DataFrame, c04: pd.DataFrame, splits: t
     Raises ``BoxBuildError`` or ``C06Invalid``; nothing is written here."""
     for split in splits:
         _refuse_sealed(split)
-    boxes, sizes = read_tbx11k_boxes(raw_root)
+    boxes, sizes = read_tbx11k_boxes(raw_root, officials_for(c01, splits))
     files: dict[str, bytes] = {}
     summaries, counts = [], []
     fulls = {}
