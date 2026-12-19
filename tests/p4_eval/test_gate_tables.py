@@ -18,9 +18,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gate_fixtures import write_decisions, write_prereqs  # noqa: E402
 
 
-def test_gate_check_all_decisions():
+def test_gate_check_all_decisions(tmp_path):
+    dec_dir = write_decisions(tmp_path)
+    assert len(check_all_decisions(dec_dir)) == 24
+
+    record_path = dec_dir / "d01.json"
+    record = json.loads(record_path.read_text(encoding="utf-8"))
+    record["git_sha"] = "c0ffee1"
+    record_path.write_text(json.dumps(record), encoding="utf-8")
     with pytest.raises(GateValidationError, match="placeholder git_sha"):
-        check_all_decisions()
+        check_all_decisions(dec_dir)
 
 
 def test_gate_issue_token(tmp_path, monkeypatch):
