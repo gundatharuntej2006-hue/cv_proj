@@ -20,7 +20,7 @@ import numpy as np
 from PIL import Image
 
 from p3_det import api as detector, c10
-from p3_det.data.boxes import original_boxes
+from p3_det.data.boxes import document_boxes, original_boxes
 from p3_det.data.config import DataPaths, resolve_preprocessing
 from p3_det.export_c10 import split_images
 from p3_xai import api as xai, c11
@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def run(split, *, dataset="tbx11k", model_id, full_model_id=None, paths=None, out_root=None, token_dir=None,
-        regional_bundle=None, exclusions=None, exclusions_sha256=None):
+        regional_bundle=None, exclusions=None, exclusions_sha256=None, raw_root=None):
     combined = exclusions is not None or exclusions_sha256 is not None
     if combined and (exclusions is None or exclusions_sha256 is None or regional_bundle is None):
         raise ValueError("Combined scoring requires reviewed exclusions, their SHA-256 and the regional bundle")
@@ -101,7 +101,14 @@ def run(split, *, dataset="tbx11k", model_id, full_model_id=None, paths=None, ou
         explanation_specs[model_id]["regional_approval"] = explainer.approval
     # Provider/specification errors must occur before the single-use token is consumed.
     json.dumps(explanation_specs, allow_nan=False)
-    if split != "challenge_test" and not paths.full_boxes(split).is_file():
+    if split == "internal_test":
+        # The internal_test boxes are built inside the token scope, never before it. Only check
+        # that the official file exists here; it is not opened until the token is claimed.
+        if raw_root is None:
+            raise ValueError("internal_test needs --raw-root: its C06 boxes are built after the token claim")
+        if not (Path(raw_root) / "annotations" / "json" / "TBX11K_val.json").is_file():
+            raise FileNotFoundError("The official TBX11K val annotation file is required for internal_test")
+    elif split != "challenge_test" and not paths.full_boxes(split).is_file():
         raise FileNotFoundError("All original full-image boxes are required for sealed localisation")
     sha = subprocess.check_output(["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True).strip()
     evaluation = None
@@ -127,6 +134,10 @@ def run(split, *, dataset="tbx11k", model_id, full_model_id=None, paths=None, ou
             audit.update(evaluation.token_fields)
         audit_path.write_text(json.dumps(audit, indent=2), encoding="utf-8")
         try:
+            if split == "internal_test":
+                # First step after the claim: build and validate the full-image C06 boxes.
+                gt, audit["c06_internal_test_full"] = sealed_boxes(paths, split, raw_root, gate, token)
+                audit_path.write_text(json.dumps(audit, indent=2), encoding="utf-8")
             labels = evaluation.cohort() if combined else None
             cohort = {"image_ids": list(labels)} if combined else {}
             images, skipped = split_images(paths, split, dataset, margin, clahe, **cohort)
@@ -143,7 +154,8 @@ def run(split, *, dataset="tbx11k", model_id, full_model_id=None, paths=None, ou
                 raise ValueError("Classifier input images do not match the detector cohort")
             # Challenge labels/boxes are withheld. Export predictions and heatmaps
             # without trying to manufacture or read challenge ground truth.
-            gt = {} if split == "challenge_test" else original_boxes(paths, split, required=True)
+            if split != "internal_test":
+                gt = {} if split == "challenge_test" else original_boxes(paths, split, required=True)
             if not combined:
                 with paths.open_splits() as f:
                     labels = {r["image_id"]: r for r in csv.DictReader(f) if r["split"] == split}
@@ -209,6 +221,23 @@ def run(split, *, dataset="tbx11k", model_id, full_model_id=None, paths=None, ou
     return audit_path
 
 
+def sealed_boxes(paths, split, raw_root, token_dir, token):
+    """Build and validate the full-image C06 boxes of ``split`` under the claimed token.
+
+    Returns (``original_boxes``-style ground truth, aggregate record without image IDs). Any
+    build or validation error propagates, so the run is recorded as failed before scoring."""
+    import pandas as pd
+    from p1_data.make_boxes import json_bytes, sealed_full_document
+
+    with paths.open_splits() as f:
+        c01 = pd.read_csv(f, dtype={"image_id": str, "split": str, "category": str}, keep_default_na=False)
+    c04 = pd.read_parquet(paths.manifest_source())
+    doc = sealed_full_document(split, raw_root=raw_root, c01=c01, c04=c04, token_dir=token_dir, token=token)
+    record = {"built_in_run": True, "sha256": hashlib.sha256(json_bytes(doc)).hexdigest(),
+              "n_images": len(doc["images"]), "n_boxes": len(doc["annotations"]), "check_c06": "pass"}
+    return document_boxes(doc, f"C06 {split} full (built in run)"), record
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--split", choices=("internal_test", "challenge_test", "external_test"), required=True)
@@ -217,10 +246,13 @@ def main():
     ap.add_argument("--regional-bundle", type=Path, help="P2 v2 bundle pinned by a reviewed regional D19")
     ap.add_argument("--exclusions", type=Path, help="Run combined P2/P3/P4 scoring with this frozen record")
     ap.add_argument("--exclusions-sha256", help="Reviewed SHA-256 of the frozen exclusions record")
+    ap.add_argument("--raw-root", type=Path,
+                    help="TBX11K root (annotations/json/); internal_test boxes are built after the token claim")
     ap.add_argument("--dataset", default="tbx11k")
     a = ap.parse_args()
     print(run(a.split, dataset=a.dataset, model_id=a.model_id, full_model_id=a.full_model_id,
-              regional_bundle=a.regional_bundle, exclusions=a.exclusions, exclusions_sha256=a.exclusions_sha256))
+              regional_bundle=a.regional_bundle, exclusions=a.exclusions, exclusions_sha256=a.exclusions_sha256,
+              raw_root=a.raw_root))
 
 
 if __name__ == "__main__":

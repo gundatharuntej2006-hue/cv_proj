@@ -198,3 +198,30 @@ def test_c06_open_build_never_reads_the_val_annotations(built, tmp_path):
         make_boxes.build_all(raw_root=no_val, c01=c01, c04=c04, splits=("calibration",))
     with pytest.raises(make_boxes.BoxBuildError):
         make_boxes.read_tbx11k_boxes(raw, officials=("test",))
+
+
+def test_c06_sealed_entry_builds_internal_test_only_under_a_claimed_token(built, tmp_path):
+    """``sealed_full_document`` (used by p3_ops.sealed_run): refuses before the claim without opening
+    any annotation file, then builds and checks the internal_test full-image document after it."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from tests.gate_tokens import write_gate_token
+    from tbcore.guard import check_split_access
+    root, raw = built
+    c01 = _c01(root)
+    c04 = pd.read_parquet(root / "data/processed/v1/manifest.parquet")
+    gate = tmp_path / "gate"
+    token_path = write_gate_token(gate, "internal_test")
+    no_raw = tmp_path / "missing_raw"  # an unclaimed call must refuse before touching annotations
+    with pytest.raises(PermissionError):
+        make_boxes.sealed_full_document("internal_test", raw_root=no_raw, c01=c01, c04=c04, token_dir=gate,
+                                        token=json.loads(token_path.read_text(encoding="utf-8")))
+    assert make_boxes.main(["--raw-root", str(raw), "--data-root", str(root), "--splits", "internal_test",
+                            "--report", "artifacts/p1/sealed_cli.json"]) == 1  # the CLI still refuses
+    check_split_access("internal_test", token_dir=gate)
+    token = json.loads(token_path.read_text(encoding="utf-8"))
+    doc = make_boxes.sealed_full_document("internal_test", raw_root=raw, c01=c01, c04=c04, token_dir=gate,
+                                          token=token)
+    report = boxes.check_c06(doc, split="internal_test", c01=c01)
+    assert sorted(i["file_name"] for i in doc["images"]) == ["h5", "tb6"]
+    assert report.n_annotations == 1 and doc["annotations"][0]["tb_subtype"] == "active"
+    assert not (root / "data/boxes/v1/coco_internal_test_full.json").exists()  # nothing written

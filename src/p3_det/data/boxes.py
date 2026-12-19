@@ -28,18 +28,23 @@ def original_boxes(paths: DataPaths, split: str, *, required: bool = False) -> d
         warnings.warn(f"no {full.name}; using {src.name}: boxes fully outside the widest crop are missing",
                       stacklevel=2)
     doc = json.loads(paths.source_bytes(key, src))
+    return document_boxes(doc, src.name, full=src == full)
+
+
+def document_boxes(doc: dict, name_for_errors: str = "C06 full", *, full: bool = True) -> dict[str, dict]:
+    """``original_boxes`` output from an in-memory C06 document (``full``: a full-image file)."""
     name = {im["id"]: im["file_name"] for im in doc["images"]}
     out = {n: {"boxes": [], "subtypes": []} for n in name.values()}
     if len(out) != len(doc["images"]):
-        raise ValueError(f"{src.name}: duplicate C06 image IDs or file names")
+        raise ValueError(f"{name_for_errors}: duplicate C06 image IDs or file names")
     for a in doc["annotations"]:
         x, y, w, h = a.get("orig_bbox_512", a["bbox"])
-        if src == full:
+        if full:
             corners = [x, y, x + w, y + h]
             if not (np.isfinite(corners).all() and 0 <= x < x + w <= 512 and 0 <= y < y + h <= 512):
-                raise ValueError(f"{src.name}: C06 full-image bbox must have positive area inside the 512 frame")
+                raise ValueError(f"{name_for_errors}: C06 full-image bbox must have positive area inside the 512 frame")
             if not np.allclose([x, y, w, h], a["bbox"], rtol=0, atol=1e-6):
-                raise ValueError(f"{src.name}: C06 full-image bbox disagrees with orig_bbox_512")
+                raise ValueError(f"{name_for_errors}: C06 full-image bbox disagrees with orig_bbox_512")
         e = out[name[a["image_id"]]]
         e["boxes"].append([x, y, x + w, y + h])
         e["subtypes"].append(a.get("tb_subtype"))

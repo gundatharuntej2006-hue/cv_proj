@@ -19,7 +19,10 @@ coordinates, ``visible_frac`` = clipped / original area. Boxes fully outside the
 margin the total, fully outside, clipped and "too small after clipping" counts (shorter side below
 ``--min-box-px`` in 512-frame pixels; descriptive only, the boxes are kept: TA-23 option a).
 
-Only open splits are built; ``internal_test`` and ``challenge_test`` are refused. Every document is
+Only open splits are built; ``internal_test`` and ``challenge_test`` are refused. The one exception is
+``sealed_full_document``: the sealed runner (``p3_ops.sealed_run``) calls it for ``internal_test``
+after it has claimed the single P4 gate token, and it refuses unless that claim is on disk. It
+returns the validated document and writes nothing. Every document is
 checked with ``p1_data.boxes.check_c06`` before any file is written; an existing file with
 different content is replaced only with ``--force``. The report has counts and hashes, no IDs.
 """
@@ -114,6 +117,48 @@ def full_document(split: str, c01: pd.DataFrame, c04: pd.DataFrame, boxes: dict[
                   sizes: dict[str, tuple[int, int]]) -> dict:
     """CCR-001 1.1 full-image document for one open split."""
     _refuse_sealed(split)
+    return _full_document(split, c01, c04, boxes, sizes)
+
+
+SEALED_BUILD_SPLITS = ("internal_test",)
+
+
+def _require_claimed_token(split: str, token_dir: str | Path, token: dict) -> None:
+    """Refuse unless the P4 token for ``split`` is audited and already claimed by ``token``'s holder."""
+    from tbcore.guard import require_gate_audit_line
+
+    token_file = Path(token_dir) / f"token_{split}.json"
+    claim_file = token_file.with_name(token_file.name + ".consumed")
+    try:
+        on_disk = json.loads(token_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise PermissionError(f"no readable gate token for {split}") from exc
+    if (on_disk.get("split") != split or token.get("split") != split
+            or not on_disk.get("token_id") or on_disk.get("token_id") != token.get("token_id")):
+        raise PermissionError(f"the gate token does not match the claimed {split} token")
+    if on_disk.get("consumed") is not True or token.get("consumed") is not True or not claim_file.is_file():
+        raise PermissionError(f"the {split} gate token has not been claimed; claim it before reading annotations")
+    require_gate_audit_line(Path(token_dir), on_disk, split)
+
+
+def sealed_full_document(split: str, *, raw_root: str | Path, c01: pd.DataFrame, c04: pd.DataFrame,
+                         token_dir: str | Path, token: dict) -> dict:
+    """Build and validate the CCR-001 1.1 full-image document of a sealed split, inside a sealed run.
+
+    Only ``internal_test``, and only after its single-use P4 token has been claimed (claim file
+    present, token marked consumed, matching gate audit line). The token is checked before any
+    annotation file is opened. Returns the document checked with ``check_c06``; writes nothing."""
+    if split not in SEALED_BUILD_SPLITS:
+        raise BoxBuildError(f"refusing split {split!r}: the in-run build is for {SEALED_BUILD_SPLITS} only")
+    _require_claimed_token(split, token_dir, token)
+    boxes, sizes = read_tbx11k_boxes(raw_root, officials_for(c01, (split,)))
+    doc = _full_document(split, c01, c04, boxes, sizes)
+    check_c06(doc, split=split, c01=c01)
+    return doc
+
+
+def _full_document(split: str, c01: pd.DataFrame, c04: pd.DataFrame, boxes: dict[str, list[dict]],
+                   sizes: dict[str, tuple[int, int]]) -> dict:
     rows = c01[(c01.split == split) & c01.tb_label.astype(int).isin([0, 1])].sort_values("image_id")
     decoded = conform(c04).set_index("image_id")
     doc: dict = {"images": [], "annotations": [], "categories": CATEGORIES}
